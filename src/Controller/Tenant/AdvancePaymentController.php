@@ -138,12 +138,36 @@ class AdvancePaymentController extends AbstractController
         }
 
         if ($settled === []) {
-            $this->addFlash('success', sprintf(
-                'Advance %s recorded for %s — ₦%s. Any invoice raised for this pupil will be paid from it automatically.',
-                $advance->getReference(),
-                $student->getFullName(),
-                number_format($amount, 2)
-            ));
+            /*
+             * Say what the credit can do for the bills that ALREADY exist.
+             * "Any invoice raised will be paid automatically" is true but
+             * useless to a bursar standing in front of an unpaid bill — and it
+             * is exactly the confusion this screen exists to remove.
+             */
+            $existing = $this->advances->outstandingInvoices($student);
+            $existingTotal = 0.0;
+            foreach ($existing as $invoice) {
+                $existingTotal += $invoice->getBalanceDue();
+            }
+
+            if ($existingTotal > 0.005) {
+                $this->addFlash('success', sprintf(
+                    'Advance %s recorded for %s — ₦%s. ₦%s is already owed on %d existing bill%s: use “Settle outstanding bills”, or draw it from the payment terminal.',
+                    $advance->getReference(),
+                    $student->getFullName(),
+                    number_format($amount, 2),
+                    number_format($existingTotal, 2),
+                    count($existing),
+                    count($existing) === 1 ? '' : 's'
+                ));
+            } else {
+                $this->addFlash('success', sprintf(
+                    'Advance %s recorded for %s — ₦%s. Anything billed later will be paid from it automatically.',
+                    $advance->getReference(),
+                    $student->getFullName(),
+                    number_format($amount, 2)
+                ));
+            }
         } else {
             $settledTotal = 0.0;
             foreach ($settled as $payment) {
