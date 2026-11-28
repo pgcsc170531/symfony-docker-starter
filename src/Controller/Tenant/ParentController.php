@@ -14,6 +14,7 @@ use App\Entity\Tenant\Application; // 👈 Online admission applications
 use App\Entity\Tenant\PaymentIntent;
 use App\Service\Fees\FeeReportService;
 use App\Service\Fees\StudentStatementPdfRenderer;
+use App\Service\Finance\AdvancePaymentService;
 use App\Service\Payment\OnlinePaymentAvailability;
 use App\Service\Payment\PaymentChargePolicy;
 use Doctrine\ORM\EntityManagerInterface;
@@ -30,6 +31,7 @@ class ParentController extends AbstractController
     public function __construct(
         private OnlinePaymentAvailability $onlinePayments,
         private PaymentChargePolicy $charges,
+        private AdvancePaymentService $advances,
         private EntityManagerInterface $em,
     ) {
     }
@@ -224,6 +226,12 @@ class ParentController extends AbstractController
             'student' => $student,
             'invoices' => $invoices,
             'payments' => $payments,
+            // Money the family paid ahead. Read-only for a parent: only the
+            // bursary records or draws it, but a parent asking "did my advance
+            // arrive?" deserves an answer without a phone call.
+            'advanceBalance' => ($advance = $this->advances->openAdvanceFor($student)) !== null
+                ? $this->advances->balance($advance)
+                : 0.0,
             // The pay button only appears when a payment could actually complete.
             'onlinePaymentAvailable' => $this->onlinePaymentAvailable(),
             'onlineTotals' => $onlineTotals,

@@ -129,6 +129,24 @@
 
         {# === RIGHT: PAYMENT HISTORY === #}
         <div>
+            {% if advanceBalance is defined and advanceBalance > 0.005 %}
+                {% set unpaid = invoices|filter(invoice => invoice.balanceDue > 0) %}
+                <div class="mb-4 rounded-xl border border-accent-200 bg-accent-50 p-4">
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-accent-700">Credit on account</p>
+                    <p class="money mt-1 text-2xl font-black text-ink-900">₦{{ advanceBalance|number_format(2) }}</p>
+                    <p class="mt-1 text-xs leading-relaxed text-ink-600">
+                        Money already paid to the school for {{ student.firstName }}.
+                        It is applied to the next bill automatically.
+                    </p>
+                    {% if unpaid|length > 0 %}
+                        <p class="mt-2 text-xs leading-relaxed text-ink-600">
+                            One of the bills below was raised before this credit was recorded.
+                            Ask the school office to apply it — they can settle it at the payment desk.
+                        </p>
+                    {% endif %}
+                </div>
+            {% endif %}
+
             <h3 class="font-bold text-gray-700 border-b border-gray-200 pb-2 mb-4 flex items-center gap-2">
                 <span>🧾</span> Payment Receipts
             </h3>

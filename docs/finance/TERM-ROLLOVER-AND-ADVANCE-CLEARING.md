@@ -62,6 +62,7 @@ exactly the gap in Part B.
 | 1 — advance at the terminal | ✅ **built** | Terminal shows the open advance and its balance; `POST /finance/payment/{invoiceId}/advance` draws it; full cover redirects to the receipt; the paid card says "Settled from advance ADV-…"; the receipt prints the advance reference. |
 | 2 — settle outstanding bills | ✅ **built** | `AdvancePaymentService::outstandingInvoices()` / `applyToOutstanding()` (ACADEMIC only, oldest term first); "Settle outstanding bills" on `/finance/advance` and the advance detail page; optional default-OFF "settle now" tick when recording. |
 | 3 — rollover wizard | ✅ **built** | `TermRolloverService` + `/academic/term/{id}/rollover`; 14-day notice on the dashboard (admin) and the academic page; create/pick the next term; activate; copy the schedule with a live % preview; optional bulk billing with a skip report. Tests in `tests/Service/Finance/TermRolloverServiceTest.php`. |
+| 4 — polish | ✅ **D7** | Parents see their credit read-only on `/parent/student/{id}/finance`. Playbook text still to update. |
 
 Tests: `tests/Service/Finance/AdvancePaymentServiceTest.php` (7 tests) — full cover,
 partial cover, no advance, already paid, closed advance, spent advance, and the
