@@ -148,14 +148,38 @@ class AcademicController extends AbstractController
         // written. The percentage is re-applied live in the browser as the
         // bursar types, using the same rounding the service uses.
         $increase = max(0.0, min(100.0, (float) $request->query->get('increase', 0)));
+        $candidates = $rollover->candidateTerms($source);
+
+        // The page leads with the decision, so it needs the term that is
+        // already selected and whether that term has fees of its own.
+        $selected = null;
+        $wanted = (int) $request->query->get('target', 0);
+        foreach ($candidates as $candidate) {
+            if ($candidate->getId() === $wanted) {
+                $selected = $candidate;
+                break;
+            }
+        }
+        $selected ??= $candidates[0] ?? null;
+
+        $targetHasFees = $selected !== null
+            && $em->getRepository(FeeStructure::class)->findBy(['term' => $selected], [], 1) !== [];
+
+        // A term is usually about three months. Pre-fill both dates so the
+        // happy path needs no typing; the bursar can still change either one.
+        $suggestedStart = $source->getResumptionDate() ?? new \DateTimeImmutable('today');
 
         return $this->render('tenant/academic/rollover.html.twig', [
             'source' => $source,
-            'candidates' => $rollover->candidateTerms($source),
+            'candidates' => $candidates,
+            'selected' => $selected,
+            'targetHasFees' => $targetHasFees,
             'preview' => $rollover->preview($source, $increase),
             'increase' => $increase,
             'suggestedTermName' => $rollover->suggestNextTermName($source),
             'suggestedSessionName' => $rollover->suggestedSessionName($source),
+            'suggestedStart' => $suggestedStart->format('Y-m-d'),
+            'suggestedEnd' => $suggestedStart->modify('+90 days')->format('Y-m-d'),
         ]);
     }
 
@@ -184,7 +208,6 @@ class AcademicController extends AbstractController
         $activate = $request->request->getBoolean('activate');
         $copy = $request->request->getBoolean('copy_schedule');
         $replace = $request->request->getBoolean('replace_schedule');
-        $bill = $request->request->getBoolean('generate_invoices');
         $increase = max(0.0, min(100.0, (float) $request->request->get('increase', 0)));
 
         $copied = null;
@@ -193,70 +216,91 @@ class AcademicController extends AbstractController
             $em->flush();
         }
 
-        // Billing needs a schedule ON the target term. Checked after the copy,
-        // so a source term with no fees is reported here instead of every pupil
-        // coming back as "no fees" and the button looking broken.
-        if ($bill && $em->getRepository(FeeStructure::class)->findBy(['term' => $target], [], 1) === []) {
-            $this->addFlash('error', sprintf(
-                'Set or copy the fee schedule first — %s has no fees yet.',
-                $target->getName()
-            ));
-
-            return $this->redirect($rolloverUrl);
-        }
-
         if ($activate) {
             $rollover->activate($target);
         }
 
-        $billed = $bill ? $rollover->billAll($target) : null;
+        // Billing is a separate money decision and now happens on the next
+        // screen. As checkbox #4 among calendar settings it looked optional in
+        // a way that it is not.
+        $request->getSession()->set('rollover_result', [
+            'targetId' => $target->getId(),
+            'targetName' => $target->getName(),
+            'sourceName' => $source->getName(),
+            'activate' => $activate,
+            'increase' => $increase,
+            'copied' => $copied,
+        ]);
 
-        $parts = [sprintf('%s is ready.', $target->getName())];
+        return $this->redirectToRoute('app_tenant_academic_rollover_done', ['id' => $target->getId()]);
+    }
 
-        if ($activate) {
-            $parts[] = 'It is now the active term.';
+    /**
+     * The result screen: what changed, then the one optional next step.
+     */
+    #[Route('/term/{id}/rollover/done', name: 'app_tenant_academic_rollover_done', methods: ['GET'])]
+    public function rolloverDone(Term $term, Request $request, EntityManagerInterface $em, TermRolloverService $rollover): Response
+    {
+        $session = $request->getSession();
+        $result = $session->get('rollover_result');
+
+        if (!is_array($result) || ($result['targetId'] ?? null) !== $term->getId()) {
+            $this->addFlash('error', 'That rollover has already been completed.');
+
+            return $this->redirectToRoute('app_tenant_academic_index');
         }
 
-        if ($copied !== null) {
-            if ($copied['existing'] > 0) {
-                $parts[] = sprintf(
-                    '%d fee line%s already existed there — nothing was copied (tick "Replace" to overwrite).',
-                    $copied['existing'],
-                    $copied['existing'] === 1 ? '' : 's'
-                );
-            } else {
-                $parts[] = sprintf(
-                    '%d fee line%s copied%s.',
-                    $copied['created'],
-                    $copied['created'] === 1 ? '' : 's',
-                    $increase > 0 ? sprintf(' with a %s%% increase', rtrim(rtrim(number_format($increase, 2, '.', ''), '0'), '.')) : ''
-                );
-            }
+        $session->remove('rollover_result');
+
+        $enrolled = $rollover->billableCount($term);
+        $targetHasFees = $em->getRepository(FeeStructure::class)->findBy(['term' => $term], [], 1) !== [];
+
+        return $this->render('tenant/academic/rollover_done.html.twig', [
+            'term' => $term,
+            'result' => $result,
+            'enrolled' => $enrolled,
+            'targetHasFees' => $targetHasFees,
+            'arrears' => $rollover->arrearsBefore($term),
+        ]);
+    }
+
+    /** Bill the roll for a term whose schedule is ready. */
+    #[Route('/term/{id}/bill', name: 'app_tenant_academic_bill', methods: ['POST'])]
+    public function bill(Term $term, Request $request, EntityManagerInterface $em, TermRolloverService $rollover): Response
+    {
+        if (!$this->isCsrfTokenValid('term_bill_' . $term->getId(), (string) $request->request->get('_token'))) {
+            $this->addFlash('error', 'That form expired. Reload the page and try again.');
+
+            return $this->redirectToRoute('app_tenant_academic_index');
         }
 
-        if ($billed !== null) {
-            $parts[] = sprintf(
-                '%d invoice%s generated (₦%s).',
-                $billed['generated'],
-                $billed['generated'] === 1 ? '' : 's',
-                number_format($billed['total'], 2)
-            );
+        if ($em->getRepository(FeeStructure::class)->findBy(['term' => $term], [], 1) === []) {
+            $this->addFlash('error', sprintf('%s has no fees yet — set the schedule first.', $term->getName()));
 
-            if ($billed['existing'] > 0) {
-                $parts[] = sprintf('%d already had a bill.', $billed['existing']);
-            }
-            if ($billed['noFees'] > 0) {
-                $parts[] = sprintf('%d had no fees for their class.', $billed['noFees']);
-            }
-            if ($billed['noClass'] > 0) {
-                $parts[] = sprintf('%d had no class for the session.', $billed['noClass']);
-            }
+            return $this->redirectToRoute('app_tenant_academic_index');
         }
 
-        $this->addFlash(
-            ($copied !== null && $copied['existing'] > 0) ? 'warning' : 'success',
-            implode(' ', $parts)
-        );
+        $billed = $rollover->billAll($term);
+
+        $parts = [sprintf(
+            '%d invoice%s generated (₦%s) for %s.',
+            $billed['generated'],
+            $billed['generated'] === 1 ? '' : 's',
+            number_format($billed['total'], 2),
+            $term->getName()
+        )];
+
+        if ($billed['existing'] > 0) {
+            $parts[] = sprintf('%d already had a bill.', $billed['existing']);
+        }
+        if ($billed['noFees'] > 0) {
+            $parts[] = sprintf('%d had no fees for their class.', $billed['noFees']);
+        }
+        if ($billed['noClass'] > 0) {
+            $parts[] = sprintf('%d had no class for the session.', $billed['noClass']);
+        }
+
+        $this->addFlash('success', implode(' ', $parts));
 
         return $this->redirectToRoute('app_tenant_academic_index');
     }
@@ -317,8 +361,12 @@ class AcademicController extends AbstractController
             throw new \InvalidArgumentException('Choose the term that comes next, or create it.');
         }
 
-        if ($target->getId() === $source->getId()) {
-            throw new \InvalidArgumentException('That is the term you are leaving. Choose the next one.');
+        if (!$rollover->isLaterTerm($target, $source)) {
+            throw new \InvalidArgumentException(sprintf(
+                '%s is not after %s — choose the term that comes next, not an earlier one.',
+                $target->getName(),
+                $source->getName()
+            ));
         }
 
         return $target;

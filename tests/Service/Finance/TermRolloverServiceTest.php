@@ -3,9 +3,11 @@
 namespace App\Tests\Service\Finance;
 
 use App\Entity\Tenant\Classroom;
+use App\Entity\Tenant\Enrollment;
 use App\Entity\Tenant\FeeItem;
 use App\Entity\Tenant\FeeStructure;
 use App\Entity\Tenant\Session;
+use App\Entity\Tenant\Student;
 use App\Entity\Tenant\Term;
 use App\Service\Finance\TermRolloverService;
 use App\Service\Finance\TuitionInvoiceBuilder;
@@ -80,17 +82,35 @@ final class TermRolloverServiceTest extends TestCase
         $session = (new Session())->setName('2026/2027');
         $first = (new Term())->setName('First Term')->setStartDate(new \DateTimeImmutable('2026-09-01'));
         $second = (new Term())->setName('Second Term')->setStartDate(new \DateTimeImmutable('2027-01-05'));
+        $third = (new Term())->setName('Third Term')->setStartDate(new \DateTimeImmutable('2027-05-01'));
         $session->addTerm($first);
         $session->addTerm($second);
+        $session->addTerm($third);
 
         $service = $this->service();
 
-        // First → Second is still 2026/2027; only the last term rolls over.
+        // First → Second is still 2026/2027; only Third rolls the calendar over.
         self::assertFalse($service->isLastTermOfSession($first));
         self::assertSame('2026/2027', $service->suggestedSessionName($first));
+        self::assertFalse($service->isLastTermOfSession($second));
 
-        self::assertTrue($service->isLastTermOfSession($second));
-        self::assertSame('2027/2028', $service->suggestedSessionName($second));
+        self::assertTrue($service->isLastTermOfSession($third));
+        self::assertSame('2027/2028', $service->suggestedSessionName($third));
+    }
+
+    public function testALoneFirstTermIsTreatedAsMidSession(): void
+    {
+        // Most schools create one term at a time. A single "First Term" must not
+        // be mistaken for the end of the year and roll into a new session.
+        $session = (new Session())->setName('2026/2027');
+        $first = (new Term())->setName('First Term')->setStartDate(new \DateTimeImmutable('2026-09-01'));
+        $session->addTerm($first);
+
+        $service = $this->service();
+
+        self::assertFalse($service->isLastTermOfSession($first));
+        self::assertSame('2026/2027', $service->suggestedSessionName($first));
+        self::assertSame('Second Term', $service->suggestNextTermName($first));
     }
 
     public function testThePreviewGroupsByClassAndAppliesTheIncrease(): void
@@ -133,6 +153,33 @@ final class TermRolloverServiceTest extends TestCase
         // session's first term, and the biller ignores them otherwise.
         self::assertSame(2, $result['created']);
         self::assertEqualsWithDelta(49_500.0, $result['next'], 0.001);
+    }
+
+    public function testTheBillableCountFallsBackToThePupilsCurrentClass(): void
+    {
+        // Imported and demo schools have pupils but no enrolment rows. The
+        // terminal already bills from `currentClass` in that case, so the bulk
+        // action must agree instead of offering "bill 0 students".
+        $withClass = (new Student())->setFirstName('Aisha')->setLastName('Bello')
+            ->setCurrentClassroom((new Classroom())->setName('JSS 1A'));
+        $withoutClass = (new Student())->setFirstName('Musa')->setLastName('Bello');
+
+        $em = $this->createStub(EntityManagerInterface::class);
+        $em->method('getRepository')->willReturnCallback(function (string $class) use ($withClass, $withoutClass) {
+            $repository = $this->createStub(EntityRepository::class);
+            $repository->method('findBy')->willReturn($class === Enrollment::class ? [] : []);
+            $repository->method('findAll')->willReturn([$withClass, $withoutClass]);
+
+            return $repository;
+        });
+
+        $builder = (new \ReflectionClass(TuitionInvoiceBuilder::class))->newInstanceWithoutConstructor();
+        $service = new TermRolloverService($em, $builder);
+
+        $term = (new Term())->setName('Second Term')
+            ->setSession((new Session())->setName('2026/2027'));
+
+        self::assertSame(1, $service->billableCount($term));
     }
 
     /** @param list<FeeStructure> $fees */

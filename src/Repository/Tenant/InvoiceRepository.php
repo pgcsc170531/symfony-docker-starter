@@ -25,6 +25,36 @@ class InvoiceRepository extends ServiceEntityRepository
         parent::__construct($registry, Invoice::class);
     }
 
+    /**
+     * A pupil's unpaid ACADEMIC bills, oldest term first, across every term.
+     *
+     * A defaulter does not stop being a defaulter because the school moved to
+     * the next term — and the payment terminal only shows the active term by
+     * default. This is the query behind "also owing from earlier terms".
+     *
+     * @return Invoice[]
+     */
+    public function unpaidAcademicForStudent(Student $student): array
+    {
+        $invoices = $this->createQueryBuilder('i')
+            ->leftJoin('i.term', 't')
+            ->andWhere('i.student = :student')
+            ->andWhere('i.type = :type')
+            ->andWhere('i.status != :paid')
+            ->setParameter('student', $student)
+            ->setParameter('type', Invoice::TYPE_ACADEMIC)
+            ->setParameter('paid', Invoice::STATUS_PAID)
+            ->orderBy('t.startDate', 'ASC')
+            ->addOrderBy('i.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return array_values(array_filter(
+            $invoices,
+            static fn (Invoice $invoice): bool => $invoice->getBalanceDue() > 0.005
+        ));
+    }
+
     /** @return Invoice[] */
     public function forTerm(Term $term, ?Classroom $classroom = null, bool $includeStore = false): array
     {
@@ -197,6 +227,27 @@ class InvoiceRepository extends ServiceEntityRepository
      */
     public function childBalancesForTerm(Term $term, ?Classroom $classroom = null): array
     {
+        return $this->childBalances($term, $classroom);
+    }
+
+    /**
+     * The same per-pupil balances, with no term filter.
+     *
+     * "Who owes us money, full stop?" — the one question a term-scoped report
+     * cannot answer once the school has moved on to the next term.
+     *
+     * @return array<int, array{studentId: int, pupil: string, admissionNumber: ?string, class: ?string, guardianId: ?int, guardian: ?string, phone: ?string, invoiced: float, paid: float, outstanding: float}>
+     */
+    public function childBalancesForAllTerms(?Classroom $classroom = null): array
+    {
+        return $this->childBalances(null, $classroom);
+    }
+
+    /**
+     * @return array<int, array{studentId: int, pupil: string, admissionNumber: ?string, class: ?string, guardianId: ?int, guardian: ?string, phone: ?string, invoiced: float, paid: float, outstanding: float}>
+     */
+    private function childBalances(?Term $term, ?Classroom $classroom = null): array
+    {
         $qb = $this->createQueryBuilder('i')
             ->select(
                 's.id AS studentId',
@@ -212,9 +263,7 @@ class InvoiceRepository extends ServiceEntityRepository
             ->join('i.student', 's')
             ->leftJoin('i.classroom', 'c')
             ->leftJoin('s.guardian', 'g')
-            ->andWhere('i.term = :term')
             ->andWhere('i.type = :type')
-            ->setParameter('term', $term)
             ->setParameter('type', Invoice::TYPE_ACADEMIC)
             ->groupBy('s.id')
             ->addGroupBy('s.firstName')
@@ -225,6 +274,10 @@ class InvoiceRepository extends ServiceEntityRepository
             ->addGroupBy('g.fullName')
             ->addGroupBy('g.phoneNumber')
             ->orderBy('s.firstName', 'ASC');
+
+        if ($term !== null) {
+            $qb->andWhere('i.term = :term')->setParameter('term', $term);
+        }
 
         if ($classroom !== null) {
             $qb->andWhere('i.classroom = :classroom')->setParameter('classroom', $classroom);

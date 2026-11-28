@@ -364,6 +364,28 @@ Alternative to decide: current term only, or one session at a time.
 - The remark on a partial draw already states the shortfall — keep that wording
   so an auditor can see why a bill is still owing.
 
+### 3.7 Arrears when the term changes — the rule
+
+Outstanding fees survive a rollover untouched. That is deliberate, and it is the
+answer to "what happens to the defaulters?": **nothing moves**.
+
+- A bill belongs to the term it was raised for. Rollover never edits, merges or
+  re-dates an invoice.
+- The new term always gets its **own** invoice. Never add a "balance b/f" line —
+  the same naira would be counted in two terms and every term report would be
+  wrong.
+- The dashboard's `Outstanding` / debtor count already sums **all** academic
+  invoices, so arrears stay counted. Its "Highest debts" list now includes
+  `PARTIAL` bills — part-payers are the classic defaulter and used to be hidden.
+- The payment terminal shows the active term's bill **and** an *"Older bills
+  still owing"* card with one **Collect** link per earlier invoice, because the
+  desk is exactly where the confusion was.
+- The rollover result prints the school-wide earlier-term arrears (pupils and
+  amount) with a link to the debtors report. It **never blocks** the rollover: a
+  school must be able to start a term with debt.
+- `/finance/reports/debtors?term=all` answers "who owes us money, full stop";
+  the term-scoped view stays the default.
+
 ---
 
 ## 4. The First Term → Second Term run, end to end (target state)
@@ -375,11 +397,12 @@ Alternative to decide: current term only, or one session at a time.
 2. Admin opens the rollover wizard
       ├─ Second Term selected, dates prefilled from resumption_date
       ├─ activate  (First Term deactivated, nothing deleted)
-      ├─ copy fee schedule from First Term (+0% or +7.5%), skip SESSION items
-      └─ (optional) generate invoices for all enrolled pupils
+      ├─ copy fee schedule from First Term (+0% or +7.5%), every line
+      └─ result screen offers: bill every enrolled pupil
 3. Bursar opens the terminal for a pupil
       ├─ invoice already exists and was auto-settled → "Settled from advance"
-      └─ invoice existed before an advance was recorded → "Use ₦X from advance"
+      ├─ invoice existed before an advance was recorded → "Use ₦X from advance"
+      └─ earlier-term bill still owing → "Older bills still owing" + Collect
 4. Parent portal shows the bill as PAID / PARTIAL, receipt names the advance
 ```
 

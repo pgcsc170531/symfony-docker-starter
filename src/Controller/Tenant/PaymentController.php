@@ -109,7 +109,11 @@ class PaymentController extends AbstractController
             'session' => $term->getSession()
         ]);
         
-        $classroom = $enrollment ? $enrollment->getClassroom() : null;
+        // Same fallback as generateInvoice(): imported/demo schools often have
+        // no enrolment rows, and the pupil's current class is still the truth.
+        // Without this the terminal said "not assigned to a class" while the
+        // directory showed JSS 1A.
+        $classroom = $enrollment ? $enrollment->getClassroom() : $student->getCurrentClass();
 
         $feePreview = [];
         $previewTotal = 0;
@@ -155,6 +159,28 @@ class PaymentController extends AbstractController
             }
         }
 
+        /*
+         * Bills from earlier terms. This screen shows the ACTIVE term's invoice,
+         * so without this a First Term defaulter looks clean at the counter the
+         * day Second Term starts. Collecting one simply reopens the terminal on
+         * that invoice — the same cash/POS/transfer form, no new ledger concept.
+         */
+        $arrears = [];
+        $arrearsTotal = 0.0;
+
+        foreach ($em->getRepository(Invoice::class)->unpaidAcademicForStudent($student) as $candidate) {
+            if ($invoice !== null && $candidate->getId() === $invoice->getId()) {
+                continue;
+            }
+
+            if ($invoice === null && $candidate->getTerm()?->getId() === $term->getId()) {
+                continue;
+            }
+
+            $arrears[] = $candidate;
+            $arrearsTotal += $candidate->getBalanceDue();
+        }
+
         return $this->render('tenant/payment/terminal.html.twig', [
             'student' => $student,
             'term' => $term,
@@ -166,6 +192,8 @@ class PaymentController extends AbstractController
             'advanceBalance' => $advanceBalance,
             'closedAdvance' => $closedAdvance,
             'closedAdvanceBalance' => $closedAdvanceBalance,
+            'arrears' => $arrears,
+            'arrearsTotal' => $arrearsTotal,
             'school' => $em->getRepository(School::class)->findOneBy([]),
         ]);
     }

@@ -97,13 +97,19 @@ final class FeeReportController extends AbstractController
     #[Route('/debtors', name: 'app_tenant_report_debtors', methods: ['GET'])]
     public function debtors(Request $request): Response
     {
-        $term = $this->currentTerm($request);
+        // "All terms" is its own mode, not an absent filter: an absent `term`
+        // still means the active term everywhere else in this controller.
+        $allTerms = $request->query->get('term') === 'all';
+        $term = $allTerms ? null : $this->currentTerm($request);
         $classroom = $this->selectedClassroom($request);
 
-        $families = $term ? $this->reports->guardianDebtors($term, $classroom) : [];
+        $families = ($allTerms || $term === null)
+            ? $this->reports->guardianDebtorsAllTerms($classroom)
+            : $this->reports->guardianDebtors($term, $classroom);
 
         return $this->render('tenant/report/fees/debtors.html.twig', [
             'term'       => $term,
+            'allTerms'   => $allTerms,
             'terms'      => $this->terms(),
             'families'   => $families,
             'classrooms' => $this->em->getRepository(Classroom::class)->findBy([], ['name' => 'ASC']),
@@ -118,10 +124,15 @@ final class FeeReportController extends AbstractController
     #[Route('/debtors.csv', name: 'app_tenant_report_debtors_csv', methods: ['GET'])]
     public function debtorsCsv(Request $request): StreamedResponse
     {
-        $term = $this->currentTerm($request);
+        $allTerms = $request->query->get('term') === 'all';
+        $term = $allTerms ? null : $this->currentTerm($request);
         $classroom = $this->selectedClassroom($request);
-        $families = $term ? $this->reports->guardianDebtors($term, $classroom) : [];
-        $period = $term ? (($term->getSession()?->getName() ?? '') . ' · ' . $term->getName()) : '';
+        $families = ($allTerms || $term === null)
+            ? $this->reports->guardianDebtorsAllTerms($classroom)
+            : $this->reports->guardianDebtors($term, $classroom);
+        $period = $allTerms
+            ? 'all outstanding terms'
+            : ($term ? (($term->getSession()?->getName() ?? '') . ' · ' . $term->getName()) : '');
 
         $rows = array_map(static function (array $family) use ($period): array {
             $children = implode(', ', array_map(

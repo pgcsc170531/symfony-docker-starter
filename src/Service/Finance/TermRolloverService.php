@@ -93,8 +93,11 @@ final class TermRolloverService
     }
 
     /**
-     * Other terms already in this session, so the school can pick one instead of
-     * creating it. Ordered by start date.
+     * Other terms that can legitimately follow this one.
+     *
+     * ONLY later terms. Offering an earlier term invited the bursar to copy
+     * Second Term's schedule over First Term's — rewriting history instead of
+     * moving forward.
      *
      * @return list<Term>
      */
@@ -112,8 +115,29 @@ final class TermRolloverService
 
         return array_values(array_filter(
             $terms,
-            static fn (Term $term): bool => $term->getId() !== $source->getId()
+            fn (Term $term): bool => $this->isLaterTerm($term, $source)
         ));
+    }
+
+    /** Whether `$candidate` comes after `$source` on the calendar. */
+    public function isLaterTerm(Term $candidate, Term $source): bool
+    {
+        if ($candidate->getId() === $source->getId()) {
+            return false;
+        }
+
+        $candidateStart = $candidate->getStartDate();
+        $sourceStart = $source->getStartDate();
+
+        if ($candidateStart !== null && $sourceStart !== null) {
+            return $candidateStart > $sourceStart;
+        }
+
+        // Undated terms: fall back to creation order, which is the only signal
+        // left. A term created later is the next one.
+        return $candidate->getId() !== null
+            && $source->getId() !== null
+            && $candidate->getId() > $source->getId();
     }
 
     /**
@@ -195,7 +219,19 @@ final class TermRolloverService
             }
         }
 
-        return true;
+        /*
+         * No later term exists — but most schools create terms one at a time,
+         * so a lone "First Term" is the COMMON mid-session case, not the end of
+         * the year. Only call it the last term when the name says Third, or when
+         * the session already holds three terms.
+         */
+        $name = mb_strtolower((string) $term->getName());
+
+        if (str_contains($name, 'third') || str_contains($name, '3rd')) {
+            return true;
+        }
+
+        return $session->getTerms()->count() >= 3;
     }
 
     /**
@@ -207,13 +243,17 @@ final class TermRolloverService
      *
      * @return array{
      *     groups: list<array{classroom: string, items: list<array{name: string, frequency: string, base: float, next: float}>, base: float, next: float}>,
-     *     rows: int
+     *     rows: int,
+     *     base: float,
+     *     next: float
      * }
      */
     public function preview(Term $source, float $increase = 0.0): array
     {
         $groups = [];
         $rows = 0;
+        $baseTotal = 0.0;
+        $nextTotal = 0.0;
 
         foreach ($this->em->getRepository(FeeStructure::class)->findBy(['term' => $source]) as $fee) {
             $item = $fee->getFeeItem();
@@ -244,12 +284,19 @@ final class TermRolloverService
             ];
             $groups[$key]['base'] += $base;
             $groups[$key]['next'] += $next;
+            $baseTotal += $base;
+            $nextTotal += $next;
             $rows++;
         }
 
         usort($groups, static fn (array $a, array $b): int => strcmp($a['classroom'], $b['classroom']));
 
-        return ['groups' => array_values($groups), 'rows' => $rows];
+        return [
+            'groups' => array_values($groups),
+            'rows' => $rows,
+            'base' => round($baseTotal, 2),
+            'next' => round($nextTotal, 2),
+        ];
     }
 
     /**
@@ -328,16 +375,129 @@ final class TermRolloverService
                 ->set('s.isActive', 'false')
                 ->getQuery()
                 ->execute();
+        }
 
+        /*
+         * The bulk UPDATE bypasses the identity map, so in memory the term may
+         * still say "active". Re-reading it makes `setIsActive(true)` a real
+         * change — otherwise, re-running a rollover on the term that is ALREADY
+         * active writes nothing and leaves the school with no active term.
+         */
+        $this->em->refresh($term);
+        $term->setIsActive(true);
+
+        if ($session !== null) {
+            $this->em->refresh($session);
             $session->setIsActive(true);
         }
 
-        $term->setIsActive(true);
         $this->em->flush();
     }
 
     /**
-     * Bill every enrolled pupil for this term from its fee schedule.
+     * What earlier terms still owe, school-wide.
+     *
+     * Shown on the result screen and never used to block: a school must be able
+     * to start a term with debt. The point is that the admin SEES it, because
+     * changing term moves nothing.
+     *
+     * @return array{pupils: int, total: float}
+     */
+    public function arrearsBefore(Term $term): array
+    {
+        if ($term->getId() === null) {
+            return ['pupils' => 0, 'total' => 0.0];
+        }
+
+        $sql = 'SELECT COUNT(DISTINCT i.student_id) AS pupils,'
+            . ' COALESCE(SUM(i.total_amount - i.paid_amount), 0) AS total'
+            . ' FROM invoice i JOIN term t ON t.id = i.term_id'
+            . ' WHERE i.type = :type'
+            . ' AND i.student_id IS NOT NULL'
+            . ' AND i.total_amount - i.paid_amount > 0.005'
+            . ' AND i.term_id <> :term';
+
+        $params = ['type' => Invoice::TYPE_ACADEMIC, 'term' => $term->getId()];
+
+        $start = $term->getStartDate();
+        if ($start !== null) {
+            // Undated terms cannot be ordered, so they count as earlier rather
+            // than disappearing from the total.
+            $sql .= ' AND (t.start_date IS NULL OR t.start_date < :start)';
+            $params['start'] = $start->format('Y-m-d');
+        }
+
+        $row = $this->em->getConnection()->fetchAssociative($sql, $params) ?: [];
+
+        return [
+            'pupils' => (int) ($row['pupils'] ?? 0),
+            'total' => round((float) ($row['total'] ?? 0), 2),
+        ];
+    }
+
+    /**
+     * How many pupils this term would bill.
+     *
+     * Used by the result screen so "bill the roll" is offered only when there is
+     * a roll, using exactly the selection {@see billAll()} will use.
+     */
+    public function billableCount(Term $term): int
+    {
+        $count = 0;
+
+        foreach ($this->roll($term) as $row) {
+            if ($row['classroom'] instanceof Classroom) {
+                $count++;
+            }
+        }
+
+        return $count;
+    }
+
+    /**
+     * The pupils this term bills, with the class each one is in.
+     *
+     * Enrolments are the source of truth when they exist. Imported and demo
+     * schools often have none, and the terminal already falls back to the
+     * pupil's current class in that case — so the bulk action must too, or it
+     * would silently bill nobody.
+     *
+     * @return list<array{student: Student, classroom: ?Classroom}>
+     */
+    private function roll(Term $term): array
+    {
+        $session = $term->getSession();
+        if ($session === null) {
+            return [];
+        }
+
+        /** @var list<Enrollment> $enrollments */
+        $enrollments = $this->em->getRepository(Enrollment::class)->findBy(['session' => $session]);
+
+        if ($enrollments !== []) {
+            $roll = [];
+            foreach ($enrollments as $enrollment) {
+                $student = $enrollment->getStudent();
+                if ($student instanceof Student) {
+                    $roll[] = ['student' => $student, 'classroom' => $enrollment->getClassroom()];
+                }
+            }
+
+            return $roll;
+        }
+
+        $roll = [];
+        foreach ($this->em->getRepository(Student::class)->findAll() as $student) {
+            if ($student instanceof Student) {
+                $roll[] = ['student' => $student, 'classroom' => $student->getCurrentClass()];
+            }
+        }
+
+        return $roll;
+    }
+
+    /**
+     * Bill every pupil for this term from its fee schedule.
      *
      * Deleting an invoice is not the same as not raising one, so a pupil who
      * already has a bill is counted and skipped — this action is safe to run
@@ -349,21 +509,9 @@ final class TermRolloverService
     {
         $result = ['generated' => 0, 'existing' => 0, 'noClass' => 0, 'noFees' => 0, 'total' => 0.0];
 
-        $session = $term->getSession();
-        if ($session === null) {
-            return $result;
-        }
-
-        /** @var list<Enrollment> $enrollments */
-        $enrollments = $this->em->getRepository(Enrollment::class)->findBy(['session' => $session]);
-
-        foreach ($enrollments as $enrollment) {
-            $student = $enrollment->getStudent();
-            $classroom = $enrollment->getClassroom();
-
-            if (!$student instanceof Student) {
-                continue;
-            }
+        foreach ($this->roll($term) as $row) {
+            $student = $row['student'];
+            $classroom = $row['classroom'];
 
             if (!$classroom instanceof Classroom) {
                 $result['noClass']++;

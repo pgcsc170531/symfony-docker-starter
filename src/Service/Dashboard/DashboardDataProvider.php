@@ -171,11 +171,22 @@ final class DashboardDataProvider
 
         // The list is capped; the count above it is the truth. A school with
         // 1,200 debtors must not read "Across 5 students".
-        $debtors = $this->em->getRepository(Invoice::class)->findBy(
-            ['type' => Invoice::TYPE_ACADEMIC, 'status' => Invoice::STATUS_UNPAID],
-            ['totalAmount' => 'DESC'],
-            5
-        );
+        //
+        // PARTIAL counts: a family that paid half is the classic defaulter, and
+        // the old UNPAID-only query hid exactly them while the counter above
+        // included them. Ordered by what is still owing, not by bill size.
+        $debtors = $this->em->createQueryBuilder()
+            ->select('i')
+            ->addSelect('(i.totalAmount - i.paidAmount) AS HIDDEN owe')
+            ->from(Invoice::class, 'i')
+            ->andWhere('i.type = :academic')
+            ->andWhere('i.status IN (:open)')
+            ->setParameter('academic', Invoice::TYPE_ACADEMIC)
+            ->setParameter('open', [Invoice::STATUS_UNPAID, Invoice::STATUS_PARTIAL])
+            ->orderBy('owe', 'DESC')
+            ->setMaxResults(5)
+            ->getQuery()
+            ->getResult();
 
         $recentPayments = $this->em->getRepository(Payment::class)->findBy(
             ['status' => Payment::STATUS_CONFIRMED],

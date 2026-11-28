@@ -177,6 +177,37 @@
 
         {# RIGHT: Actions (Only show if Invoice Exists) #}
         <div class="md:col-span-1 space-y-6">
+
+            {#
+                Earlier-term bills. Shown whatever the active-term invoice says:
+                a family that cleared this term may still owe last term, and the
+                desk must not have to open the profile to discover it.
+            #}
+            {% if arrears is not empty %}
+                <div class="rounded-lg border border-failed/30 bg-failed/10 p-4">
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-failed">Older bills still owing</p>
+                    <p class="money mt-1 text-xl font-black text-ink-900">₦{{ arrearsTotal|number_format(2) }}</p>
+                    <ul class="mt-2 divide-y divide-failed/20">
+                        {% for old in arrears %}
+                            <li class="flex items-center justify-between gap-2 py-2">
+                                <span class="min-w-0">
+                                    <span class="block text-xs font-semibold text-ink-800">
+                                        {{ old.term ? old.term.name : 'No term' }}
+                                        {%- if old.term and old.term.session %} · {{ old.term.session.name }}{% endif %}
+                                    </span>
+                                    <span class="block break-words text-[11px] text-ink-500">
+                                        {{ old.invoiceNumber }} · ₦{{ old.balanceDue|number_format(2) }} due
+                                    </span>
+                                </span>
+                                <a href="{{ path('app_tenant_payment_terminal', {id: student.id, invoice_id: old.id}) }}"
+                                   class="inline-flex min-h-[44px] shrink-0 items-center rounded border border-failed/30 bg-white px-3 text-xs font-semibold text-failed hover:bg-failed/10">
+                                    Collect
+                                </a>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            {% endif %}
             
             {% if invoice and invoice.status != 'PAID' %}
 

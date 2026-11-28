@@ -68,10 +68,32 @@ final class FeeReportService
      *
      * @return array<int, array{guardianId: ?int, guardian: ?string, phone: ?string, invoiced: float, paid: float, outstanding: float, pupils: int}>
      */
-    public function guardianDebtors(Term $term, ?Classroom $classroom = null): array
+    public function guardianDebtors(?Term $term, ?Classroom $classroom = null): array
     {
-        $children = $this->invoices->childBalancesForTerm($term, $classroom);
+        $children = $term !== null
+            ? $this->invoices->childBalancesForTerm($term, $classroom)
+            : $this->invoices->childBalancesForAllTerms($classroom);
 
+        return $this->groupFamilies($children);
+    }
+
+    /**
+     * Same list, every term — the "who owes us money, full stop" view.
+     *
+     * @return array<int, array{guardianId: ?int, guardian: ?string, phone: ?string, invoiced: float, paid: float, outstanding: float, pupils: int}>
+     */
+    public function guardianDebtorsAllTerms(?Classroom $classroom = null): array
+    {
+        return $this->groupFamilies($this->invoices->childBalancesForAllTerms($classroom));
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $children
+     *
+     * @return array<int, array{guardianId: ?int, guardian: ?string, phone: ?string, invoiced: float, paid: float, outstanding: float, pupils: int}>
+     */
+    private function groupFamilies(array $children): array
+    {
         $families = [];
         foreach ($children as $child) {
             $key = $child['guardianId'] ?? 0;

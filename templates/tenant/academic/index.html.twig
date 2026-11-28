@@ -23,7 +23,11 @@
         <div class="mb-6 rounded-xl border p-4 {{ rolloverNotice.level == 'failed' ? 'border-failed/30 bg-failed/10' : 'border-pending/30 bg-pending/10' }}">
             <p class="text-sm font-semibold text-ink-900">{{ rolloverNotice.message }}</p>
             <p class="mt-1 text-sm leading-relaxed text-ink-600">
-                Activate {{ rolloverNotice.next }}, copy the fee schedule and bill the roll in one screen.
+                {% if activeTerm %}
+                    Activate {{ rolloverNotice.next }}, copy the fee schedule and bill the roll in one screen.
+                {% else %}
+                    Activate a term so fees, attendance and reports have something to work with.
+                {% endif %}
             </p>
             {% if activeTerm %}
                 <a href="{{ path('app_tenant_academic_rollover', {id: activeTerm.id}) }}"

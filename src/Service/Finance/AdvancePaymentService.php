@@ -178,25 +178,9 @@ final class AdvancePaymentService
     public function outstandingInvoices(Student $student): array
     {
         /** @var list<Invoice> $invoices */
-        $invoices = $this->em->createQueryBuilder()
-            ->select('i')
-            ->from(Invoice::class, 'i')
-            ->leftJoin('i.term', 't')
-            ->andWhere('i.student = :student')
-            ->andWhere('i.type = :type')
-            ->andWhere('i.status != :paid')
-            ->setParameter('student', $student)
-            ->setParameter('type', Invoice::TYPE_ACADEMIC)
-            ->setParameter('paid', Invoice::STATUS_PAID)
-            ->orderBy('t.startDate', 'ASC')
-            ->addOrderBy('i.id', 'ASC')
-            ->getQuery()
-            ->getResult();
+        $invoices = $this->em->getRepository(Invoice::class)->unpaidAcademicForStudent($student);
 
-        return array_values(array_filter(
-            $invoices,
-            static fn (Invoice $invoice): bool => $invoice->getBalanceDue() > 0.005
-        ));
+        return $invoices;
     }
 
     /**
