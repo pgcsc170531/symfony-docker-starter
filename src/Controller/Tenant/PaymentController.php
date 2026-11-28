@@ -767,14 +767,40 @@ class PaymentController extends AbstractController
         $reason = rtrim(trim((string) $request->request->get('reason', '')), " .\t\n\r\0\x0B");
         $actor = $this->getUser()?->getUserIdentifier() ?? 'system';
         $existingNote = trim((string) ($payment->getNote() ?? ''));
+        $advance = $payment->getMethod() === Payment::METHOD_ADVANCE ? $payment->getAdvance() : null;
+
+        /*
+         * An advance reversal is not a refund OUT: the school already holds that
+         * cash, so the draw is undone and the credit goes back to the family's
+         * advance. That only works if somebody writes down WHY — a silent one
+         * looks like the credit vanished.
+         */
+        if ($advance !== null && $reason === '') {
+            $this->addFlash('error', 'Give the reason. Reversing this payment puts the money back into the advance credit.');
+
+            return $back;
+        }
 
         $payment->setStatus(Payment::STATUS_CANCELLED);
-        $payment->setNote(trim($existingNote . sprintf(
-            ' Reversed by %s on %s%s.',
-            $actor,
-            (new \DateTimeImmutable())->format('j M Y'),
-            $reason !== '' ? ': ' . mb_substr($reason, 0, 500) : ''
-        )));
+
+        if ($advance !== null) {
+            $payment->setNote(trim($existingNote . sprintf(
+                ' Reversed by %s on %s: ₦%s returned to advance %s%s — %s.',
+                $actor,
+                (new \DateTimeImmutable())->format('j M Y'),
+                number_format((float) $payment->getAmount(), 2),
+                $advance->getReference() ?? 'credit',
+                $advance->isClosed() ? ' (the advance is closed — reopen it to use the credit)' : '',
+                mb_substr($reason, 0, 500)
+            )));
+        } else {
+            $payment->setNote(trim($existingNote . sprintf(
+                ' Reversed by %s on %s%s.',
+                $actor,
+                (new \DateTimeImmutable())->format('j M Y'),
+                $reason !== '' ? ': ' . mb_substr($reason, 0, 500) : ''
+            )));
+        }
 
         $invoice = $payment->getInvoice();
         if ($invoice && $wasConfirmed) {
@@ -788,10 +814,19 @@ class PaymentController extends AbstractController
 
         $em->flush();
 
-        $this->addFlash('success', sprintf(
-            'Payment %s reversed. The row is kept as cancelled and the bill reopened — no money was sent back automatically, so any refund is paid out by hand.',
-            $payment->getReferenceCode() ?: '#' . $payment->getId()
-        ));
+        if ($advance !== null) {
+            $this->addFlash('success', sprintf(
+                'Payment %s reversed — ₦%s returned to advance %s. The bill was reopened and the credit can be used again.',
+                $payment->getReferenceCode() ?: '#' . $payment->getId(),
+                number_format((float) $payment->getAmount(), 2),
+                $advance->getReference() ?? 'credit'
+            ));
+        } else {
+            $this->addFlash('success', sprintf(
+                'Payment %s reversed. The row is kept as cancelled and the bill reopened — no money was sent back automatically, so any refund is paid out by hand.',
+                $payment->getReferenceCode() ?: '#' . $payment->getId()
+            ));
+        }
 
         return $back;
     }

@@ -116,7 +116,12 @@
                                 <td class="px-4 py-3 font-semibold text-ink-900">
                                     {{ p.invoice ? p.invoice.invoiceNumber : '—' }}
                                 </td>
-                                <td class="tabular px-4 py-3 text-ink-600">{{ p.referenceCode }}</td>
+                                <td class="tabular px-4 py-3 text-ink-600">
+                                    {{ p.referenceCode }}
+                                    {% if p.status == 'CANCELLED' %}
+                                        <span class="badge-failed ml-1">Returned to credit</span>
+                                    {% endif %}
+                                </td>
                                 <td class="money px-4 py-3 text-right font-semibold text-ink-900">
                                     ₦{{ p.amount|number_format(2) }}
                                 </td>
