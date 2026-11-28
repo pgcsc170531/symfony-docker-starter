@@ -27,10 +27,27 @@
         </div>
     </div>
 
-    <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
+    {#
+        Tabs: this page either RECORDS money or shows the REGISTER. Two columns
+        put both on screen at once, which is what made the page feel busy.
+    #}
+    <div class="mb-4 grid grid-cols-2 gap-1 rounded-xl border border-ink-200 bg-ink-100 p-1"
+         role="tablist" aria-label="Advance payments">
+        <button type="button" role="tab" id="tab-form" aria-controls="panel-form"
+                aria-selected="{{ initialTab == 'form' ? 'true' : 'false' }}" data-tab="form"
+                class="min-h-[44px] rounded-lg px-3 text-sm font-semibold transition-colors">
+            Record advance
+        </button>
+        <button type="button" role="tab" id="tab-list" aria-controls="panel-list"
+                aria-selected="{{ initialTab == 'list' ? 'true' : 'false' }}" data-tab="list"
+                class="min-h-[44px] rounded-lg px-3 text-sm font-semibold transition-colors">
+            Advances on file ({{ rows|length }})
+        </button>
+    </div>
 
-        {# ── Record a new advance ───────────────────────────────────────── #}
-        <section class="lg:col-span-1">
+    {# ── Tab 1: record a new advance ─────────────────────────────────── #}
+    <section id="panel-form" role="tabpanel" aria-labelledby="tab-form" data-panel="form"
+             {{ initialTab != 'form' ? 'hidden' }}>
             <div class="rounded-xl border border-ink-200 bg-white">
                 <div class="border-b border-ink-100 px-4 py-3">
                     <h2 class="text-sm font-bold text-ink-900">Record money paid ahead</h2>
@@ -90,26 +107,23 @@
                 #}
                 {% if student and outstanding is not empty %}
                     <div class="border-b border-ink-100 p-4">
-                        <div class="rounded-lg border border-accent-200 bg-accent-50 p-3">
-                            <p class="text-[11px] font-bold uppercase tracking-wider text-accent-700">Outstanding now</p>
+                        <div class="rounded-lg border border-ink-200 bg-white p-3">
+                            <p class="text-[11px] font-bold uppercase tracking-wider text-ink-400">Outstanding now</p>
                             <p class="money mt-1 text-lg font-black text-ink-900">₦{{ outstandingTotal|number_format(2) }}</p>
-                            <p class="mt-0.5 text-xs text-ink-600">
-                                Across {{ outstanding|length }} unpaid bill{{ outstanding|length == 1 ? '' : 's' }}, oldest term first.
+                            <p class="mt-0.5 text-xs leading-relaxed text-ink-500">
+                                Across {{ outstanding|length }} unpaid bill{{ outstanding|length == 1 ? '' : 's' }}.
+                                Credit is applied at the payment terminal, where the receipt is issued.
                             </p>
-                            <form method="post" action="{{ path('app_tenant_advance_settle', {id: student.id}) }}" class="mt-2"
-                                  onsubmit="return confirm('Settle ₦{{ outstandingTotal|number_format(2) }} from this {{ learner }} advance credit?');">
-                                <input type="hidden" name="_token" value="{{ csrf_token('advance_settle_' ~ student.id) }}">
-                                <button type="submit"
-                                        class="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg bg-accent-600 px-4 text-sm font-semibold text-white hover:bg-accent-700">
-                                    Settle outstanding bills
-                                </button>
-                            </form>
+                            <a href="{{ path('app_tenant_payment_terminal', {id: student.id}) }}"
+                               class="mt-2 inline-flex min-h-[44px] items-center text-sm font-semibold text-accent-700 hover:underline">
+                                Open payment terminal &rarr;
+                            </a>
                         </div>
                     </div>
                 {% endif %}
 
                 {# Step 2 — how much, how, and the remark an auditor will read. #}
-                <form method="post" action="{{ path('app_tenant_advance_index') }}" class="p-4">
+                <form method="post" action="{{ path('app_tenant_advance_index') }}" class="p-4" enctype="multipart/form-data">
                     <input type="hidden" name="student_id" value="{{ student ? student.id : '' }}">
 
                     {% if student %}
@@ -165,14 +179,19 @@
                             <p class="mt-1 text-xs text-ink-500">
                                 Printed on every receipt this advance pays. Write it in words a stranger could follow.
                             </p>
+                        <div>
+                            <label for="advance-proof" class="mb-1 block text-xs font-semibold text-ink-600">
+                                Proof of payment <span class="font-normal text-failed">(required)</span>
+                            </label>
+                            <input id="advance-proof" name="proof" type="file" required
+                                   accept=".jpg,.jpeg,.png,.webp,.pdf"
+                                   class="block w-full text-sm text-ink-700 file:mr-3 file:min-h-[44px] file:rounded-lg file:border-0 file:bg-accent-600 file:px-4 file:text-sm file:font-semibold file:text-white hover:file:bg-accent-700">
+                            <p class="mt-1 text-xs leading-relaxed text-ink-500">
+                                Teller slip, POS printout or the signed cash acknowledgement.
+                                JPG, PNG, WEBP or PDF.
+                            </p>
                         </div>
                     </div>
-
-                    <label class="mt-4 flex items-start gap-2 text-xs text-ink-600">
-                        <input type="checkbox" name="settle_now" value="1"
-                               class="mt-0.5 h-4 w-4 rounded border-ink-300 text-accent-600 focus:ring-accent-500">
-                        <span>Settle this {{ learner }}'s outstanding bills from the credit now (oldest term first).</span>
-                    </label>
 
                     <button type="submit"
                             class="mt-4 inline-flex min-h-[44px] w-full items-center justify-center rounded-lg bg-accent-600 px-4 text-sm font-semibold text-white hover:bg-accent-700 disabled:opacity-50"
@@ -184,7 +203,8 @@
         </section>
 
         {# ── The advances on file ───────────────────────────────────────── #}
-        <section class="lg:col-span-2">
+        <section id="panel-list" role="tabpanel" aria-labelledby="tab-list" data-panel="list"
+                 {{ initialTab != 'list' ? 'hidden' }}>
             <div class="rounded-xl border border-ink-200 bg-white">
                 <div class="border-b border-ink-100 px-4 py-3">
                     <h2 class="text-sm font-bold text-ink-900">Advances on file</h2>
@@ -253,6 +273,12 @@
                                        class="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-ink-200 px-4 text-sm font-semibold text-ink-700 hover:border-accent-300 hover:text-accent-700 sm:min-h-[38px]">
                                         View what it paid
                                     </a>
+                                    {% if a.proofFilename %}
+                                        <a href="{{ asset('uploads/proofs/' ~ a.proofFilename) }}" target="_blank" rel="noopener"
+                                           class="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-ink-200 px-4 text-sm font-semibold text-ink-700 hover:border-accent-300 hover:text-accent-700 sm:min-h-[38px]">
+                                            📎 Proof
+                                        </a>
+                                    {% endif %}
                                     <form method="post" action="{{ path('app_tenant_advance_close', {id: a.id}) }}"
                                           onsubmit="return confirm('{{ a.closed ? 'Reopen this advance?' : 'Close this advance? Its remaining credit will stop paying new invoices.' }}');">
                                         <input type="hidden" name="_token" value="{{ csrf_token('advance_close_' ~ a.id) }}">
@@ -268,6 +294,41 @@
                 {% endif %}
             </div>
         </section>
-    </div>
 </div>
+
+<script>
+    (function () {
+        var tabs = Array.from(document.querySelectorAll('[data-tab]'));
+        var panels = Array.from(document.querySelectorAll('[data-panel]'));
+        if (tabs.length === 0) { return; }
+
+        function show(name) {
+            tabs.forEach(function (tab) {
+                var on = tab.getAttribute('data-tab') === name;
+                tab.setAttribute('aria-selected', on ? 'true' : 'false');
+                tab.classList.toggle('bg-white', on);
+                tab.classList.toggle('text-ink-900', on);
+                tab.classList.toggle('shadow-card', on);
+                tab.classList.toggle('text-ink-600', !on);
+            });
+
+            panels.forEach(function (panel) {
+                panel.hidden = panel.getAttribute('data-panel') !== name;
+            });
+        }
+
+        tabs.forEach(function (tab) {
+            tab.addEventListener('click', function () {
+                show(tab.getAttribute('data-tab'));
+                // Keep the tab in the URL so a refresh (or a flash redirect)
+                // does not throw the bursar back to the other one.
+                var url = new URL(window.location.href);
+                url.searchParams.set('tab', tab.getAttribute('data-tab'));
+                window.history.replaceState({}, '', url);
+            });
+        });
+
+        show(document.querySelector('[role="tab"][aria-selected="true"]')?.getAttribute('data-tab') || 'form');
+    })();
+</script>
 {% endblock %}

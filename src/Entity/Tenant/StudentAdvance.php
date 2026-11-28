@@ -79,6 +79,22 @@ class StudentAdvance
     #[ORM\Column(name: 'created_by', length: 180, nullable: true)]
     private ?string $createdBy = null;
 
+    /**
+     * Evidence that the money actually arrived.
+     *
+     * An advance is cash the school has banked, so it carries the same paper
+     * trail as any other payment: teller slip, POS printout, or a photograph of
+     * the signed acknowledgement. Required when recording.
+     */
+    #[ORM\Column(name: 'proof_filename', length: 255, nullable: true)]
+    private ?string $proofFilename = null;
+
+    #[ORM\Column(name: 'proof_uploaded_at', nullable: true)]
+    private ?\DateTimeImmutable $proofUploadedAt = null;
+
+    #[ORM\Column(name: 'proof_uploaded_by', length: 180, nullable: true)]
+    private ?string $proofUploadedBy = null;
+
     /** A closed advance stops drawing on new invoices (refunded, or fully used). */
     #[ORM\Column(name: 'is_closed', options: ['default' => false])]
     private bool $isClosed = false;
@@ -125,6 +141,15 @@ class StudentAdvance
     public function getCreatedAt(): \DateTimeImmutable { return $this->createdAt; }
 
     public function getCreatedBy(): ?string { return $this->createdBy; }
+
+    public function getProofFilename(): ?string { return $this->proofFilename; }
+    public function setProofFilename(?string $proofFilename): static { $this->proofFilename = $proofFilename; return $this; }
+
+    public function getProofUploadedAt(): ?\DateTimeImmutable { return $this->proofUploadedAt; }
+    public function setProofUploadedAt(?\DateTimeImmutable $proofUploadedAt): static { $this->proofUploadedAt = $proofUploadedAt; return $this; }
+
+    public function getProofUploadedBy(): ?string { return $this->proofUploadedBy; }
+    public function setProofUploadedBy(?string $proofUploadedBy): static { $this->proofUploadedBy = $proofUploadedBy; return $this; }
     public function setCreatedBy(?string $createdBy): static { $this->createdBy = $createdBy; return $this; }
 
     public function isClosed(): bool { return $this->isClosed; }

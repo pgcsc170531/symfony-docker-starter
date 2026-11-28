@@ -60,7 +60,7 @@ exactly the gap in Part B.
 | Phase | State | What landed |
 |---|---|---|
 | 1 — advance at the terminal | ✅ **built** | Terminal shows the open advance and its balance; `POST /finance/payment/{invoiceId}/advance` draws it; full cover redirects to the receipt; the paid card says "Settled from advance ADV-…"; the receipt prints the advance reference. |
-| 2 — settle outstanding bills | ✅ **built** | `AdvancePaymentService::outstandingInvoices()` / `applyToOutstanding()` (ACADEMIC only, oldest term first); "Settle outstanding bills" on `/finance/advance` and the advance detail page; optional default-OFF "settle now" tick when recording. |
+| 2 — applying credit | ✅ **built (revised 28 Nov)** | Credit is applied **only at the payment terminal**, where the receipt is issued. The Advance Payments page is a register: record + proof + balances, with a pointer to the terminal and no settle button. |
 | 3 — rollover wizard | ✅ **built** | `TermRolloverService` + `/academic/term/{id}/rollover`; 14-day notice on the dashboard (admin) and the academic page; create/pick the next term; activate; copy the schedule with a live % preview; optional bulk billing with a skip report. Tests in `tests/Service/Finance/TermRolloverServiceTest.php`. |
 | 4 — polish | ✅ **D7** | Parents see their credit read-only on `/parent/student/{id}/finance`. Playbook text still to update. |
 
@@ -318,28 +318,25 @@ silently cap, and it would record the wrong method in the ledger.
 
 ### 3.4 When the advance is recorded *after* the invoices exist
 
-This is the second half of the question. Two options — **I recommend Option 1.**
+**Final decision (28 Nov 2026): one place records money, one place applies it.**
 
-**Option 1 — explicit "settle outstanding bills" (recommended)**
+- `/finance/advance` records money received and keeps the proof. It shows the
+  outstanding figure as information and links to the payment terminal. It has
+  **no** settle button and no "settle on save" tick — the first version had
+  both, and they were the friction.
+- The **payment terminal** applies credit: each of the pupil's bills can be
+  drawn down there, with the same Cash/POS/Transfer screen and a receipt that
+  names the advance.
+- The automatic draw still runs when an invoice is **created** (Order 1). That
+  is the only settlement that happens outside the terminal.
+- The two screens use the same `InvoiceRepository::unpaidAcademicForStudent()`
+  query, so they cannot disagree about what is owed.
 
-- Recording an advance stays a pure deposit (today's behaviour).
-- The Advance Payments screen (`/finance/advance`) and the pupil's advance page
-  gain: *"₦84,600 outstanding across 1 bill · [Settle outstanding bills]"*.
-- The action walks the pupil's **ACADEMIC** invoices with a balance due,
-  **oldest term first**, and calls `applyTo()` on each until the credit runs out.
-- Optional tick on the record form: **"Settle outstanding bills now"**
-  (default OFF — the bursar decides, and a family prepaying next year is not
-  surprised by last term's arrears disappearing).
-
-**Option 2 — automatic on save**
-
-- Recording the advance immediately clears every unpaid ACADEMIC invoice,
-  oldest first.
-- Convenient, one less click, but it makes a deposit a side-effecting event and
-  the bursar cannot express "hold this for next session". Also needs a decision
-  about arrears from previous sessions.
-
-Whichever is chosen, the scope questions are the same (§6, D4/D5).
+**Proof of payment is mandatory on every advance.** A teller slip, POS printout
+or a photo of the signed cash acknowledgement is required before saving — the
+form marks it required, and the controller refuses the write without it. The
+file is stored under `%proofs_directory%` and listed on the register with a
+**📎 Proof** link.
 
 ### 3.5 Which invoices may be settled
 
@@ -456,7 +453,7 @@ this section is no longer a question list.
 | **D1** | Trigger for the rollover notice | End date passed **plus** a 14-day warning before it |
 | **D2** | Who may run the wizard | **ROLE_ADMIN** only; bursar sees a read-only note |
 | **D3** | Fee copy on rollover | Inside the wizard, with a live preview and a manual "copy" step |
-| **D4** | Advance recorded after invoices exist | Explicit **"Settle outstanding bills"** button + a default-OFF tick on the record form |
+| **D4** | Advance recorded after invoices exist | **Terminal applies it.** The advance page only records, with proof. No settle button, no settle-on-save tick |
 | **D5** | Invoices an advance may settle | **ACADEMIC only**, all terms, oldest term first; store excluded |
 | **D6** | Bulk invoice generation | Optional step 4 of the wizard, idempotent, with a skip report |
 | **D7** | Parents see their advance balance | **Yes**, read-only on their finance page |
@@ -476,7 +473,7 @@ this section is no longer a question list.
 4. "Settled from advance ADV-…" on the fully-paid card.
 5. Tests: full cover, partial cover, no credit, closed credit, double click.
 
-**Phase 2 — settle outstanding bills from an advance**
+**Phase 2 — applying credit at the terminal**
 
 6. Count + total outstanding ACADEMIC invoices (oldest first) on the advance screens.
 7. The settle action (loop `applyTo`), result card, audit trail.
@@ -504,7 +501,7 @@ this section is no longer a question list.
 | Terminal controller | `src/Controller/Tenant/PaymentController.php` (`terminal()`, new `advance()` action) |
 | Terminal view | `templates/tenant/payment/terminal.html.twig` |
 | Advance controller | `src/Controller/Tenant/AdvancePaymentController.php` (outstanding totals + settle action) |
-| Advance service | `src/Service/Finance/AdvancePaymentService.php` (`applyToOutstanding()`, optional) |
+| Advance service | `src/Service/Finance/AdvancePaymentService.php` (`applyTo()`, `outstandingInvoices()`) |
 | Academic controller | `src/Controller/Tenant/AcademicController.php` (rollover routes) |
 | New rollover service | `src/Service/Finance/TermRolloverService.php` (copy schedule, bulk bill) |
 | Fee structure | `src/Entity/Tenant/FeeStructure.php` (copy helper, or service-side) |

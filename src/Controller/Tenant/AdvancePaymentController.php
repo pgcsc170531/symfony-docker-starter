@@ -81,7 +81,27 @@ class AdvancePaymentController extends AbstractController
             'student' => $student,
             'outstanding' => $outstanding,
             'outstandingTotal' => $outstandingTotal,
+            'initialTab' => $this->initialTab($request, $student, $rows),
         ]);
+    }
+
+    /**
+     * Which tab opens.
+     *
+     * A pupil is selected → the form (they came here to record). Otherwise the
+     * register, unless it is empty — then there is nothing to look at.
+     *
+     * @param list<array{advance: StudentAdvance, left: float, used: float}> $rows
+     */
+    private function initialTab(Request $request, ?Student $student, array $rows): string
+    {
+        $tab = (string) $request->query->get('tab', '');
+
+        if (in_array($tab, ['form', 'list'], true)) {
+            return $tab;
+        }
+
+        return $student instanceof Student || $rows === [] ? 'form' : 'list';
     }
 
     /** Record new money paid ahead. */
@@ -110,6 +130,37 @@ class AdvancePaymentController extends AbstractController
             $received = new \DateTimeImmutable();
         }
 
+        /*
+         * An advance is cash the school has already banked, so it carries the
+         * same evidence as any payment. Required here in the controller, not
+         * only in the form: a file input is trivially removed.
+         */
+        $proof = $request->files->get('proof');
+        if ($proof === null) {
+            $this->addFlash('error', 'Attach proof of payment — a teller slip, POS printout or the signed cash acknowledgement.');
+
+            return $this->redirectToRoute('app_tenant_advance_index', ['student' => $student->getId()]);
+        }
+
+        $allowed = ['jpg', 'jpeg', 'png', 'webp', 'pdf'];
+        $extension = strtolower($proof->guessExtension() ?? $proof->getClientOriginalExtension());
+
+        if (!in_array($extension, $allowed, true)) {
+            $this->addFlash('error', 'Proof must be a JPG, PNG, WEBP or PDF file.');
+
+            return $this->redirectToRoute('app_tenant_advance_index', ['student' => $student->getId()]);
+        }
+
+        $proofFilename = 'advance-' . uniqid() . '.' . $extension;
+
+        try {
+            $proof->move($this->getParameter('proofs_directory'), $proofFilename);
+        } catch (\Exception) {
+            $this->addFlash('error', 'Could not save the proof file. Please try again.');
+
+            return $this->redirectToRoute('app_tenant_advance_index', ['student' => $student->getId()]);
+        }
+
         $advance = (new StudentAdvance())
             ->setStudent($student)
             ->setAmount(number_format($amount, 2, '.', ''))
@@ -118,118 +169,39 @@ class AdvancePaymentController extends AbstractController
             ->setReceivedOn($received)
             ->setCoversNote($this->clean($request->request->get('covers_note')))
             ->setRemark($this->clean($request->request->get('remark')))
-            ->setCreatedBy($this->getUser()?->getUserIdentifier());
+            ->setCreatedBy($this->getUser()?->getUserIdentifier())
+            ->setProofFilename($proofFilename)
+            ->setProofUploadedAt(new \DateTimeImmutable())
+            ->setProofUploadedBy($this->getUser()?->getUserIdentifier());
 
         $em->persist($advance);
         $em->flush();
 
         /*
-         * Optional, and off by default: the bursar may be recording next year's
-         * fees, which must not silently wipe last term's arrears. When ticked,
-         * the credit is spent on the pupil's unpaid ACADEMIC bills, oldest term
-         * first, exactly as the explicit "Settle outstanding bills" button does.
+         * Point the bursar at the place the credit is actually applied. This
+         * screen records money; the payment terminal draws it and issues the
+         * receipt. One action, one receipt, one audit trail.
          */
-        $settled = [];
-        if ($request->request->getBoolean('settle_now')) {
-            $settled = $this->advances->applyToOutstanding($student);
-            if ($settled !== []) {
-                $em->flush();
-            }
-        }
-
-        if ($settled === []) {
-            /*
-             * Say what the credit can do for the bills that ALREADY exist.
-             * "Any invoice raised will be paid automatically" is true but
-             * useless to a bursar standing in front of an unpaid bill — and it
-             * is exactly the confusion this screen exists to remove.
-             */
-            $existing = $this->advances->outstandingInvoices($student);
-            $existingTotal = 0.0;
-            foreach ($existing as $invoice) {
-                $existingTotal += $invoice->getBalanceDue();
-            }
-
-            if ($existingTotal > 0.005) {
-                $this->addFlash('success', sprintf(
-                    'Advance %s recorded for %s — ₦%s. ₦%s is already owed on %d existing bill%s: use “Settle outstanding bills”, or draw it from the payment terminal.',
-                    $advance->getReference(),
-                    $student->getFullName(),
-                    number_format($amount, 2),
-                    number_format($existingTotal, 2),
-                    count($existing),
-                    count($existing) === 1 ? '' : 's'
-                ));
-            } else {
-                $this->addFlash('success', sprintf(
-                    'Advance %s recorded for %s — ₦%s. Anything billed later will be paid from it automatically.',
-                    $advance->getReference(),
-                    $student->getFullName(),
-                    number_format($amount, 2)
-                ));
-            }
-        } else {
-            $settledTotal = 0.0;
-            foreach ($settled as $payment) {
-                $settledTotal += (float) $payment->getAmount();
-            }
-
-            $this->addFlash('success', sprintf(
-                'Advance %s recorded for %s — ₦%s. %d outstanding bill%s settled from it (₦%s).',
-                $advance->getReference(),
-                $student->getFullName(),
-                number_format($amount, 2),
-                count($settled),
-                count($settled) === 1 ? '' : 's',
-                number_format($settledTotal, 2)
-            ));
-        }
-
-        return $this->redirectToRoute('app_tenant_advance_index', ['student' => $student->getId()]);
-    }
-
-    /**
-     * Settle the pupil's outstanding ACADEMIC bills from their advance.
-     *
-     * The action exists because an advance recorded after the invoices were
-     * raised never draws itself: the automatic settlement happens at invoice
-     * creation. Oldest term first, until the credit runs out.
-     */
-    #[Route('/settle/{id}', name: 'app_tenant_advance_settle', requirements: ['id' => '\d+'], methods: ['POST'])]
-    public function settle(int $id, Request $request, EntityManagerInterface $em): Response
-    {
-        $student = $em->getRepository(Student::class)->find($id);
-        if (!$student instanceof Student) {
-            throw $this->createNotFoundException();
-        }
-
-        if (!$this->isCsrfTokenValid('advance_settle_' . $student->getId(), (string) $request->request->get('_token'))) {
-            throw $this->createAccessDeniedException('Invalid token.');
-        }
-
-        $payments = $this->advances->applyToOutstanding($student);
-        $em->flush();
-
-        if ($payments === []) {
-            $this->addFlash('error', 'Nothing was settled — there is no advance credit, or no outstanding bill.');
-
-            return $this->redirectToRoute('app_tenant_advance_index', ['student' => $student->getId()]);
-        }
-
-        $total = 0.0;
-        foreach ($payments as $payment) {
-            $total += (float) $payment->getAmount();
+        $existing = $this->advances->outstandingInvoices($student);
+        $existingTotal = 0.0;
+        foreach ($existing as $invoice) {
+            $existingTotal += $invoice->getBalanceDue();
         }
 
         $this->addFlash('success', sprintf(
-            '%d bill%s settled for %s — ₦%s drawn from advance.',
-            count($payments),
-            count($payments) === 1 ? '' : 's',
+            $existingTotal > 0.005
+                ? 'Advance %s recorded for %s — ₦%s. ₦%s is outstanding: apply it at the payment terminal, where the receipt is issued.'
+                : 'Advance %s recorded for %s — ₦%s. Anything billed later will be paid from it automatically.',
+            $advance->getReference(),
             $student->getFullName(),
-            number_format($total, 2)
+            number_format($amount, 2),
+            number_format($existingTotal, 2)
         ));
 
-        return $this->redirectToRoute('app_tenant_advance_index', ['student' => $student->getId()]);
+        return $this->redirectToRoute('app_tenant_advance_index', [
+            'student' => $student->getId(),
+            'tab' => 'list',
+        ]);
     }
 
     /** Stop an advance drawing on new invoices (refunded, or the family has left). */

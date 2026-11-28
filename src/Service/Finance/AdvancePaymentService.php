@@ -183,34 +183,6 @@ final class AdvancePaymentService
         return $invoices;
     }
 
-    /**
-     * Settle every outstanding ACADEMIC bill from the pupil's advance, oldest
-     * term first, until the credit runs out.
-     *
-     * This is the explicit action for an advance recorded AFTER the bills were
-     * raised — the automatic draw in {@see applyTo()} only runs at invoice
-     * creation.
-     *
-     * @return list<Payment> the draw-downs written
-     */
-    public function applyToOutstanding(Student $student): array
-    {
-        $payments = [];
-
-        foreach ($this->outstandingInvoices($student) as $invoice) {
-            if ($this->openAdvanceFor($student) === null) {
-                break;
-            }
-
-            $payment = $this->applyTo($invoice);
-            if ($payment !== null) {
-                $payments[] = $payment;
-            }
-        }
-
-        return $payments;
-    }
-
     /** The line an auditor reads on the invoice. */
     private function remark(StudentAdvance $advance, Invoice $invoice, float $amount, float $due, float $remaining): string
     {
