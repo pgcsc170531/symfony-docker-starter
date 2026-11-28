@@ -102,29 +102,6 @@
                     </div>
                 {% endif %}
 
-                {#
-                    Settling is its own form, deliberately OUTSIDE the record form.
-                    Nested <form> tags are invalid HTML: the browser closes the
-                    outer form at the inner </form>, which orphaned the amount
-                    field and left "Record advance" submitting an empty form.
-                #}
-                {% if student and outstanding is not empty %}
-                    <div class="border-b border-ink-100 p-4">
-                        <div class="rounded-lg border border-ink-200 bg-white p-3">
-                            <p class="text-[11px] font-bold uppercase tracking-wider text-ink-400">Outstanding now</p>
-                            <p class="money mt-1 text-lg font-black text-ink-900">₦{{ outstandingTotal|number_format(2) }}</p>
-                            <p class="mt-0.5 text-xs leading-relaxed text-ink-500">
-                                Across {{ outstanding|length }} unpaid bill{{ outstanding|length == 1 ? '' : 's' }}.
-                                Credit is applied at the payment terminal, where the receipt is issued.
-                            </p>
-                            <a href="{{ path('app_tenant_payment_terminal', {id: student.id}) }}"
-                               class="mt-2 inline-flex min-h-[44px] items-center text-sm font-semibold text-accent-700 hover:underline">
-                                Open payment terminal &rarr;
-                            </a>
-                        </div>
-                    </div>
-                {% endif %}
-
                 {# Step 2 — how much, how, and the remark an auditor will read. #}
                 <form method="post" action="{{ path('app_tenant_advance_index') }}" class="p-4" enctype="multipart/form-data">
                     <input type="hidden" name="student_id" value="{{ student ? student.id : '' }}">
@@ -182,6 +159,8 @@
                             <p class="mt-1 text-xs text-ink-500">
                                 Printed on every receipt this advance pays. Write it in words a stranger could follow.
                             </p>
+                        </div>
+
                         <div>
                             <label for="advance-proof" class="mb-1 block text-xs font-semibold text-ink-600">
                                 Proof of payment <span class="font-normal text-failed">(required)</span>
@@ -202,6 +181,28 @@
                         Record advance
                     </button>
                 </form>
+
+                {#
+                    Context, not a step: the money is recorded first, then the
+                    bursar can see what it can settle. Credit is applied at the
+                    payment terminal, where the receipt is issued.
+                #}
+                {% if student and outstanding is not empty %}
+                    <div class="border-t border-ink-100 p-4">
+                        <div class="rounded-lg border border-ink-200 bg-white p-3">
+                            <p class="text-[11px] font-bold uppercase tracking-wider text-ink-400">Outstanding now</p>
+                            <p class="money mt-1 text-lg font-black text-ink-900">₦{{ outstandingTotal|number_format(2) }}</p>
+                            <p class="mt-0.5 text-xs leading-relaxed text-ink-500">
+                                Across {{ outstanding|length }} unpaid bill{{ outstanding|length == 1 ? '' : 's' }}.
+                                Credit is applied at the payment terminal, where the receipt is issued.
+                            </p>
+                            <a href="{{ path('app_tenant_payment_terminal', {id: student.id}) }}"
+                               class="mt-2 inline-flex min-h-[44px] items-center text-sm font-semibold text-accent-700 hover:underline">
+                                Open payment terminal &rarr;
+                            </a>
+                        </div>
+                    </div>
+                {% endif %}
             </div>
         </section>
 
