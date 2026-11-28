@@ -81,19 +81,21 @@ class AdvancePaymentController extends AbstractController
             'student' => $student,
             'outstanding' => $outstanding,
             'outstandingTotal' => $outstandingTotal,
-            'initialTab' => $this->initialTab($request, $student, $rows),
+            'initialTab' => $this->initialTab($request, $student, $rows, $search),
         ]);
     }
 
     /**
      * Which tab opens.
      *
-     * A pupil is selected → the form (they came here to record). Otherwise the
-     * register, unless it is empty — then there is nothing to look at.
+     * A pupil is selected → the form (they came here to record). A search term
+     * only exists on the form, so a search never drops the bursar on the
+     * register. Otherwise the register, unless it is empty — then there is
+     * nothing to look at.
      *
      * @param list<array{advance: StudentAdvance, left: float, used: float}> $rows
      */
-    private function initialTab(Request $request, ?Student $student, array $rows): string
+    private function initialTab(Request $request, ?Student $student, array $rows, string $search = ''): string
     {
         $tab = (string) $request->query->get('tab', '');
 
@@ -101,7 +103,7 @@ class AdvancePaymentController extends AbstractController
             return $tab;
         }
 
-        return $student instanceof Student || $rows === [] ? 'form' : 'list';
+        return $search !== '' || $student instanceof Student || $rows === [] ? 'form' : 'list';
     }
 
     /** Record new money paid ahead. */

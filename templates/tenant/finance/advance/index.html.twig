@@ -55,6 +55,9 @@
 
                 {# Step 1 — find the pupil. GET, so the tab survives a refresh. #}
                 <form method="get" action="{{ path('app_tenant_advance_index') }}" class="border-b border-ink-100 p-4">
+                    {# Without this the search would reload the page on the register tab,
+                       because a bare ?q= looks like "no tab was chosen". #}
+                    <input type="hidden" name="tab" value="form">
                     <label for="advance-pupil" class="mb-1 block text-xs font-semibold text-ink-600">
                         Find the {{ learner }}
                     </label>
@@ -78,7 +81,7 @@
                             <ul class="space-y-2">
                                 {% for s in found %}
                                     <li>
-                                        <a href="{{ path('app_tenant_advance_index', {q: search, student: s.id}) }}"
+                                        <a href="{{ path('app_tenant_advance_index', {q: search, student: s.id, tab: 'form'}) }}"
                                            class="flex min-h-[44px] items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm
                                                   {{ student and student.id == s.id
                                                      ? 'border-accent-500 bg-accent-50 text-ink-900'
