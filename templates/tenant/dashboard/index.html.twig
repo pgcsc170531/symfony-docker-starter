@@ -56,6 +56,30 @@
         </div>
     {% endif %}
 
+    {# A term past its end date is still "the active term" until someone replaces
+       it, and nothing can be billed for the next one until then. Admin only — the
+       controller does not compute this for any other seat. #}
+    {% if rolloverNotice is defined and rolloverNotice %}
+        <div class="mb-6 rounded-lg border p-4 {{ rolloverNotice.level == 'failed' ? 'border-failed/30 bg-failed/10' : 'border-pending/30 bg-pending/10' }}">
+            <p class="text-sm font-semibold text-ink-900">{{ rolloverNotice.message }}</p>
+            <p class="mt-1 text-sm leading-relaxed text-ink-600">
+                Copy the fee schedule and bill the new term from one screen.
+            </p>
+            <div class="mt-3 flex flex-col gap-2 sm:flex-row">
+                {% if currentTerm %}
+                    <a href="{{ path('app_tenant_academic_rollover', {id: currentTerm.id}) }}"
+                       class="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg bg-accent-600 px-4 text-sm font-semibold text-white hover:bg-accent-700 sm:w-auto">
+                        Start {{ rolloverNotice.next }} &rarr;
+                    </a>
+                {% endif %}
+                <a href="{{ path('app_tenant_academic_index') }}"
+                   class="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg border border-ink-200 bg-white px-4 text-sm font-semibold text-ink-700 hover:border-accent-300 hover:text-accent-700 sm:w-auto">
+                    Academic calendar
+                </a>
+            </div>
+        </div>
+    {% endif %}
+
     {# ═══ 2. YOUR WORK — the actionable part ═══════════════════════════
        Everything on this list belongs to the person reading it. If it is empty,
        that is worth saying: a blank space reads as a broken page. #}

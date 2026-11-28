@@ -61,7 +61,7 @@ exactly the gap in Part B.
 |---|---|---|
 | 1 — advance at the terminal | ✅ **built** | Terminal shows the open advance and its balance; `POST /finance/payment/{invoiceId}/advance` draws it; full cover redirects to the receipt; the paid card says "Settled from advance ADV-…"; the receipt prints the advance reference. |
 | 2 — settle outstanding bills | ✅ **built** | `AdvancePaymentService::outstandingInvoices()` / `applyToOutstanding()` (ACADEMIC only, oldest term first); "Settle outstanding bills" on `/finance/advance` and the advance detail page; optional default-OFF "settle now" tick when recording. |
-| 3 — rollover wizard | ⏳ not started | Everything in §2. |
+| 3 — rollover wizard | ✅ **built** | `TermRolloverService` + `/academic/term/{id}/rollover`; 14-day notice on the dashboard (admin) and the academic page; create/pick the next term; activate; copy the schedule with a live % preview; optional bulk billing with a skip report. Tests in `tests/Service/Finance/TermRolloverServiceTest.php`. |
 
 Tests: `tests/Service/Finance/AdvancePaymentServiceTest.php` (7 tests) — full cover,
 partial cover, no advance, already paid, closed advance, spent advance, and the
@@ -208,12 +208,15 @@ Copy every `fee_structure` row from the previous term to the new term, with:
 
 - **a live preview** (class × item × amount) before anything is written,
 - a **percentage increase** box (e.g. `+7.5%`), rounded to the naira, default 0%,
-- a **skip `SESSION` items** tick (on by default) — they are first-term-only and
-  `quote()` ignores them in term 2 anyway, so copying them is just noise,
-- `ONETIME` items are **kept** (a new pupil joining in term 2 still needs the
+  recalculated live in the browser with the same rounding the service uses,
+- **every fee line is copied, including `SESSION` items.** They are ignored by
+  `TuitionInvoiceBuilder::quote()` outside a first term, and they are *needed*
+  when Third Term rolls into a new session's First Term. Skipping them would
+  quietly under-bill the new session,
+- `ONETIME` items are copied too (a new pupil joining in term 2 still needs the
   uniform and books; returning pupils are filtered out by `quote()`),
-- a guard: if the new term already has rows, offer **skip** or **replace**
-  (replace never touches an invoice, only the schedule).
+- a guard: if the new term already has rows, work is refused unless **Replace**
+  is ticked (replace never touches an invoice, only the schedule).
 
 **Step 4 — Bill the pupils? (optional)**
 

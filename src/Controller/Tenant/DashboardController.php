@@ -9,6 +9,7 @@ use App\Entity\Tenant\User;
 use App\Service\Dashboard\DashboardDataProvider;
 use App\Service\Dashboard\DashboardPersona;
 use App\Service\Dashboard\DashboardPersonaResolver;
+use App\Service\Finance\TermRolloverService;
 use Doctrine\Persistence\ManagerRegistry;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -37,6 +38,7 @@ class DashboardController extends AbstractController
         ManagerRegistry $doctrine,
         DashboardDataProvider $data,
         DashboardPersonaResolver $personas,
+        TermRolloverService $rollover,
     ): Response {
         /** @var User|null $user */
         $user = $this->getUser();
@@ -108,6 +110,12 @@ class DashboardController extends AbstractController
         }
 
         $view['actions'] = $this->buildActions($persona, $view);
+
+        // Only the administrator can start the next term, so only that seat is
+        // told about it. The bursar learns it from the terminal being empty.
+        if ($persona->isAdmin) {
+            $view['rolloverNotice'] = $rollover->notice($term);
+        }
 
         return $this->render('tenant/dashboard/index.html.twig', $view);
     }
