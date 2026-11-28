@@ -327,6 +327,11 @@ silently cap, and it would record the wrong method in the ledger.
 - The **payment terminal** applies credit: each of the pupil's bills can be
   drawn down there, with the same Cash/POS/Transfer screen and a receipt that
   names the advance.
+- **Per bill only — decided 28 Nov 2026.** There is deliberately no "use ₦X on
+  all unpaid bills" shortcut. One draw = one bill = one receipt, and the receipt
+  states which term was settled. A bulk action would either print one receipt
+  covering several terms (unnumberable in the ledger) or silently choose an
+  order the bursar did not see.
 - The automatic draw still runs when an invoice is **created** (Order 1). That
   is the only settlement that happens outside the terminal.
 - The two screens use the same `InvoiceRepository::unpaidAcademicForStudent()`
