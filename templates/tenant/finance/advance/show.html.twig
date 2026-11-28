@@ -107,7 +107,7 @@
                             <th class="px-4 py-3 font-semibold">Invoice</th>
                             <th class="px-4 py-3 font-semibold">Payment code</th>
                             <th class="px-4 py-3 text-right font-semibold">Amount</th>
-                            <th class="px-4 py-3 font-semibold">Remark</th>
+                            <th class="px-4 py-3 font-semibold">Status</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-ink-100">
@@ -125,7 +125,23 @@
                                 <td class="money px-4 py-3 text-right font-semibold text-ink-900">
                                     ₦{{ p.amount|number_format(2) }}
                                 </td>
-                                <td class="px-4 py-3 text-xs leading-relaxed text-ink-600">{{ p.note }}</td>
+                                <td class="px-4 py-3 text-xs leading-relaxed text-ink-600">
+                                    <span class="block text-ink-800">{{ p.confirmedAt ? p.confirmedAt|date('j M Y') : '—' }}</span>
+                                    {% if p.reversedAt %}
+                                        <span class="mt-1 block font-semibold text-failed">
+                                            Reversed {{ p.reversedAt|date('j M Y') }}{% if p.reversedBy %} by {{ p.reversedBy }}{% endif %}
+                                        </span>
+                                        {% if p.reversalReason %}
+                                            <span class="block text-ink-600">{{ p.reversalReason }}</span>
+                                        {% endif %}
+                                    {% endif %}
+                                    {% if p.note %}
+                                        <details class="mt-1">
+                                            <summary class="cursor-pointer text-[11px] font-semibold text-ink-400">Audit note</summary>
+                                            <p class="mt-1 break-words text-[11px] leading-relaxed text-ink-500">{{ p.note }}</p>
+                                        </details>
+                                    {% endif %}
+                                </td>
                             </tr>
                         {% endfor %}
                     </tbody>

@@ -370,9 +370,9 @@ Alternative to decide: current term only, or one session at a time.
 
 | Payment method | What a reversal means | What the system does |
 |---|---|---|
-| **ADVANCE** | The school already holds the cash. Undoing the draw returns the **credit**, it does not send money out. | Reason is **mandatory**; the note reads `₦X returned to advance ADV-… — <reason>`; `balance()` only counts CONFIRMED rows, so the credit is restored automatically and the invoice reopens. The advance page shows the cancelled draw as **Returned to credit**. If the advance is closed, the note says to reopen it. |
+| **ADVANCE** | The school already holds the cash. Undoing the draw returns the **credit**, it does not send money out. | Reason is **mandatory**. The reversal is stored in `reversal_reason` / `reversed_at` / `reversed_by` — the original note is **not rewritten** (appending made one sentence say “paid from advance … returned to advance”, with a stale “left to pay” figure). `balance()` only counts CONFIRMED rows, so the credit is restored automatically and the invoice reopens. The advance page shows the cancelled draw as **Returned to credit** plus a single line: `Reversed <date> by <actor> — <reason>`. |
 | **ONLINE** | The money is with the school via Paystack. A reversal without a gateway refund is a silent reversal — the parent is out of pocket. | Refund through Paystack and store the refund reference; the reversal is refused if the refund cannot be made. (Pending the decision below.) |
-| **CASH / POS / TRANSFER** | The money was physically handed back at the desk. | Reverse + reason; **no refund record**. Anything about the cash is handled there and then. |
+| **CASH / POS / TRANSFER** | The money was physically handed back at the desk. | Reverse + optional reason; **no refund record**. Anything about the cash is handled there and then. |
 
 ### 3.7 Arrears when the term changes — the rule
 

@@ -238,8 +238,10 @@
 
                                 {% elseif payment.status == 'CANCELLED' or (payment.status == 'PENDING' and invoice.status == 'PAID') %}
                                     <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-500 line-through">Void / Cancelled</span>
-                                    {% if payment.note %}
-                                        <span class="mt-1 block max-w-[220px] break-words text-[10px] text-gray-400">{{ payment.note }}</span>
+                                    {% if payment.reversedAt %}
+                                        <span class="mt-1 block max-w-[220px] break-words text-[10px] text-red-600">
+                                            Reversed {{ payment.reversedAt|date('j M Y') }}{% if payment.reversalReason %} — {{ payment.reversalReason }}{% endif %}
+                                        </span>
                                     {% endif %}
 
                                 {% else %}

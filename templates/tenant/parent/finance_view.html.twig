@@ -193,6 +193,13 @@
                                         {{ payment.rejectionReason ?: payment.note ?: 'Please contact the school office.' }}
                                     </p>
                                 {% endif %}
+
+                                {% if payment.reversedAt %}
+                                    <p class="mt-2 break-words rounded-lg border border-failed/20 bg-failed/5 px-3 py-2 text-xs leading-relaxed text-failed">
+                                        <span class="font-bold uppercase tracking-wide">Reversed:</span>
+                                        {{ payment.reversalReason ?: 'This entry was cancelled by the school.' }}
+                                    </p>
+                                {% endif %}
                             </div>
                         {% endfor %}
                     </div>

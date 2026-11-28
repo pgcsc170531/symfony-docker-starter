@@ -766,7 +766,6 @@ class PaymentController extends AbstractController
         $wasConfirmed = $payment->getStatus() === Payment::STATUS_CONFIRMED;
         $reason = rtrim(trim((string) $request->request->get('reason', '')), " .\t\n\r\0\x0B");
         $actor = $this->getUser()?->getUserIdentifier() ?? 'system';
-        $existingNote = trim((string) ($payment->getNote() ?? ''));
         $advance = $payment->getMethod() === Payment::METHOD_ADVANCE ? $payment->getAdvance() : null;
 
         /*
@@ -783,24 +782,15 @@ class PaymentController extends AbstractController
 
         $payment->setStatus(Payment::STATUS_CANCELLED);
 
-        if ($advance !== null) {
-            $payment->setNote(trim($existingNote . sprintf(
-                ' Reversed by %s on %s: ₦%s returned to advance %s%s — %s.',
-                $actor,
-                (new \DateTimeImmutable())->format('j M Y'),
-                number_format((float) $payment->getAmount(), 2),
-                $advance->getReference() ?? 'credit',
-                $advance->isClosed() ? ' (the advance is closed — reopen it to use the credit)' : '',
-                mb_substr($reason, 0, 500)
-            )));
-        } else {
-            $payment->setNote(trim($existingNote . sprintf(
-                ' Reversed by %s on %s%s.',
-                $actor,
-                (new \DateTimeImmutable())->format('j M Y'),
-                $reason !== '' ? ': ' . mb_substr($reason, 0, 500) : ''
-            )));
-        }
+        /*
+         * The original note stays exactly as written. The reversal is its own
+         * record — concatenating the two made one sentence say "paid from
+         * advance … returned to advance", with a "left to pay" figure that was
+         * no longer true.
+         */
+        $payment->setReversalReason($reason);
+        $payment->setReversedAt(new \DateTimeImmutable());
+        $payment->setReversedBy($actor);
 
         $invoice = $payment->getInvoice();
         if ($invoice && $wasConfirmed) {

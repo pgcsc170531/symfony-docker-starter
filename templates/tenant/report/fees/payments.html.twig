@@ -169,6 +169,11 @@
                                 {% if payment.note %}
                                     <span class="mt-1 block max-w-[18rem] break-words font-sans text-[11px] leading-snug text-ink-400">{{ payment.note }}</span>
                                 {% endif %}
+                                {% if payment.reversedAt %}
+                                    <span class="mt-1 block max-w-[18rem] break-words font-sans text-[11px] font-semibold leading-snug text-failed">
+                                        Reversed {{ payment.reversedAt|date('j M Y') }}{% if payment.reversalReason %} — {{ payment.reversalReason }}{% endif %}
+                                    </span>
+                                {% endif %}
                             </td>
                             <td class="money px-4 py-3 text-right font-semibold text-ink-900">₦{{ payment.amount|number_format(2) }}</td>
                             <td class="px-4 py-3">
@@ -244,6 +249,11 @@
                     {% if payment.note %}
                         <p class="mt-2 break-words rounded-lg bg-ink-50 px-2 py-1.5 text-[11px] leading-snug text-ink-500">
                             {{ payment.note }}
+                        </p>
+                    {% endif %}
+                    {% if payment.reversedAt %}
+                        <p class="mt-1 break-words text-[11px] font-semibold leading-snug text-failed">
+                            Reversed {{ payment.reversedAt|date('j M Y') }}{% if payment.reversalReason %} — {{ payment.reversalReason }}{% endif %}
                         </p>
                     {% endif %}
                 </div>

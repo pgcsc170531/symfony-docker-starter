@@ -93,6 +93,23 @@ class Payment
     #[ORM\Column(name: 'rejection_reason', type: Types::TEXT, nullable: true)]
     private ?string $rejectionReason = null;
 
+    /**
+     * The reversal, kept apart from the original `note`.
+     *
+     * Appending to `note` produced a run-on that read “paid from advance …
+     * returned to advance” in one sentence, with a stale "₦X left to pay". The
+     * original entry stays exactly as it was written; the reversal lives here so
+     * every screen can label it and show who did it, when, and why.
+     */
+    #[ORM\Column(name: 'reversal_reason', type: Types::TEXT, nullable: true)]
+    private ?string $reversalReason = null;
+
+    #[ORM\Column(name: 'reversed_at', nullable: true)]
+    private ?\DateTimeImmutable $reversedAt = null;
+
+    #[ORM\Column(name: 'reversed_by', length: 180, nullable: true)]
+    private ?string $reversedBy = null;
+
     
 
     // RELATIONSHIP
@@ -198,6 +215,21 @@ class Payment
 
         return $this;
     }
+
+    public function getReversalReason(): ?string { return $this->reversalReason; }
+    public function setReversalReason(?string $reversalReason): static
+    {
+        $reason = trim((string) $reversalReason);
+        $this->reversalReason = $reason !== '' ? $reason : null;
+
+        return $this;
+    }
+
+    public function getReversedAt(): ?\DateTimeImmutable { return $this->reversedAt; }
+    public function setReversedAt(?\DateTimeImmutable $reversedAt): static { $this->reversedAt = $reversedAt; return $this; }
+
+    public function getReversedBy(): ?string { return $this->reversedBy; }
+    public function setReversedBy(?string $reversedBy): static { $this->reversedBy = $reversedBy; return $this; }
 
     public function getAdvance(): ?StudentAdvance { return $this->advance; }
     public function setAdvance(?StudentAdvance $advance): static { $this->advance = $advance; return $this; }
