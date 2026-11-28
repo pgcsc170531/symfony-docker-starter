@@ -8,6 +8,7 @@ use App\Entity\Tenant\Expense;
 use App\Entity\Tenant\Invoice;
 use App\Entity\Tenant\Payment;
 use App\Entity\Tenant\Student;
+use App\Entity\Tenant\StudentAdvance;
 use App\Entity\Tenant\StudentDiscount;
 use App\Entity\Tenant\Term;
 use App\Repository\Tenant\ExpenseRepository;
@@ -451,13 +452,38 @@ final class FeeReportService
         return $this->invoices->classCollectionForTerm($term);
     }
 
-    /** @return array{confirmed: array<string, float>, pending: array<string, float>, confirmedTotal: float, pendingTotal: float} */
+    /**
+     * The day's cash book.
+     *
+     * Three different things, deliberately kept apart:
+     *   - cash/bank receipts   — confirmed payments that actually brought money in;
+     *   - advances received    — money banked today as an advance (no bill yet);
+     *   - advance draws        — bills settled from credit banked EARLIER. Not cash.
+     *
+     * Cash in = cash/bank + advances received. Advance draws are shown as a memo
+     * so a bank reconciliation cannot add them twice.
+     *
+     * @return array{confirmed: array<string, float>, pending: array<string, float>, confirmedTotal: float, pendingTotal: float, advanceTotal: float, cashTotal: float, advancesReceived: float, cashInTotal: float}
+     */
     public function dailyCollections(\DateTimeImmutable $day): array
     {
-        return $this->payments->dailyByMethod(
+        $totals = $this->payments->dailyByMethod(
             $day->setTime(0, 0, 0),
             $day->setTime(23, 59, 59)
         );
+
+        $advancesReceived = (float) $this->em->createQueryBuilder()
+            ->select('COALESCE(SUM(a.amount), 0)')
+            ->from(StudentAdvance::class, 'a')
+            ->andWhere('a.receivedOn = :day')
+            ->setParameter('day', $day->setTime(0, 0, 0))
+            ->getQuery()
+            ->getSingleScalarResult();
+
+        $totals['advancesReceived'] = $advancesReceived;
+        $totals['cashInTotal'] = $totals['cashTotal'] + $advancesReceived;
+
+        return $totals;
     }
 
     /**
@@ -577,6 +603,7 @@ final class FeeReportService
 
         $storeNet = max(0.0, $allNet - $academicNet);
         $storeCollected = max(0.0, $allCollected - $academicCollected);
+        $advanceDraws = $this->advanceDrawsForTerm($term);
 
         $accrualIncome = $academicNet + $storeNet + $applicationFees['paid'] + $applicationFees['waived'];
         $cashIncome = $academicCollected + $storeCollected + $applicationFees['paid'];
@@ -598,6 +625,10 @@ final class FeeReportService
             'income'         => [
                 'accrual' => $accrualIncome,
                 'cash'    => $cashIncome,
+                // Money settled from credit banked in an earlier period. It is
+                // real income for this term, but it is NOT cash received now.
+                'advanceDraws' => $advanceDraws,
+                'cashReceived' => max(0.0, $cashIncome - $advanceDraws),
             ],
             'expenses'       => $expenses,
             'net'            => [
@@ -605,5 +636,27 @@ final class FeeReportService
                 'cash'    => $cashIncome - $expenses['total'],
             ],
         ];
+    }
+
+    /**
+     * Advance draws settled against invoices belonging to this term.
+     *
+     * The money was banked when the advance was recorded, so these amounts are
+     * income for the term but not cash received during it.
+     */
+    private function advanceDrawsForTerm(Term $term): float
+    {
+        return (float) $this->em->createQueryBuilder()
+            ->select('COALESCE(SUM(p.amount), 0)')
+            ->from(Payment::class, 'p')
+            ->join('p.invoice', 'i')
+            ->andWhere('i.term = :term')
+            ->andWhere('p.status = :confirmed')
+            ->andWhere('p.method = :advance')
+            ->setParameter('term', $term)
+            ->setParameter('confirmed', Payment::STATUS_CONFIRMED)
+            ->setParameter('advance', Payment::METHOD_ADVANCE)
+            ->getQuery()
+            ->getSingleScalarResult();
     }
 }

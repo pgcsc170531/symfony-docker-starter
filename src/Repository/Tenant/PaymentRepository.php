@@ -141,7 +141,11 @@ class PaymentRepository extends ServiceEntityRepository
     /**
      * The cash book for one day: confirmed totals by method, plus a pending block.
      *
-     * @return array{confirmed: array<string, float>, pending: array<string, float>, confirmedTotal: float, pendingTotal: float}
+     * `advanceTotal` is the part settled from money the school banked earlier —
+     * it is NOT new cash and must not be added to the bank balance. `cashTotal`
+     * is therefore confirmed minus the advance draws.
+     *
+     * @return array{confirmed: array<string, float>, pending: array<string, float>, confirmedTotal: float, pendingTotal: float, advanceTotal: float, cashTotal: float}
      */
     public function dailyByMethod(\DateTimeInterface $dayStart, \DateTimeInterface $dayEnd): array
     {
@@ -167,11 +171,15 @@ class PaymentRepository extends ServiceEntityRepository
             }
         }
 
+        $advanceTotal = $confirmed[Payment::METHOD_ADVANCE] ?? 0.0;
+
         return [
             'confirmed'      => $confirmed,
             'pending'        => $pending,
             'confirmedTotal' => array_sum($confirmed),
             'pendingTotal'   => array_sum($pending),
+            'advanceTotal'   => $advanceTotal,
+            'cashTotal'      => max(0.0, array_sum($confirmed) - $advanceTotal),
         ];
     }
 
@@ -270,7 +278,7 @@ class PaymentRepository extends ServiceEntityRepository
      * Confirmed/pending totals under the current register filters.
      *
      * @param array<string, mixed> $filters
-     * @return array{confirmed: float, pending: float, byMethod: array<string, float>}
+     * @return array{confirmed: float, pending: float, byMethod: array<string, float>, advance: float, cash: float}
      */
     public function registerTotals(array $filters): array
     {
@@ -298,7 +306,15 @@ class PaymentRepository extends ServiceEntityRepository
             }
         }
 
-        return ['confirmed' => $confirmed, 'pending' => $pending, 'byMethod' => $byMethod];
+        return [
+            'confirmed' => $confirmed,
+            'pending'   => $pending,
+            'byMethod'  => $byMethod,
+            // Advance draws are money already banked when the advance was
+            // recorded; only the rest is cash this register actually received.
+            'advance'   => $byMethod[Payment::METHOD_ADVANCE] ?? 0.0,
+            'cash'      => max(0.0, $confirmed - ($byMethod[Payment::METHOD_ADVANCE] ?? 0.0)),
+        ];
     }
 
     /**

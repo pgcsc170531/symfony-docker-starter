@@ -4,6 +4,7 @@ namespace App\Controller\Tenant;
 
 use App\Entity\Tenant\Invoice;
 use App\Entity\Tenant\Payment;
+use App\Entity\Tenant\RefundRequest;
 use App\Entity\Tenant\Student;
 use App\Entity\Tenant\School;
 use App\Entity\Tenant\FeeStructure;
@@ -767,6 +768,7 @@ class PaymentController extends AbstractController
         $reason = rtrim(trim((string) $request->request->get('reason', '')), " .\t\n\r\0\x0B");
         $actor = $this->getUser()?->getUserIdentifier() ?? 'system';
         $advance = $payment->getMethod() === Payment::METHOD_ADVANCE ? $payment->getAdvance() : null;
+        $isOnline = $payment->getMethod() === 'ONLINE';
 
         /*
          * An advance reversal is not a refund OUT: the school already holds that
@@ -776,6 +778,17 @@ class PaymentController extends AbstractController
          */
         if ($advance !== null && $reason === '') {
             $this->addFlash('error', 'Give the reason. Reversing this payment puts the money back into the advance credit.');
+
+            return $back;
+        }
+
+        /*
+         * An online reversal owes the family real money — the gateway already
+         * settled it to the school. Without a reason nobody can approve the
+         * payout.
+         */
+        if ($isOnline && $reason === '') {
+            $this->addFlash('error', 'Give the reason. Reversing an online payment creates a refund the school must pay.');
 
             return $back;
         }
@@ -791,6 +804,21 @@ class PaymentController extends AbstractController
         $payment->setReversalReason($reason);
         $payment->setReversedAt(new \DateTimeImmutable());
         $payment->setReversedBy($actor);
+
+        /*
+         * On an online reversal the school holds the parent's money, so queue a
+         * refund for the admin to approve. Payment is a bank transfer made by
+         * management — a gateway refund can take days to land, and the school
+         * needs a list it can work through.
+         */
+        if ($isOnline) {
+            $em->persist((new RefundRequest())
+                ->setPayment($payment)
+                ->setAmount(number_format((float) $payment->getAmount(), 2, '.', ''))
+                ->setReason($reason)
+                ->setRequestedBy($actor)
+                ->setStatus(RefundRequest::STATUS_PENDING));
+        }
 
         $invoice = $payment->getInvoice();
         if ($invoice && $wasConfirmed) {
@@ -810,6 +838,12 @@ class PaymentController extends AbstractController
                 $payment->getReferenceCode() ?: '#' . $payment->getId(),
                 number_format((float) $payment->getAmount(), 2),
                 $advance->getReference() ?? 'credit'
+            ));
+        } elseif ($isOnline) {
+            $this->addFlash('success', sprintf(
+                'Payment %s reversed — a ₦%s refund was added to the Refunds list for approval. The parent is paid by bank transfer.',
+                $payment->getReferenceCode() ?: '#' . $payment->getId(),
+                number_format((float) $payment->getAmount(), 2)
             ));
         } else {
             $this->addFlash('success', sprintf(

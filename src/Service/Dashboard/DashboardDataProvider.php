@@ -195,11 +195,19 @@ final class DashboardDataProvider
         );
 
         $collectedThisTerm = 0.0;
+        $advanceThisTerm = 0.0;
         if ($term) {
+            // Advance draws are not new cash: the money was banked when the
+            // advance was recorded. Keep them visible, but out of "collected".
             $collectedThisTerm = $this->money(
                 'SELECT SUM(p.amount) FROM ' . Payment::class . ' p JOIN p.invoice i'
-                . ' WHERE i.term = :term AND p.status = :confirmed',
-                ['term' => $term, 'confirmed' => Payment::STATUS_CONFIRMED]
+                . ' WHERE i.term = :term AND p.status = :confirmed AND p.method != :advance',
+                ['term' => $term, 'confirmed' => Payment::STATUS_CONFIRMED, 'advance' => Payment::METHOD_ADVANCE]
+            );
+            $advanceThisTerm = $this->money(
+                'SELECT SUM(p.amount) FROM ' . Payment::class . ' p JOIN p.invoice i'
+                . ' WHERE i.term = :term AND p.status = :confirmed AND p.method = :advance',
+                ['term' => $term, 'confirmed' => Payment::STATUS_CONFIRMED, 'advance' => Payment::METHOD_ADVANCE]
             );
         }
 
@@ -218,7 +226,9 @@ final class DashboardDataProvider
             'paid' => $paid,
             'outstanding' => max(0, $billed - $paid),
             'collectedToday' => $this->collectedToday(),
+            'advanceToday' => $this->advanceToday(),
             'collectedThisTerm' => $collectedThisTerm,
+            'advanceThisTerm' => $advanceThisTerm,
             'debtorCount' => $unpaidInvoices + $partialInvoices,
             'unpaidInvoices' => $unpaidInvoices,
             'partialInvoices' => $partialInvoices,
@@ -693,8 +703,20 @@ final class DashboardDataProvider
 
         return $this->money(
             'SELECT SUM(p.amount) FROM ' . Payment::class . ' p'
-            . ' WHERE p.createdAt >= :today AND p.status = :confirmed',
-            ['today' => $today, 'confirmed' => Payment::STATUS_CONFIRMED]
+            . ' WHERE p.createdAt >= :today AND p.status = :confirmed AND p.method != :advance',
+            ['today' => $today, 'confirmed' => Payment::STATUS_CONFIRMED, 'advance' => Payment::METHOD_ADVANCE]
+        );
+    }
+
+    /** Settled from credit banked earlier — shown beside the cash figure. */
+    private function advanceToday(): float
+    {
+        $today = new \DateTimeImmutable('today 00:00:00');
+
+        return $this->money(
+            'SELECT SUM(p.amount) FROM ' . Payment::class . ' p'
+            . ' WHERE p.createdAt >= :today AND p.status = :confirmed AND p.method = :advance',
+            ['today' => $today, 'confirmed' => Payment::STATUS_CONFIRMED, 'advance' => Payment::METHOD_ADVANCE]
         );
     }
 

@@ -30,8 +30,17 @@
 
     <div class="grid grid-cols-2 gap-3">
         <div class="rounded-xl border border-ink-200 bg-white p-4">
-            <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Confirmed</p>
-            <p class="money mt-1 text-xl font-black text-paid">₦{{ totals.confirmedTotal|number_format(2) }}</p>
+            <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Cash / bank</p>
+            <p class="money mt-1 text-xl font-black text-paid">₦{{ totals.cashTotal|number_format(2) }}</p>
+        </div>
+        <div class="rounded-xl border border-ink-200 bg-white p-4">
+            <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Advances received</p>
+            <p class="money mt-1 text-xl font-black text-paid">₦{{ totals.advancesReceived|number_format(2) }}</p>
+        </div>
+        <div class="rounded-xl border border-ink-200 bg-white p-4">
+            <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Advance draws</p>
+            <p class="money mt-1 text-xl font-black text-ink-700">₦{{ totals.advanceTotal|number_format(2) }}</p>
+            <p class="mt-1 text-[11px] text-ink-500">Not new cash</p>
         </div>
         <div class="rounded-xl border border-ink-200 bg-white p-4">
             <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Claimed, not verified</p>
@@ -41,13 +50,22 @@
         </div>
     </div>
 
+    <p class="mt-2 rounded-lg border border-ink-200 bg-white px-3 py-2 text-xs leading-relaxed text-ink-600">
+        <span class="font-semibold text-ink-800">Cash in today: ₦{{ totals.cashInTotal|number_format(2) }}</span>
+        — cash/bank receipts plus advances received. Advance draws are bills settled from money
+        banked earlier, so they are not counted as cash.
+    </p>
+
     {% if totals.confirmed is not empty %}
         <div class="mt-4 rounded-xl border border-ink-200 bg-white p-4">
             <h2 class="text-xs font-semibold uppercase tracking-wide text-ink-500">Confirmed by method</h2>
             <ul class="mt-2 divide-y divide-ink-100">
                 {% for method, amount in totals.confirmed %}
                     <li class="flex items-center justify-between gap-3 py-2 text-sm">
-                        <span class="font-semibold text-ink-800">{{ method|replace({'_': ' '}) }}</span>
+                        <span class="font-semibold text-ink-800">
+                            {%- if method == 'ADVANCE' %}Advance (non-cash)
+                            {%- else %}{{ method|replace({'_': ' '})|capitalize }}{% endif -%}
+                        </span>
                         <span class="money font-semibold text-ink-900">₦{{ amount|number_format(2) }}</span>
                     </li>
                 {% endfor %}

@@ -63,6 +63,8 @@ exactly the gap in Part B.
 | 2 — applying credit | ✅ **built (revised 28 Nov)** | Credit is applied **only at the payment terminal**, where the receipt is issued. The Advance Payments page is a register: record + proof + balances, with a pointer to the terminal and no settle button. |
 | 3 — rollover wizard | ✅ **built** | `TermRolloverService` + `/academic/term/{id}/rollover`; 14-day notice on the dashboard (admin) and the academic page; create/pick the next term; activate; copy the schedule with a live % preview; optional bulk billing with a skip report. Tests in `tests/Service/Finance/TermRolloverServiceTest.php`. |
 | 4 — polish | ✅ **D7** | Parents see their credit read-only on `/parent/student/{id}/finance`. Playbook text still to update. |
+| 5 — reversal & refunds | ✅ **built 28 Nov** | Reversing a payment requires a reason (`reversal_reason`, `reversed_at`, `reversed_by`). Advance reversal returns the credit to the advance; an **online** reversal also queues a `RefundRequest` at `/finance/refunds` (approve → mark paid with a bank transfer reference). Terminal money is refunded by hand and only recorded. **Nothing is refunded automatically.** |
+| 6 — cash vs advance | ✅ **built 28 Nov** | Reports separate money in from advance draws — see §3.9. |
 
 Tests: `tests/Service/Finance/AdvancePaymentServiceTest.php` (7 tests) — full cover,
 partial cover, no advance, already paid, closed advance, spent advance, and the
@@ -412,6 +414,32 @@ answer to "what happens to the defaulters?": **nothing moves**.
    *pupil* for Nursery and Primary, *student* for Junior/Senior Secondary,
    Secondary, Combined and College. Every screen should use the `learner` Twig
    global, never a hard-coded word — the rollover screens already do.
+
+### 3.9 Cash received ≠ advance used (decided 28 Nov 2026)
+
+An advance is banked **once**, when it is recorded. Every later draw is a
+bookkeeping move against a bill — **no new money**. Both are real, but they must
+never be added together, or the cash book will not match the bank statement.
+
+| Figure | What it is | Counts as cash? |
+|---|---|---|
+| Cash / bank receipts | Confirmed payments with a real channel (cash, transfer, POS, cheque) | **Yes** |
+| Advances received | `student_advance` recorded on that day (`received_on`) | **Yes** |
+| Advance draws | Confirmed payments with method `ADVANCE` | **No** — banked earlier |
+| Claimed, not verified | Pending payments | **No** — not confirmed yet |
+
+- **Daily collections** (`/finance/reports/collections`) shows all four and
+  states the cash-in total explicitly: cash/bank + advances received.
+- **Payments register** (`/finance/reports/payments`) replaces "Confirmed" with
+  *Cash / bank* and *Paid from advance*, so a busier day cannot inflate the bank
+  balance.
+- **Income statement** keeps `collected` (settlement of this term's bills) but
+  adds a memo: how much of the cash column came from advance credit, and the
+  cash actually received this term (`income.cashReceived`).
+- **Dashboard** *Collected today / this term* is now **money in only**; advance
+  draws appear in the subtitle ("₦X also settled from advance").
+- `outstanding = billed − paid` is unchanged: a bill settled from an advance is
+  settled, whichever column the money arrived in.
 
 ---
 

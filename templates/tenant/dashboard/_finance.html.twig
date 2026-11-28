@@ -18,9 +18,11 @@
         {{ kpi.kpi('Fees outstanding', '₦' ~ finance.outstanding|number_format(0),
             'Invoices still open', path('app_tenant_invoice_index'), 'Open invoices', 'alert') }}
         {{ kpi.kpi('Collected today', '₦' ~ finance.collectedToday|number_format(0),
-            'Confirmed payments', null, null, 'cash') }}
+            finance.advanceToday > 0 ? '₦' ~ finance.advanceToday|number_format(0) ~ ' also settled from advance' : 'Cash and bank receipts',
+            null, null, 'cash') }}
         {{ kpi.kpi('Collected this term', '₦' ~ finance.collectedThisTerm|number_format(0),
-            'Against invoices for the active term', null, null, 'receipt') }}
+            finance.advanceThisTerm > 0 ? '₦' ~ finance.advanceThisTerm|number_format(0) ~ ' also settled from advance' : 'Against invoices for the active term',
+            null, null, 'receipt') }}
         {{ kpi.kpi('Billed this school', '₦' ~ finance.billed|number_format(0),
             '₦' ~ finance.paid|number_format(0) ~ ' paid so far', null, null, 'chart') }}
     </div>

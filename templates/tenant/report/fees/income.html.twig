@@ -53,6 +53,14 @@
             </div>
         </div>
 
+        {% if statement.income.advanceDraws > 0 %}
+            <p class="mt-2 rounded-lg border border-ink-200 bg-white px-3 py-2 text-xs leading-relaxed text-ink-600">
+                <span class="font-semibold text-ink-800">₦{{ statement.income.advanceDraws|number_format(2) }}</span>
+                of the cash column was settled from advance credit banked earlier, so cash actually
+                received this term is <span class="font-semibold text-ink-800">₦{{ statement.income.cashReceived|number_format(2) }}</span>.
+            </p>
+        {% endif %}
+
         <div class="mt-4 overflow-x-auto rounded-xl border border-ink-200 bg-white">
             <table class="min-w-[720px] w-full text-left text-sm">
                 <thead class="bg-ink-50 text-xs uppercase tracking-wide text-ink-500">

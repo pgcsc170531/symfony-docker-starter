@@ -198,6 +198,9 @@
                                     <p class="mt-2 break-words rounded-lg border border-failed/20 bg-failed/5 px-3 py-2 text-xs leading-relaxed text-failed">
                                         <span class="font-bold uppercase tracking-wide">Reversed:</span>
                                         {{ payment.reversalReason ?: 'This entry was cancelled by the school.' }}
+                                        {% if payment.method == 'ONLINE' %}
+                                            <span class="mt-1 block text-ink-600">The school will pay this refund to you by bank transfer.</span>
+                                        {% endif %}
                                     </p>
                                 {% endif %}
                             </div>

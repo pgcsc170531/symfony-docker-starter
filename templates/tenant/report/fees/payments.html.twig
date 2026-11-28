@@ -98,20 +98,31 @@
         </div>
     </form>
 
-    <div class="grid grid-cols-2 gap-3 lg:grid-cols-3">
+    <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div class="rounded-xl border border-ink-200 bg-white p-4">
-            <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Confirmed</p>
-            <p class="money mt-1 text-xl font-black text-paid">₦{{ totals.confirmed|number_format(2) }}</p>
+            <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Cash / bank</p>
+            <p class="money mt-1 text-xl font-black text-paid">₦{{ totals.cash|number_format(2) }}</p>
+        </div>
+        <div class="rounded-xl border border-ink-200 bg-white p-4">
+            <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Paid from advance</p>
+            <p class="money mt-1 text-xl font-black text-ink-700">₦{{ totals.advance|number_format(2) }}</p>
+            <p class="mt-1 text-[11px] text-ink-500">Not new cash</p>
         </div>
         <div class="rounded-xl border border-ink-200 bg-white p-4">
             <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Unverified</p>
             <p class="money mt-1 text-xl font-black {{ totals.pending > 0 ? 'text-pending' : 'text-ink-400' }}">₦{{ totals.pending|number_format(2) }}</p>
         </div>
-        <div class="col-span-2 rounded-xl border border-ink-200 bg-white p-4 lg:col-span-1">
+        <div class="rounded-xl border border-ink-200 bg-white p-4">
             <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Rows</p>
             <p class="mt-1 text-xl font-black text-ink-900">{{ register.total }}</p>
         </div>
     </div>
+
+    <p class="mt-2 text-xs leading-relaxed text-ink-500">
+        Cash / bank is what actually reached the school's account in this period.
+        Advance draws settle bills from money banked earlier, so adding them again would
+        overstate the bank balance.
+    </p>
 
     {% if register.rows is empty %}
         <div class="mt-4 rounded-xl border border-ink-200 bg-white p-8 text-center">

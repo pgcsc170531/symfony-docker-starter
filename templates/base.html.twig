@@ -722,6 +722,10 @@
                            is drawn against every invoice raised afterwards. #}
                         {{ nav.item(path('app_tenant_advance_index'), 'banknotes', 'Advance Payments',
                                     ('advance' in route)) }}
+                        {# Online payments the school reversed. The admin approves, the
+                           office pays the parent by bank transfer and records the ref. #}
+                        {{ nav.item(path('app_tenant_refund_index'), 'check-circle', 'Refunds',
+                                    ('refund' in route)) }}
                         {# Was the one row in the menu with a two-line label and a help
                            caption under it — it looked like a section heading that had
                            accidentally become a link. It is a row like every other row. #}
