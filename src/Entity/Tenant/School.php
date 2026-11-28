@@ -23,6 +23,10 @@ class School
     public const TYPE_COMBINED = 'combined';
     public const TYPE_TERTIARY = 'tertiary';
 
+    /** How many teaching periods make up one academic session. */
+    public const TERMS_TWO = 2;
+    public const TERMS_THREE = 3;
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
@@ -44,6 +48,16 @@ class School
     // It MUST have the getter and setter methods below.
     #[ORM\Column(name: "institution_type", length: 20, options: ['default' => 'secondary'])]
     private ?string $institutionType = 'secondary'; 
+
+    /**
+     * Three terms, or two semesters.
+     *
+     * Separate from `institution_type`: a nursery, a secondary and a college can
+     * each run either calendar. It decides what the next period is CALLED and
+     * when the session rolls over — never which class a pupil is in.
+     */
+    #[ORM\Column(name: 'terms_per_session', type: Types::SMALLINT, options: ['default' => 3])]
+    private int $termsPerSession = self::TERMS_THREE;
 
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $address = null;
@@ -454,6 +468,28 @@ class School
     public function setInstitutionType(string $institutionType): static { 
         $this->institutionType = $institutionType; 
         return $this; 
+    }
+
+    public function getTermsPerSession(): int
+    {
+        return \in_array($this->termsPerSession, [self::TERMS_TWO, self::TERMS_THREE], true)
+            ? $this->termsPerSession
+            : self::TERMS_THREE;
+    }
+
+    public function setTermsPerSession(int $termsPerSession): static
+    {
+        $this->termsPerSession = \in_array($termsPerSession, [self::TERMS_TWO, self::TERMS_THREE], true)
+            ? $termsPerSession
+            : self::TERMS_THREE;
+
+        return $this;
+    }
+
+    /** "Term" or "Semester" — the word this school prints. */
+    public function getTermLabel(): string
+    {
+        return $this->getTermsPerSession() === self::TERMS_TWO ? 'Semester' : 'Term';
     }
 
     /**

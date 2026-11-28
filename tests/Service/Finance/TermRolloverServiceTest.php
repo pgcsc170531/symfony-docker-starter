@@ -6,6 +6,7 @@ use App\Entity\Tenant\Classroom;
 use App\Entity\Tenant\Enrollment;
 use App\Entity\Tenant\FeeItem;
 use App\Entity\Tenant\FeeStructure;
+use App\Entity\Tenant\School;
 use App\Entity\Tenant\Session;
 use App\Entity\Tenant\Student;
 use App\Entity\Tenant\Term;
@@ -182,13 +183,63 @@ final class TermRolloverServiceTest extends TestCase
         self::assertSame(1, $service->billableCount($term));
     }
 
+    public function testATwoSemesterYearRollsOverAfterTheSecondSemester(): void
+    {
+        $school = (new School())->setTermsPerSession(School::TERMS_TWO);
+
+        $session = (new Session())->setName('2026/2027');
+        $first = (new Term())->setName('First Semester')->setStartDate(new \DateTimeImmutable('2026-09-01'));
+        $second = (new Term())->setName('Second Semester')->setStartDate(new \DateTimeImmutable('2027-01-05'));
+        $session->addTerm($first);
+        $session->addTerm($second);
+
+        $service = $this->service(school: $school);
+
+        self::assertSame('Second Semester', $service->suggestNextTermName($first));
+        self::assertFalse($service->isLastTermOfSession($first));
+
+        // Two semesters is the whole year: the calendar rolls over here.
+        self::assertTrue($service->isLastTermOfSession($second));
+        self::assertSame('2027/2028', $service->suggestedSessionName($second));
+        self::assertSame('First Semester', $service->suggestNextTermName($second));
+    }
+
+    public function testAnUndatedEarlierTermDoesNotHideTheEndOfTheYear(): void
+    {
+        // Real demo shape: First Term was created before its dates were decided,
+        // so it has none. Second Term is still the last period of a 2-term year.
+        $school = (new School())->setTermsPerSession(School::TERMS_TWO);
+        $session = (new Session())->setName('2026/2027');
+
+        $first = (new Term())->setName('First Term');
+        $second = (new Term())->setName('Second Term')->setStartDate(new \DateTimeImmutable('2026-11-28'));
+
+        $this->withIds($first, 1);
+        $this->withIds($second, 2);
+
+        $session->addTerm($first);
+        $session->addTerm($second);
+
+        $service = $this->service(school: $school);
+
+        self::assertTrue($service->isLastTermOfSession($second));
+        self::assertSame('2027/2028', $service->suggestedSessionName($second));
+    }
+
+    /** Doctrine normally assigns ids; tests need them for the ordering fallback. */
+    private function withIds(Term $term, int $id): void
+    {
+        $property = new \ReflectionProperty(Term::class, 'id');
+        $property->setValue($term, $id);
+    }
+
     /** @param list<FeeStructure> $fees */
-    private function service(array $fees = []): TermRolloverService
+    private function service(array $fees = [], ?School $school = null): TermRolloverService
     {
         $repository = $this->createStub(EntityRepository::class);
         $repository->method('findBy')->willReturn($fees);
 
-        return $this->build($repository);
+        return $this->build($repository, $school);
     }
 
     /**
@@ -213,8 +264,10 @@ final class TermRolloverServiceTest extends TestCase
         return $this->build($repository);
     }
 
-    private function build(EntityRepository $repository): TermRolloverService
+    private function build(EntityRepository $repository, ?School $school = null): TermRolloverService
     {
+        $repository->method('findOneBy')->willReturn($school);
+
         $em = $this->createStub(EntityManagerInterface::class);
         $em->method('getRepository')->willReturn($repository);
 

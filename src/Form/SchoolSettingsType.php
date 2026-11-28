@@ -42,6 +42,16 @@ class SchoolSettingsType extends AbstractType
                 ],
                 'help' => 'This decides the section printed on the report card and whether children are called “pupils” or “students”.',
             ])
+            ->add('termsPerSession', ChoiceType::class, [
+                'label' => 'Academic calendar',
+                'required' => true,
+                'choices' => [
+                    'Three terms — First, Second and Third Term' => School::TERMS_THREE,
+                    'Two semesters — First and Second Semester' => School::TERMS_TWO,
+                ],
+                'help' => 'Only names and counts the periods. It does not move anyone: '
+                    . 'a pupil changes class when the SESSION changes and promotion is approved on merit.',
+            ])
             ->add('motto', TextType::class, ['label' => 'School Motto/Slogan', 'required' => false])
             ->add('email', EmailType::class, ['label' => 'Official Email'])
             ->add('phoneNumber', TextType::class, ['label' => 'Contact Number'])

@@ -6,6 +6,7 @@ use App\Entity\Tenant\Classroom;
 use App\Entity\Tenant\Enrollment;
 use App\Entity\Tenant\FeeStructure;
 use App\Entity\Tenant\Invoice;
+use App\Entity\Tenant\School;
 use App\Entity\Tenant\Session;
 use App\Entity\Tenant\Student;
 use App\Entity\Tenant\Term;
@@ -141,27 +142,30 @@ final class TermRolloverService
     }
 
     /**
-     * "First Term" → "Second Term", "Third Term" → "First Term".
+     * "First Term" → "Second Term"; "Second Semester" → "First Semester" in a
+     * two-period year. The word and the count both come from Settings.
      *
      * A guess, never a rule: the wizard shows it in an editable field.
      */
     public function suggestNextTermName(Term $term): string
     {
         $name = mb_strtolower((string) $term->getName());
+        $position = $this->ordinal($name);
 
-        if (str_contains($name, 'first') || str_contains($name, '1st')) {
-            return 'Second Term';
+        // Existing data may already say "Semester"; follow it rather than
+        // relabelling a school's own terms.
+        $label = str_contains($name, 'semester') ? 'Semester' : $this->termLabel();
+
+        if ($position === null) {
+            return 'Next ' . $label;
         }
 
-        if (str_contains($name, 'second') || str_contains($name, '2nd')) {
-            return 'Third Term';
+        $next = $position + 1;
+        if ($next > $this->termsPerSession()) {
+            $next = 1;
         }
 
-        if (str_contains($name, 'third') || str_contains($name, '3rd')) {
-            return 'First Term';
-        }
-
-        return 'Next Term';
+        return $this->ordinalWord($next) . ' ' . $label;
     }
 
     /** "2026/2027" → "2027/2028". */
@@ -209,9 +213,15 @@ final class TermRolloverService
 
             $otherStart = $other->getStartDate();
 
-            // A term with no date cannot be placed; assume it comes after.
             if ($otherStart === null) {
-                return false;
+                // Undated: creation order is the only signal left. A lower id is
+                // an earlier term (the common case: a First Term set up before
+                // dates were decided), not one that comes after this one.
+                if ($other->getId() !== null && $term->getId() !== null && $other->getId() > $term->getId()) {
+                    return false;
+                }
+
+                continue;
             }
 
             if ($start === null || $otherStart > $start) {
@@ -222,16 +232,50 @@ final class TermRolloverService
         /*
          * No later term exists — but most schools create terms one at a time,
          * so a lone "First Term" is the COMMON mid-session case, not the end of
-         * the year. Only call it the last term when the name says Third, or when
-         * the session already holds three terms.
+         * the year. Only call it the last period when its position reaches the
+         * school's configured count (3 terms, or 2 semesters).
          */
-        $name = mb_strtolower((string) $term->getName());
+        $position = $this->ordinal(mb_strtolower((string) $term->getName()));
 
-        if (str_contains($name, 'third') || str_contains($name, '3rd')) {
+        if ($position !== null && $position >= $this->termsPerSession()) {
             return true;
         }
 
-        return $session->getTerms()->count() >= 3;
+        return $session->getTerms()->count() >= $this->termsPerSession();
+    }
+
+    /** How many periods this school runs: 3 terms, or 2 semesters. */
+    private function termsPerSession(): int
+    {
+        try {
+            $school = $this->em->getRepository(School::class)->findOneBy([]);
+        } catch (\Throwable) {
+            return School::TERMS_THREE;
+        }
+
+        return $school instanceof School ? $school->getTermsPerSession() : School::TERMS_THREE;
+    }
+
+    private function termLabel(): string
+    {
+        return $this->termsPerSession() === School::TERMS_TWO ? 'Semester' : 'Term';
+    }
+
+    /** 1 for first/1st, 2 for second/2nd, … null when the name says neither. */
+    private function ordinal(string $name): ?int
+    {
+        return match (true) {
+            str_contains($name, 'first'), str_contains($name, '1st') => 1,
+            str_contains($name, 'second'), str_contains($name, '2nd') => 2,
+            str_contains($name, 'third'), str_contains($name, '3rd') => 3,
+            str_contains($name, 'fourth'), str_contains($name, '4th') => 4,
+            default => null,
+        };
+    }
+
+    private function ordinalWord(int $position): string
+    {
+        return [1 => 'First', 2 => 'Second', 3 => 'Third', 4 => 'Fourth'][$position] ?? 'Next';
     }
 
     /**

@@ -386,6 +386,23 @@ answer to "what happens to the defaulters?": **nothing moves**.
 - `/finance/reports/debtors?term=all` answers "who owes us money, full stop";
   the term-scoped view stays the default.
 
+### 3.8 Calendar, classes and wording — three facts the code must respect
+
+1. **A new term never changes a pupil's class.** Rollover only moves the active
+   term, copies the schedule and (optionally) bills. Promotion is a separate
+   action, run when the **session** changes, and it is approved on merit
+   (passes). `TuitionInvoiceBuilder` bills the class the pupil is in now, which
+   is the whole point: Second Term is the same class, new bill.
+2. **Two semesters or three terms — per school.** `school_settings.terms_per_session`
+   (2 or 3, default 3), set under **Settings → General → Academic calendar**.
+   The rollover reads it to name the next period ("Second Term" / "First
+   Semester") and to decide when the session rolls over. A term whose name
+   already says "Semester" keeps that word even if the setting changes later.
+3. **Pupil or student comes from the school type.** `LearnerWording` says
+   *pupil* for Nursery and Primary, *student* for Junior/Senior Secondary,
+   Secondary, Combined and College. Every screen should use the `learner` Twig
+   global, never a hard-coded word — the rollover screens already do.
+
 ---
 
 ## 4. The First Term → Second Term run, end to end (target state)
