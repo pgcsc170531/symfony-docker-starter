@@ -113,6 +113,19 @@
             <div class="text-right">
                 <p class="text-gray-400 uppercase text-xs font-bold mb-1">Payment Method</p>
                 <p class="font-bold text-gray-800">{{ payment.methodLabel }}</p>
+                {#
+                    A draw-down names the credit it came from. Without this the
+                    receipt proves money moved but not whose money it was.
+                #}
+                {% if payment.advance %}
+                    <p class="mt-1 text-xs text-gray-500">
+                        Paid from advance
+                        <span class="font-mono font-bold">{{ payment.advance.reference }}</span>
+                        {% if payment.advance.receivedOn %}
+                            · received {{ payment.advance.receivedOn|date('j M Y') }}
+                        {% endif %}
+                    </p>
+                {% endif %}
                 {% if payment.reference %}
                     <p class="text-xs text-gray-500">Ref: {{ payment.reference }}</p>
                 {% endif %}

@@ -1,0 +1,488 @@
+# Term rollover & clearing advance payments — design discussion
+
+> **Status: DISCUSSION ONLY. No code has been written.**
+> Owner decisions needed are collected in §6. Nothing here is built yet.
+
+Two things are being decided in this document:
+
+- **A.** What happens when a term's closing date passes and the school moves from
+  First Term to Second Term — is there an automation, and what should it do?
+- **B.** How a pupil who holds an **advance payment** settles a bill that already
+  existed before the advance was recorded — at the payment terminal.
+
+---
+
+## 0. Short answers first
+
+**"When the closing date passes, does it show a form to activate the next term
+and set up the fee schedule?"**
+
+**No — not today.** There is no term-rollover prompt anywhere in the app. The
+only thing that reacts to `term.end_date` is an email command
+(`app:fees:send-term-summaries`), and it only sends the Term Fee Summary PDF. It
+does not activate anything, does not copy fees, does not bill anybody.
+
+Today the admin must, by hand:
+
+1. `/academic` → open the session → **Add Term** → type Second Term, its dates,
+   tick **"Set as Active Term?"**.
+2. `/finance/structure` → re-enter **every fee row again** for the new term,
+   class by class, item by item.
+3. Then bill pupils one at a time from the terminal, or through promotion.
+
+So the flow you described is the flow we *want*, not the flow we *have*. Part A
+is the proposal.
+
+**"We have two automatic calls when a new fee schedule is made for the new
+term."**
+
+Slight correction: **creating a fee schedule row triggers nothing at all.**
+`FeeStructureController::index()` just persists a row. No invoice is made, no
+advance is drawn, no mail is sent.
+
+The automatic advance draw happens at **invoice creation**, not at schedule
+creation. Every invoice-creation path calls
+`AdvancePaymentService::applyTo($invoice)`:
+
+| Path | File | When it runs |
+|---|---|---|
+| Admissions / quick admission / terminal "Generate Invoice" / fees import | `TuitionInvoiceBuilder::build()` | an invoice is built from the schedule |
+| Promotion | `EnrollmentController::autoGenerateInvoice()` | promoting a class into the next session |
+| Legacy per-pupil generate | `InvoiceController::generate()` | the "Generate" button on a pupil |
+| Fees import (post time) | `FeeImportService` | rows are posted and the bill is settled |
+
+That is why the order matters: **schedule → invoice → advance drawn**. If the
+invoice already exists before the advance is recorded, nothing draws it. That is
+exactly the gap in Part B.
+
+## Implementation status (28 Nov 2026)
+
+| Phase | State | What landed |
+|---|---|---|
+| 1 — advance at the terminal | ✅ **built** | Terminal shows the open advance and its balance; `POST /finance/payment/{invoiceId}/advance` draws it; full cover redirects to the receipt; the paid card says "Settled from advance ADV-…"; the receipt prints the advance reference. |
+| 2 — settle outstanding bills | ✅ **built** | `AdvancePaymentService::outstandingInvoices()` / `applyToOutstanding()` (ACADEMIC only, oldest term first); "Settle outstanding bills" on `/finance/advance` and the advance detail page; optional default-OFF "settle now" tick when recording. |
+| 3 — rollover wizard | ⏳ not started | Everything in §2. |
+
+Tests: `tests/Service/Finance/AdvancePaymentServiceTest.php` (7 tests) — full cover,
+partial cover, no advance, already paid, closed advance, spent advance, and the
+guard that several bills in one request cannot spend the same credit twice.
+
+⚠️ The double-spend guard matters: `balance()` reads the database, and a draw
+persisted a moment earlier is not flushed yet. `pendingDraws()` counts those rows
+so a multi-invoice settlement is capped by the real credit, not by what the DB
+has caught up with.
+
+---
+
+## 1. What exists today (verified in code)
+
+### 1.1 Term & session model
+
+`src/Entity/Tenant/Term.php`
+
+- `name`, `session`, `startDate`, `endDate`, `resumptionDate`, `isActive`,
+  `summarySentAt`.
+- `resumptionDate` is already "next term begins" and is printed on the report
+  card when the next term has not been created yet.
+
+`src/Entity/Tenant/Session.php`
+
+- `name`, `isActive`, `terms` (cascade persist/remove).
+- `getEndDate()` = the latest term end date in the session.
+
+### 1.2 Exactly one active term
+
+`AcademicController::deactivateAll()` is a bulk `UPDATE … SET is_active = false`.
+Activating a term deactivates every other term **and** every other session.
+
+Everything reads the current term with
+`findOneBy(['isActive' => true])` — terminal, invoice generate, `/my-class`,
+term remarks, dashboard. There is no DB constraint enforcing one active term;
+the controller is the only thing keeping it single.
+
+### 1.3 What reacts to `end_date`
+
+`src/Command/SendTermSummariesCommand.php` — `app:fees:send-term-summaries`:
+
+- finds terms with `end_date <= today` **and** `summary_sent_at IS NULL`
+  (default look-back 60 days),
+- emails the Term Fee Summary PDF to the school's admin users,
+- stamps `summary_sent_at` (idempotent), `--force` re-sends, `--dry-run` lists.
+
+**That is all.** No banner, no wizard, no activation, no fee copy, no billing.
+
+### 1.4 Fee schedule is per class **and per term**
+
+`fee_structure` rows are keyed by `(classroom, term)`. A second term starts with
+an **empty schedule**. `TuitionInvoiceBuilder::quote()` returns no lines → the
+terminal says "No fees are set for this class this term."
+
+`FeeItem.frequency` drives what is billed:
+
+- `TERM` — every term,
+- `SESSION` — first term of the session only,
+- `ONETIME` — new intake only (returning pupils skip it).
+
+Discounts are tuition-only unless the rule says **"Apply to grand total"**.
+
+### 1.5 Advance payment model
+
+`student_advance` (`StudentAdvance`): amount, reference `ADV-2026-0001`, method,
+`received_on`, `remark`, `covers_note`, `is_closed`, `created_by`.
+
+`AdvancePaymentService`:
+
+- `balance(advance)` = amount − SUM(CONFIRMED payments with that `advance_id`),
+- `openAdvanceFor(student)` = oldest open advance with credit > ₦0.005,
+- `applyTo(invoice)` = draws `min(credit, balance due)`; writes a **real**
+  `Payment` with `method = ADVANCE`, status `CONFIRMED`, and a full audit
+  remark; sets invoice `PARTIAL` or `PAID`. Partial cover is allowed.
+
+Because `balance()` only counts `CONFIRMED` rows, **reversing a draw-down
+automatically returns the credit** to the advance. That behaviour is free and
+must be preserved.
+
+### 1.6 Payment terminal
+
+`PaymentController::terminal()` shows the current term's ACADEMIC invoice
+(or a preview + "Generate Invoice Now" when none exists).
+
+The record-payment form offers **Cash · POS · Bank transfer** only, and
+`payCash()` rejects any other method. There is **no way to pay an existing
+invoice from the advance** today, and the terminal never shows that a pupil is
+holding credit.
+
+---
+
+## 2. Part A — term rollover
+
+### 2.1 Principle: prompt, never act silently
+
+Activating a term changes which bill every screen shows and deactivates the
+previous term. That must stay a human action. The system may **nag**, but it must
+not flip the term on its own.
+
+### 2.2 Trigger
+
+On the dashboard and on `/academic`:
+
+```
+active term ends in ≤ 14 days   → amber notice
+active term ended               → red notice, "Start the next term"
+```
+
+Condition: `activeTerm.endDate < today` (or `<= today + 14 days`). If there is no
+active term at all, show the same CTA (that is already a dead end for the
+terminal).
+
+Visible to **ROLE_ADMIN** (the only role that may touch `/academic` today).
+The bursar may see a read-only line ("Waiting for the admin to start Second
+Term") so the fee desk knows why nothing can be billed.
+
+### 2.3 Proposed flow — a 4-step wizard, not one giant form
+
+Route: `GET/POST /academic/term/{id}/rollover` (`ROLE_ADMIN`), linked from the
+notice. One screen, four sections, mobile-first (single column, thumb-sized
+buttons, no sideways scroll at 320px).
+
+**Step 1 — Which term comes next? (pre-filled, editable)**
+
+| Case | Default |
+|---|---|
+| There is an unused term already in this session | Select it (e.g. Second Term) |
+| This is the last term of the session | Propose a new session + First Term |
+| Nothing suitable exists | Offer "create it here" with name/dates |
+
+Pre-fill `startDate` from the current term's `resumptionDate` when present.
+Keep `resumptionDate` on the *old* term (it is what the report card printed).
+
+**Step 2 — Activate it?**
+
+A single tick, **on by default**, reusing `AcademicController`'s existing
+deactivation query. Shown with a plain warning: *"First Term stops being the
+active term. Nothing is deleted; its bills and payments stay where they are."*
+
+**Step 3 — Copy the fee schedule**
+
+Copy every `fee_structure` row from the previous term to the new term, with:
+
+- **a live preview** (class × item × amount) before anything is written,
+- a **percentage increase** box (e.g. `+7.5%`), rounded to the naira, default 0%,
+- a **skip `SESSION` items** tick (on by default) — they are first-term-only and
+  `quote()` ignores them in term 2 anyway, so copying them is just noise,
+- `ONETIME` items are **kept** (a new pupil joining in term 2 still needs the
+  uniform and books; returning pupils are filtered out by `quote()`),
+- a guard: if the new term already has rows, offer **skip** or **replace**
+  (replace never touches an invoice, only the schedule).
+
+**Step 4 — Bill the pupils? (optional)**
+
+A separate, clearly-optional action: *"Generate this term's invoices for all
+enrolled pupils."*
+
+- Iterates the new term's enrolments, resolves the classroom, calls the **same**
+  `TuitionInvoiceBuilder::build()` the terminal and admissions use (never a fourth
+  copy of the fee loop).
+- Skips pupils who already have an ACADEMIC invoice for that term (idempotent).
+- Skips pupils with no schedule and **reports them by name** — "not billed" must
+  never be mistaken for "owes nothing".
+- Result card: `X bills · ₦Y billed · Z skipped (no class) · W skipped (no fees)`.
+- Advance holders are settled automatically by `build()` — no extra work.
+
+If the admin leaves Step 4 unticked, nothing is billed; the bursar can still use
+the terminal per pupil, or run the wizard again (it is idempotent).
+
+### 2.4 What happens to the old term
+
+Proposal for now: **nothing new.** The old term keeps `isActive = false`, its
+invoices, payments and summary email. End-of-term summary already keys off
+`end_date`, not `isActive`.
+
+Optional later (not proposed for this build): a `closed_at` flag that blocks new
+payments on a closed term. Ask before adding — schools often take arrears weeks
+into the next term, and blocking would be wrong.
+
+### 2.5 Explicitly NOT automated
+
+- Term activation on a date — never. A school closes early for Eid, or extends.
+- Invoice generation at midnight — never. A wrong schedule would bill 600 pupils.
+- Fee copy without review — never. Money.
+- Emailing parents on rollover — out of scope for this build.
+
+---
+
+## 3. Part B — advance payments at the payment terminal
+
+### 3.1 The two real-world orders
+
+```
+ORDER 1  (works today)
+  advance recorded  →  invoice generated  →  build() draws it  →  PAID
+
+ORDER 2  (broken today)
+  invoice generated  →  advance recorded  →  nothing happens  →  invoice stays UNPAID
+```
+
+The bursar sees an "unpaid" pupil who has ₦200,000 sitting in credit. That is
+the bug to fix.
+
+### 3.2 What the terminal should show
+
+Where the balance is displayed, add a credit line **only when the pupil holds
+credit**:
+
+```
+Balance to Pay:  ₦84,600.00
+┌────────────────────────────────────────────┐
+│ Advance available          ₦150,000.00     │
+│ ADV-2026-0007 · received 12 Sep 2026 (POS) │
+│ Covers: 2 sessions                          │
+│ [ Use ₦84,600 from advance ]   ← full width│
+└────────────────────────────────────────────┘
+```
+
+- If the credit is **less** than the balance, the button reads
+  **"Use ₦50,000 from advance"** and the balance is re-rendered after the draw,
+  leaving the shortfall for cash/POS/transfer on the same screen.
+- If there is **no invoice yet** (preview state), show:
+  *"This family holds ₦150,000 in advance. Generating the bill will settle it
+  automatically."* — because `build()` already does that.
+- If the only advance is **closed** and still holds credit, show
+  *"Advance ADV-… is closed (₦X unused) — reopen it to use it"* with a link.
+- When the invoice is fully paid **by advance**, the green "Fully Paid" card says
+  **"Settled from advance ADV-…"** instead of the generic message.
+
+### 3.3 The action
+
+New route: `POST /finance/payment/{invoiceId}/advance`
+(`app_tenant_payment_advance`, `ROLE_BURSAR`, CSRF `payment_advance_{id}`).
+
+It does exactly one thing: `AdvancePaymentService::applyTo($invoice)`, flush,
+then
+
+- if a `Payment` was created and the invoice is now `PAID` → redirect to the
+  **receipt** (the bursar prints or hands it over; it already prints method
+  "Advance" and the audit remark);
+- if it was a **partial** draw → redirect back to the terminal with a flash
+  naming the credit used and the balance left;
+- if nothing was drawn → flash "No advance credit available" and stay put.
+
+**Why a separate endpoint and not a new option in the method dropdown:** the
+amount is not free text — it is `min(credit, due)`. Letting it into the same
+form invites a typed amount larger than the credit, which `applyTo()` would
+silently cap, and it would record the wrong method in the ledger.
+
+### 3.4 When the advance is recorded *after* the invoices exist
+
+This is the second half of the question. Two options — **I recommend Option 1.**
+
+**Option 1 — explicit "settle outstanding bills" (recommended)**
+
+- Recording an advance stays a pure deposit (today's behaviour).
+- The Advance Payments screen (`/finance/advance`) and the pupil's advance page
+  gain: *"₦84,600 outstanding across 1 bill · [Settle outstanding bills]"*.
+- The action walks the pupil's **ACADEMIC** invoices with a balance due,
+  **oldest term first**, and calls `applyTo()` on each until the credit runs out.
+- Optional tick on the record form: **"Settle outstanding bills now"**
+  (default OFF — the bursar decides, and a family prepaying next year is not
+  surprised by last term's arrears disappearing).
+
+**Option 2 — automatic on save**
+
+- Recording the advance immediately clears every unpaid ACADEMIC invoice,
+  oldest first.
+- Convenient, one less click, but it makes a deposit a side-effecting event and
+  the bursar cannot express "hold this for next session". Also needs a decision
+  about arrears from previous sessions.
+
+Whichever is chosen, the scope questions are the same (§6, D4/D5).
+
+### 3.5 Which invoices may be settled
+
+Proposed default: **ACADEMIC invoices with `balance_due > 0`**, all terms, oldest
+first (by term `start_date`, then invoice id). **Store invoices are excluded** —
+a store sale is a counter transaction, not school fees.
+
+Alternative to decide: current term only, or one session at a time.
+
+### 3.6 Safety & audit
+
+- The draw-down is already a real `Payment` (`method = ADVANCE`) with a remark
+  naming the advance, the date, the method received, the covers note, the
+  invoice and the amounts. Nothing about the ledger changes.
+- CSRF + `ROLE_BURSAR` + the same pupil access check the terminal uses.
+- Double-submit: `applyTo()` recalculates the balance and returns `null` when
+  nothing is due, so a second click is a no-op. For true parallel requests the
+  apply loop should run inside one transaction; a `SELECT … FOR UPDATE` on the
+  advance row is optional hardening (low volume, decide later).
+- Reversal: a reversed draw returns the credit automatically (§1.5). The
+  reversal reason still has to be typed by the super-admin.
+- The remark on a partial draw already states the shortfall — keep that wording
+  so an auditor can see why a bill is still owing.
+
+---
+
+## 4. The First Term → Second Term run, end to end (target state)
+
+```
+1. 1st term ends
+      └─ cron: app:fees:send-term-summaries emails the term summary
+      └─ dashboard: red notice "First Term ended — start Second Term"
+2. Admin opens the rollover wizard
+      ├─ Second Term selected, dates prefilled from resumption_date
+      ├─ activate  (First Term deactivated, nothing deleted)
+      ├─ copy fee schedule from First Term (+0% or +7.5%), skip SESSION items
+      └─ (optional) generate invoices for all enrolled pupils
+3. Bursar opens the terminal for a pupil
+      ├─ invoice already exists and was auto-settled → "Settled from advance"
+      └─ invoice existed before an advance was recorded → "Use ₦X from advance"
+4. Parent portal shows the bill as PAID / PARTIAL, receipt names the advance
+```
+
+---
+
+## 5. Edge cases to handle
+
+| # | Case | Expected |
+|---|---|---|
+| E1 | Rollover run twice | Second run finds the term active and the schedule present; nothing duplicates |
+| E2 | New term has no fee schedule, Step 4 ticked | Refuse with "set the fee schedule first"; bill nobody |
+| E3 | Pupil enrolled in the old session only | Reported as skipped (no class for the new term), not billed |
+| E4 | Pupil already has an ACADEMIC invoice for the new term | Skipped silently, counted |
+| E5 | Advance smaller than the bill | Draw the credit, invoice `PARTIAL`, terminal shows the shortfall |
+| E6 | Advance larger than all bills | Draw what is due; the remainder stays in credit |
+| E7 | Two advances for one pupil | Oldest open with credit is used first (`openAdvanceFor` already does this) |
+| E8 | Advance closed with credit | Not drawn; terminal says closed + "reopen" |
+| E9 | Store invoice exists | Never settled by the "outstanding bills" action |
+| E10 | Discounted bill | The draw is capped by `getBalanceDue()` (net of discount) — already correct |
+| E11 | Draw-down reversed | Credit returns to the advance; invoice recomputes from remaining CONFIRMED rows |
+| E12 | No active term at all | Terminal already blocks; rollover CTA creates one |
+| E13 | Percentage increase produces kobo | Round to the naira, show the rounded figure in the preview before writing |
+| E14 | Fee copy to a term that already has rows | Explicit "skip" or "replace" choice; never a silent merge |
+
+---
+
+## 6. Decisions — ACCEPTED by the owner, 28 Nov 2026
+
+All recommendations below were approved as written. They are the build contract;
+this section is no longer a question list.
+
+| ID | Decision | Adopted |
+|---|---|---|
+| **D1** | Trigger for the rollover notice | End date passed **plus** a 14-day warning before it |
+| **D2** | Who may run the wizard | **ROLE_ADMIN** only; bursar sees a read-only note |
+| **D3** | Fee copy on rollover | Inside the wizard, with a live preview and a manual "copy" step |
+| **D4** | Advance recorded after invoices exist | Explicit **"Settle outstanding bills"** button + a default-OFF tick on the record form |
+| **D5** | Invoices an advance may settle | **ACADEMIC only**, all terms, oldest term first; store excluded |
+| **D6** | Bulk invoice generation | Optional step 4 of the wizard, idempotent, with a skip report |
+| **D7** | Parents see their advance balance | **Yes**, read-only on their finance page |
+| **D8** | Block payments on an old term | **No** — no `closed_at` in this build |
+| **D9** | Percentage increase on fee copy | **Yes**, default 0%, naira-rounded, previewed |
+| **D10** | Receipt for an advance draw | Redirect to the receipt after a draw |
+
+---
+
+## 7. Suggested build order
+
+**Phase 1 — advance at the terminal (smallest, fixes a live bug)**
+
+1. Terminal: compute and pass the pupil's open advance + balance.
+2. Credit card block + "Use ₦X from advance" (full / partial / closed states).
+3. `POST /finance/payment/{invoiceId}/advance` + CSRF + receipt redirect.
+4. "Settled from advance ADV-…" on the fully-paid card.
+5. Tests: full cover, partial cover, no credit, closed credit, double click.
+
+**Phase 2 — settle outstanding bills from an advance**
+
+6. Count + total outstanding ACADEMIC invoices (oldest first) on the advance screens.
+7. The settle action (loop `applyTo`), result card, audit trail.
+8. Optional tick on the record form (D4).
+
+**Phase 3 — term rollover wizard**
+
+9. Term-end detection + notice (dashboard and `/academic`).
+10. Wizard step 1–2: pick/create next term, activate (reuse `deactivateAll`).
+11. Wizard step 3: fee-schedule copy with preview, % increase, skip/replace.
+12. Wizard step 4: bulk `TuitionInvoiceBuilder::build()` with a skip report.
+
+**Phase 4 — polish**
+
+13. End-of-term summary + rollover notice ordering (summary first, then rollover).
+14. Parent read-only advance balance (D7).
+15. Playbook/manual updates.
+
+---
+
+## 8. Files that will change (for sizing only, not started)
+
+| Area | File |
+|---|---|
+| Terminal controller | `src/Controller/Tenant/PaymentController.php` (`terminal()`, new `advance()` action) |
+| Terminal view | `templates/tenant/payment/terminal.html.twig` |
+| Advance controller | `src/Controller/Tenant/AdvancePaymentController.php` (outstanding totals + settle action) |
+| Advance service | `src/Service/Finance/AdvancePaymentService.php` (`applyToOutstanding()`, optional) |
+| Academic controller | `src/Controller/Tenant/AcademicController.php` (rollover routes) |
+| New rollover service | `src/Service/Finance/TermRolloverService.php` (copy schedule, bulk bill) |
+| Fee structure | `src/Entity/Tenant/FeeStructure.php` (copy helper, or service-side) |
+| Academic views | `templates/tenant/academic/rollover.html.twig`, `index.html.twig` |
+| Dashboard | `src/Service/Dashboard/DashboardDataProvider.php` + `templates/tenant/dashboard/*` |
+| Docs | `docs/manual/BURSAR-PLAYBOOK.md`, this file |
+
+No entity change is required for Phase 1–2. Phase 3 may need `Term.closed_at`
+only if D8 says yes. No new columns → no `app:tenant:update-schema` for Phase 1.
+
+---
+
+## 9. Testing plan
+
+- **Unit:** `AdvancePaymentService` — full cover, partial cover, closed advance,
+  spent advance, double apply, reversal returns credit.
+- **Unit:** fee copy — percentage rounding, skip `SESSION`, replace vs skip,
+  copy twice does not duplicate.
+- **Functional:** terminal as bursar on an invoice that predates the advance;
+  as admin → 403 on the advance action; CSRF missing → flash, no payment.
+- **Mobile:** 320px and 360px on the terminal credit card and the rollover
+  wizard — no horizontal scroll, every button ≥ 44px, primary actions full
+  width.
+- **Regression:** Order 1 (advance before invoice) still auto-settles; no
+  duplicate draw when the wizard bills a pupil who already has a bill.

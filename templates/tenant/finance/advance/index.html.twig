@@ -90,6 +90,24 @@
                         <p class="mb-3 rounded-lg bg-ink-50 px-3 py-2 text-sm text-ink-800">
                             Recording for <strong>{{ student.fullName }}</strong>
                         </p>
+
+                        {% if outstanding is not empty %}
+                            <div class="mb-3 rounded-lg border border-accent-200 bg-accent-50 p-3">
+                                <p class="text-[11px] font-bold uppercase tracking-wider text-accent-700">Outstanding now</p>
+                                <p class="money mt-1 text-lg font-black text-ink-900">₦{{ outstandingTotal|number_format(2) }}</p>
+                                <p class="mt-0.5 text-xs text-ink-600">
+                                    Across {{ outstanding|length }} unpaid bill{{ outstanding|length == 1 ? '' : 's' }}, oldest term first.
+                                </p>
+                                <form method="post" action="{{ path('app_tenant_advance_settle', {id: student.id}) }}" class="mt-2"
+                                      onsubmit="return confirm('Settle ₦{{ outstandingTotal|number_format(2) }} from this {{ learner }} advance credit?');">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('advance_settle_' ~ student.id) }}">
+                                    <button type="submit"
+                                            class="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg bg-accent-600 px-4 text-sm font-semibold text-white hover:bg-accent-700">
+                                        Settle outstanding bills
+                                    </button>
+                                </form>
+                            </div>
+                        {% endif %}
                     {% else %}
                         <p class="mb-3 rounded-lg bg-ink-50 px-3 py-2 text-xs text-ink-500">
                             Search for and select a {{ learner }} above, then enter the amount.
@@ -141,6 +159,12 @@
                             </p>
                         </div>
                     </div>
+
+                    <label class="mt-4 flex items-start gap-2 text-xs text-ink-600">
+                        <input type="checkbox" name="settle_now" value="1"
+                               class="mt-0.5 h-4 w-4 rounded border-ink-300 text-accent-600 focus:ring-accent-500">
+                        <span>Settle this {{ learner }}'s outstanding bills from the credit now (oldest term first).</span>
+                    </label>
 
                     <button type="submit"
                             class="mt-4 inline-flex min-h-[44px] w-full items-center justify-center rounded-lg bg-accent-600 px-4 text-sm font-semibold text-white hover:bg-accent-700 disabled:opacity-50"

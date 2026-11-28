@@ -49,7 +49,36 @@ final class AdvancePaymentService
             ->getQuery()
             ->getSingleScalarResult();
 
+        /*
+         * A draw-down written a moment ago is persisted but NOT flushed, so the
+         * SUM above cannot see it yet. Settling several invoices in one action
+         * would otherwise spend the same credit once per invoice.
+         */
+        $used += $this->pendingDraws($advance);
+
         return round(max(0.0, (float) $advance->getAmount() - $used), 2);
+    }
+
+    /** Draws written earlier in this same request, before the flush. */
+    private function pendingDraws(StudentAdvance $advance): float
+    {
+        $pending = 0.0;
+
+        foreach ($this->em->getUnitOfWork()->getScheduledEntityInsertions() as $entity) {
+            if (!$entity instanceof Payment || $entity->getStatus() !== Payment::STATUS_CONFIRMED) {
+                continue;
+            }
+
+            $drawnFrom = $entity->getAdvance();
+            $sameAdvance = $drawnFrom === $advance
+                || ($drawnFrom?->getId() !== null && $drawnFrom->getId() === $advance->getId());
+
+            if ($sameAdvance) {
+                $pending += (float) $entity->getAmount();
+            }
+        }
+
+        return $pending;
     }
 
     /**
@@ -135,6 +164,67 @@ final class AdvancePaymentService
         $invoice->setStatus($remaining > 0.005 ? Invoice::STATUS_PARTIAL : Invoice::STATUS_PAID);
 
         return $payment;
+    }
+
+    /**
+     * The pupil's unpaid ACADEMIC bills, oldest term first.
+     *
+     * Store invoices are deliberately excluded: a shop sale at the counter is
+     * not school fees, and letting a termly advance swallow it would hide where
+     * the money went.
+     *
+     * @return list<Invoice>
+     */
+    public function outstandingInvoices(Student $student): array
+    {
+        /** @var list<Invoice> $invoices */
+        $invoices = $this->em->createQueryBuilder()
+            ->select('i')
+            ->from(Invoice::class, 'i')
+            ->leftJoin('i.term', 't')
+            ->andWhere('i.student = :student')
+            ->andWhere('i.type = :type')
+            ->andWhere('i.status != :paid')
+            ->setParameter('student', $student)
+            ->setParameter('type', Invoice::TYPE_ACADEMIC)
+            ->setParameter('paid', Invoice::STATUS_PAID)
+            ->orderBy('t.startDate', 'ASC')
+            ->addOrderBy('i.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return array_values(array_filter(
+            $invoices,
+            static fn (Invoice $invoice): bool => $invoice->getBalanceDue() > 0.005
+        ));
+    }
+
+    /**
+     * Settle every outstanding ACADEMIC bill from the pupil's advance, oldest
+     * term first, until the credit runs out.
+     *
+     * This is the explicit action for an advance recorded AFTER the bills were
+     * raised — the automatic draw in {@see applyTo()} only runs at invoice
+     * creation.
+     *
+     * @return list<Payment> the draw-downs written
+     */
+    public function applyToOutstanding(Student $student): array
+    {
+        $payments = [];
+
+        foreach ($this->outstandingInvoices($student) as $invoice) {
+            if ($this->openAdvanceFor($student) === null) {
+                break;
+            }
+
+            $payment = $this->applyTo($invoice);
+            if ($payment !== null) {
+                $payments[] = $payment;
+            }
+        }
+
+        return $payments;
     }
 
     /** The line an auditor reads on the invoice. */

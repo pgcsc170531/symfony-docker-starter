@@ -16,9 +16,27 @@
         <p class="mt-1 text-sm text-ink-500">
             Advance <span class="tabular font-semibold text-ink-700">{{ advance.reference }}</span>
             · received {{ advance.receivedOn ? advance.receivedOn|date('j M Y') : 'date not set' }}
-            · {{ advance.method|capitalize }}
+            · {{ advance.methodLabel }}
         </p>
     </div>
+
+    {% if outstanding is not empty %}
+        <div class="mb-6 rounded-xl border border-accent-200 bg-accent-50 p-4">
+            <p class="text-[11px] font-bold uppercase tracking-wider text-accent-700">Outstanding now</p>
+            <p class="money mt-1 text-2xl font-black text-ink-900">₦{{ outstandingTotal|number_format(2) }}</p>
+            <p class="mt-1 text-xs text-ink-600">
+                Across {{ outstanding|length }} unpaid bill{{ outstanding|length == 1 ? '' : 's' }}, oldest term first.
+            </p>
+            <form method="post" action="{{ path('app_tenant_advance_settle', {id: advance.student.id}) }}" class="mt-3"
+                  onsubmit="return confirm('Settle ₦{{ outstandingTotal|number_format(2) }} from advance {{ advance.reference }}?');">
+                <input type="hidden" name="_token" value="{{ csrf_token('advance_settle_' ~ advance.student.id) }}">
+                <button type="submit"
+                        class="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg bg-accent-600 px-4 text-sm font-semibold text-white hover:bg-accent-700 sm:w-auto">
+                    Settle outstanding bills
+                </button>
+            </form>
+        </div>
+    {% endif %}
 
     <div class="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div class="rounded-xl border border-ink-200 bg-white p-4">

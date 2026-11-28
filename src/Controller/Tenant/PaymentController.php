@@ -7,6 +7,7 @@ use App\Entity\Tenant\Payment;
 use App\Entity\Tenant\Student;
 use App\Entity\Tenant\School;
 use App\Entity\Tenant\FeeStructure;
+use App\Entity\Tenant\StudentAdvance;
 use App\Entity\Tenant\Term;
 use App\Entity\Tenant\Enrollment;
 use Doctrine\ORM\EntityManagerInterface;
@@ -20,6 +21,7 @@ use Symfony\Component\ExpressionLanguage\Expression;
 use App\Repository\Tenant\PaymentRepository;
 // Updated: Using your custom Notification Service
 use App\Service\NotificationService; 
+use App\Service\Finance\AdvancePaymentService;
 use App\Service\Finance\PaymentReferenceGenerator;
 use App\Service\Finance\TuitionInvoiceBuilder;
 use App\Service\SchoolMailer;
@@ -29,6 +31,7 @@ class PaymentController extends AbstractController
 {
     public function __construct(
         private readonly PaymentReferenceGenerator $paymentReferences,
+        private readonly AdvancePaymentService $advances,
     ) {
     }
     // ==========================================
@@ -124,6 +127,34 @@ class PaymentController extends AbstractController
             }
         }
 
+        /*
+         * Money the family already handed over. The terminal must show it,
+         * because an invoice raised BEFORE the advance was recorded is never
+         * settled automatically — the bursar has to draw the credit down here.
+         */
+        $advance = $this->advances->openAdvanceFor($student);
+        $advanceBalance = $advance !== null ? $this->advances->balance($advance) : 0.0;
+
+        // A closed advance stops drawing, but its unused credit is still real
+        // money. Say so instead of letting the desk think the family has nothing.
+        $closedAdvance = null;
+        $closedAdvanceBalance = 0.0;
+        if ($advance === null) {
+            $candidates = $em->getRepository(StudentAdvance::class)->findBy(
+                ['student' => $student, 'isClosed' => true],
+                ['id' => 'ASC']
+            );
+
+            foreach ($candidates as $candidate) {
+                $left = $this->advances->balance($candidate);
+                if ($left > 0.005) {
+                    $closedAdvance = $candidate;
+                    $closedAdvanceBalance = $left;
+                    break;
+                }
+            }
+        }
+
         return $this->render('tenant/payment/terminal.html.twig', [
             'student' => $student,
             'term' => $term,
@@ -131,6 +162,10 @@ class PaymentController extends AbstractController
             'feePreview' => $feePreview,
             'previewTotal' => $previewTotal,
             'classroom' => $classroom,
+            'advance' => $advance,
+            'advanceBalance' => $advanceBalance,
+            'closedAdvance' => $closedAdvance,
+            'closedAdvanceBalance' => $closedAdvanceBalance,
             'school' => $em->getRepository(School::class)->findOneBy([]),
         ]);
     }
@@ -314,6 +349,79 @@ class PaymentController extends AbstractController
 
         $this->addFlash('success', sprintf('%s payment recorded successfully!', $payment->getMethodLabel()));
         return $this->redirectToRoute('app_tenant_payment_receipt', ['id' => $payment->getId()]);
+    }
+
+    /**
+     * Settle an invoice from money the family already paid ahead.
+     *
+     * Needed because the automatic draw happens when the invoice is CREATED.
+     * A bill raised before the advance was recorded therefore stays unpaid, and
+     * the desk had no way to say "take it from their credit". The draw is a real
+     * CONFIRMED payment with method ADVANCE and the full audit remark; it is
+     * capped at the invoice balance, so a shortfall simply remains due.
+     */
+    #[Route('/{invoiceId}/advance', name: 'app_tenant_payment_advance', requirements: ['invoiceId' => '\d+'], methods: ['POST'])]
+    #[IsGranted('ROLE_BURSAR')]
+    public function payFromAdvance(int $invoiceId, Request $request, EntityManagerInterface $em): Response
+    {
+        $invoice = $em->getRepository(Invoice::class)->find($invoiceId);
+        if (!$invoice) {
+            throw $this->createNotFoundException();
+        }
+
+        $studentId = $invoice->getStudent()?->getId();
+
+        // This action only makes sense for a pupil's bill; a walk-in store sale
+        // has no advance ledger to draw on.
+        if ($studentId === null) {
+            throw $this->createNotFoundException();
+        }
+
+        if (!$this->isCsrfTokenValid('payment_advance_' . $invoice->getId(), (string) $request->request->get('_token'))) {
+            $this->addFlash('error', 'That form expired. Reload the terminal and try again.');
+
+            return $this->redirectToRoute('app_tenant_payment_terminal', [
+                'id' => $studentId,
+                'invoice_id' => $invoice->getId(),
+            ]);
+        }
+
+        $payment = $this->advances->applyTo($invoice);
+
+        if ($payment === null) {
+            $this->addFlash('error', 'No advance credit is available for this pupil, or the bill is already settled.');
+
+            return $this->redirectToRoute('app_tenant_payment_terminal', [
+                'id' => $studentId,
+                'invoice_id' => $invoice->getId(),
+            ]);
+        }
+
+        $em->flush();
+
+        $reference = $payment->getAdvance()?->getReference() ?? 'advance';
+
+        if ($invoice->getStatus() === Invoice::STATUS_PAID) {
+            $this->addFlash('success', sprintf(
+                '₦%s settled from advance %s. The receipt is ready to print.',
+                number_format((float) $payment->getAmount(), 2),
+                $reference
+            ));
+
+            return $this->redirectToRoute('app_tenant_payment_receipt', ['id' => $payment->getId()]);
+        }
+
+        $this->addFlash('success', sprintf(
+            '₦%s drawn from advance %s. ₦%s is still to pay.',
+            number_format((float) $payment->getAmount(), 2),
+            $reference,
+            number_format((float) $invoice->getBalanceDue(), 2)
+        ));
+
+        return $this->redirectToRoute('app_tenant_payment_terminal', [
+            'id' => $studentId,
+            'invoice_id' => $invoice->getId(),
+        ]);
     }
 
     /**

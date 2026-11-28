@@ -101,6 +101,12 @@ class StudentAdvance
     public function setReference(string $reference): static { $this->reference = $reference; return $this; }
 
     public function getMethod(): string { return $this->method; }
+
+    /** The words the desk and the terminal print, mirroring Payment::METHOD_LABELS. */
+    public function getMethodLabel(): string
+    {
+        return self::METHODS[$this->method] ?? $this->method;
+    }
     public function setMethod(string $method): static
     {
         $this->method = array_key_exists($method, self::METHODS) ? $method : self::METHOD_CASH;
