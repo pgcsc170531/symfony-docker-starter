@@ -59,10 +59,10 @@
                     </div>
                 {% endfor %}
                 {% if stream.advancePortion > 0 %}
-                    {# Income, but paid ahead of a bill — its own row, so the list
-                       still adds up to the total above it. #}
+                    {# Money that arrived for a future bill. A draw (money applied
+                       to a bill from credit) is NOT income and never appears here. #}
                     <div class="flex items-baseline justify-between gap-3 py-2 text-sm">
-                        <span class="text-ink-700">Paid in advance</span>
+                        <span class="text-ink-700">Advances received</span>
                         <span class="money font-semibold text-ink-900">₦{{ stream.advancePortion|number_format(2) }}</span>
                     </div>
                 {% endif %}

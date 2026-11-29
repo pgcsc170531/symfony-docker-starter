@@ -169,7 +169,7 @@ final class IncomeStreamService
             $out[] = [
                 'at'        => $this->moment($row['receivedOn'] ?? null, null),
                 'payer'     => $this->name($row) ?? '—',
-                'what'      => 'Paid in advance',
+                'what'      => 'Advance received',
                 'channel'   => $this->channelLabel((string) $row['method']),
                 'reference' => $row['reference'] !== null ? (string) $row['reference'] : null,
                 'amount'    => round((float) $row['amount'], 2),
