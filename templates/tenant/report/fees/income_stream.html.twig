@@ -60,12 +60,6 @@
                 {% endfor %}
             </div>
         {% endif %}
-        {% if stream.advancePortion > 0 %}
-            <div class="flex items-baseline justify-between gap-3 border-t border-ink-100 px-4 py-2 text-sm">
-                <span class="pl-3 text-ink-500">&mdash; paid in advance</span>
-                <span class="money font-semibold text-ink-600">₦{{ stream.advancePortion|number_format(2) }}</span>
-            </div>
-        {% endif %}
         <div class="flex items-baseline justify-between gap-3 border-t border-ink-100 px-4 py-2 text-sm">
             <span class="text-ink-700">Refunds paid out</span>
             <span class="money font-semibold {{ stream.refunds > 0 ? 'text-failed' : 'text-ink-400' }}">
@@ -77,11 +71,19 @@
             <span class="money text-lg font-black text-ink-900">₦{{ stream.net|number_format(2) }}</span>
         </div>
         {% if stream.advanceDraws > 0 %}
-            {# Not money: bills settled from credit that was banked earlier. Shown so
-               the fee report's Collected can be walked back to this page. #}
+            {# A payment method, but not a receipt: these bills were settled from
+               credit banked earlier. Its own section keeps it out of the total. #}
+            <div class="flex items-baseline justify-between gap-3 border-t-2 border-ink-200 px-4 py-3">
+                <span class="text-[11px] font-semibold uppercase tracking-wide text-ink-500">Paid from advance — no new money</span>
+                <span class="money text-base font-black text-ink-700">₦{{ stream.advanceDraws|number_format(2) }}</span>
+            </div>
+        {% endif %}
+        {% if stream.advancePortion > 0 %}
+            {# Money collected FOR advance — it is inside the total, so it is named
+               last, where a note belongs, not among the cash channels. #}
             <div class="flex items-baseline justify-between gap-3 border-t border-ink-100 px-4 py-2 text-sm">
-                <span class="text-ink-600">Applied from advance</span>
-                <span class="money font-semibold text-ink-600">₦{{ stream.advanceDraws|number_format(2) }}</span>
+                <span class="text-ink-500">Paid in advance</span>
+                <span class="money font-semibold text-ink-600">₦{{ stream.advancePortion|number_format(2) }}</span>
             </div>
         {% endif %}
     </div>
