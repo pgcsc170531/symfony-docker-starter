@@ -464,14 +464,16 @@ never be added together, or the cash book will not match the bank statement.
   | Payments, method ≠ `ADVANCE`, confirmed | `confirmedAt ?? createdAt` | yes |
   | Advances (`student_advance`) | `received_on` | yes |
   | Refunds paid to a family | `settled_at` | minus |
-  | Advance draws | — | **no** — shown as a memo |
+  | Advance draws (`Paid from advance`) | — | **no** — not on this page at all |
 
-  Channels are cash / bank transfer / POS / online / cheque, with advances
-  folded into the channel they were paid by; `Net banked = received − refunds`.
-  One memo line states how much of the period was paid in advance and how much
-  was later applied from credit already banked, so Collected on the fee report
-  can be walked back to this page. Pending slips are excluded: a claim is not
-  money. Screen shows the newest 300 receipts; the CSV exports the period.
+  The rows are **Cash · Bank transfer · POS · Online · Cheque · Advances
+  received**, and they add up to the total — so advances are *not* also folded
+  into the cash channels, or the same naira would be listed twice.
+  `Net banked = received − refunds`. Advance draws are a **fee-report** figure
+  (`Paid from advance` in Collected) and are deliberately absent here: that
+  money was banked when the advance was received, and applying it to a bill
+  moves nothing. Pending slips are excluded — a claim is not money. Screen shows
+  the newest 300 receipts; the CSV exports the period.
 - **Dashboard** *Collected today / this term* is now **money in only**; advance
   draws appear in the subtitle ("₦X also settled from advance").
 - `outstanding = billed − paid` is unchanged: a bill settled from an advance is
