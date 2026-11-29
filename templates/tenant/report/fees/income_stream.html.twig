@@ -50,7 +50,7 @@
             <p class="text-[11px] font-semibold uppercase tracking-wide text-ink-500">Money received</p>
             <p class="money text-lg font-black text-paid">₦{{ stream.received|number_format(2) }}</p>
         </div>
-        {% if stream.channels is not empty %}
+        {% if stream.channels is not empty or stream.advancePortion > 0 %}
             <div class="divide-y divide-ink-100 px-4">
                 {% for channel in stream.channels %}
                     <div class="flex items-baseline justify-between gap-3 py-2 text-sm">
@@ -58,6 +58,14 @@
                         <span class="money font-semibold text-ink-900">₦{{ channel.amount|number_format(2) }}</span>
                     </div>
                 {% endfor %}
+                {% if stream.advancePortion > 0 %}
+                    {# Income, but paid ahead of a bill — its own row, so the list
+                       still adds up to the total above it. #}
+                    <div class="flex items-baseline justify-between gap-3 py-2 text-sm">
+                        <span class="text-ink-700">Paid in advance</span>
+                        <span class="money font-semibold text-ink-900">₦{{ stream.advancePortion|number_format(2) }}</span>
+                    </div>
+                {% endif %}
             </div>
         {% endif %}
         <div class="flex items-baseline justify-between gap-3 border-t border-ink-100 px-4 py-2 text-sm">
@@ -70,14 +78,6 @@
             <span class="text-sm font-bold text-ink-900">Net banked</span>
             <span class="money text-lg font-black text-ink-900">₦{{ stream.net|number_format(2) }}</span>
         </div>
-        {% if stream.advancePortion > 0 %}
-            {# Money collected FOR advance — it is inside the total, so it is named
-               last, where a note belongs, not among the cash channels. #}
-            <div class="flex items-baseline justify-between gap-3 border-t border-ink-100 px-4 py-2 text-sm">
-                <span class="text-ink-500">Paid in advance</span>
-                <span class="money font-semibold text-ink-600">₦{{ stream.advancePortion|number_format(2) }}</span>
-            </div>
-        {% endif %}
     </div>
 
     {% if stream.rows is empty %}

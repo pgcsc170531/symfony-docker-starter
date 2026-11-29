@@ -72,13 +72,14 @@ final class IncomeStreamService
         usort($rows, static fn (array $a, array $b): int => $b['at'] <=> $a['at']);
 
         $channels = $this->channelTotals($start, $end);
-        $received = array_sum(array_column($channels, 'amount'));
-        $refunds = $this->refundTotal($start, $end);
+        $advances = $this->sumByMethod(StudentAdvance::class, 'a', 'a.method', 'a.receivedOn', $start, $end);
+        $advancePortion = array_sum($advances);
 
-        $advancePortion = 0.0;
-        foreach ($channels as $channel) {
-            $advancePortion += $channel['advance'];
-        }
+        // Advances are their own line: they are income, but a family paid ahead
+        // rather than against a bill, and counting them inside the channel rows
+        // as well would show the same money twice.
+        $received = array_sum(array_column($channels, 'amount')) + $advancePortion;
+        $refunds = $this->refundTotal($start, $end);
 
         return [
             'rows'           => array_slice($rows, 0, $limit),
@@ -221,10 +222,10 @@ final class IncomeStreamService
     }
 
     /**
-     * Cash channels with advances folded into the channel they were paid by —
-     * a transfer that came in as an advance is still a bank transfer.
+     * Cash channels for payments against bills. Advances are NOT folded in: they
+     * get their own row, so every row on the page adds up.
      *
-     * @return list<array{method: string, label: string, amount: float, advance: float}>
+     * @return list<array{method: string, label: string, amount: float}>
      */
     private function channelTotals(\DateTimeImmutable $start, \DateTimeImmutable $end): array
     {
@@ -233,15 +234,12 @@ final class IncomeStreamService
             'p.method != :advance'  => ['advance' => Payment::METHOD_ADVANCE],
         ]);
 
-        $advances = $this->sumByMethod(StudentAdvance::class, 'a', 'a.method', 'a.receivedOn', $start, $end);
-
         $out = [];
         foreach (self::CHANNELS as $method) {
             $out[] = [
-                'method'  => $method,
-                'label'   => $this->channelLabel($method),
-                'amount'  => round(($payments[$method] ?? 0.0) + ($advances[$method] ?? 0.0), 2),
-                'advance' => round($advances[$method] ?? 0.0, 2),
+                'method' => $method,
+                'label'  => $this->channelLabel($method),
+                'amount' => round($payments[$method] ?? 0.0, 2),
             ];
         }
 
