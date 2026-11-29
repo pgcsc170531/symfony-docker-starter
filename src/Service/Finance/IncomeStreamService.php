@@ -55,8 +55,7 @@ final class IncomeStreamService
      *     received: float,
      *     advancePortion: float,
      *     refunds: float,
-     *     net: float,
-     *     advanceDraws: float
+     *     net: float
      * }
      */
     public function forPeriod(\DateTimeInterface $from, \DateTimeInterface $to, int $limit = self::SCREEN_LIMIT): array
@@ -93,7 +92,6 @@ final class IncomeStreamService
             'advancePortion' => round($advancePortion, 2),
             'refunds'        => round($refunds, 2),
             'net'            => round($received - $refunds, 2),
-            'advanceDraws'   => $this->advanceDrawTotal($start, $end),
         ];
     }
 
@@ -294,26 +292,6 @@ final class IncomeStreamService
             ->andWhere('r.status = :paid')
             ->andWhere('r.settledAt BETWEEN :start AND :end')
             ->setParameter('paid', RefundRequest::STATUS_PAID)
-            ->setParameter('start', $start)
-            ->setParameter('end', $end)
-            ->getQuery()
-            ->getSingleScalarResult();
-    }
-
-    /**
-     * Bills settled from advance credit in the period — no money moved, so it is
-     * a memo that explains why "Collected" and the bank disagree.
-     */
-    private function advanceDrawTotal(\DateTimeImmutable $start, \DateTimeImmutable $end): float
-    {
-        return (float) $this->em->createQueryBuilder()
-            ->select('COALESCE(SUM(p.amount), 0)')
-            ->from(Payment::class, 'p')
-            ->andWhere('p.status = :confirmed')
-            ->andWhere('p.method = :advance')
-            ->andWhere('COALESCE(p.confirmedAt, p.createdAt) BETWEEN :start AND :end')
-            ->setParameter('confirmed', Payment::STATUS_CONFIRMED)
-            ->setParameter('advance', Payment::METHOD_ADVANCE)
             ->setParameter('start', $start)
             ->setParameter('end', $end)
             ->getQuery()
