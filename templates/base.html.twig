@@ -733,11 +733,6 @@
                                     ('discount' in route)) }}
                         {{ nav.item(path('app_tenant_expense_index'), 'banknotes', 'Expenses',
                                     ('expense' in route)) }}
-                        {# A school is not a business: it does not make a profit, it
-                           balances income against expenditure. The page and its title
-                           say the same thing as this row. #}
-                        {{ nav.item(path('app_tenant_report_profit_loss'), 'trending-up', 'Income & Expenditure',
-                                    ('report' in route)) }}
                         {{ nav.section('Reports') }}
                         {{ nav.item(path('app_tenant_report_fees'), 'chart-pie', 'Fee Reports',
                                     (route == 'app_tenant_report_fees')) }}
@@ -765,8 +760,10 @@
                                     (route == 'app_tenant_report_matrix')) }}
                         {{ nav.item(path('app_tenant_report_expenses'), 'receipt-percent', 'Expense Register',
                                     (route in ['app_tenant_report_expenses', 'app_tenant_report_expenses_csv'])) }}
-                        {{ nav.item(path('app_tenant_report_income'), 'trending-up', 'Income Statement',
-                                    (route == 'app_tenant_report_income')) }}
+                        {# The one statement: earned / settled / received side by side,
+                           with expenditure. Replaces the old term "Income statement". #}
+                        {{ nav.item(path('app_tenant_report_profit_loss'), 'trending-up', 'Income & Expenditure',
+                                    (route in ['app_tenant_report_profit_loss', 'app_tenant_report_profit_loss_csv', 'app_tenant_report_income'])) }}
                         {{ nav.item(path('app_tenant_report_discounts'), 'ticket', 'Discount Report',
                                     (route == 'app_tenant_report_discounts')) }}
                         {{ nav.item(path('app_tenant_report_application_fees'), 'document-text', 'Application Fees',

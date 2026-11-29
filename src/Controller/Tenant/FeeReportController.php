@@ -437,19 +437,30 @@ final class FeeReportController extends AbstractController
     //  Phase 3 — income statement, discounts, application fees, summary PDF
     // ──────────────────────────────────────────────────────────────────
 
+    /**
+     * Retired: income now lives in one statement.
+     *
+     * The term income statement showed a "cash" column that was really
+     * settlement, which contradicted the bank figure on the same screen. The
+     * statement at /finance/report/profit-loss carries earned / settled /
+     * received side by side, so this page only forwards to it — carrying the
+     * term's dates when a term is known. The term summary PDF still uses
+     * {@see FeeReportService::incomeStatement()}.
+     */
     #[Route('/income', name: 'app_tenant_report_income', methods: ['GET'])]
     public function income(Request $request): Response
     {
+        $params = [];
         $term = $this->currentTerm($request);
-        $previousTerm = $term ? $this->reports->previousTerm($term) : null;
 
-        return $this->render('tenant/report/fees/income.html.twig', [
-            'term'         => $term,
-            'terms'        => $this->terms(),
-            'statement'    => $term ? $this->reports->incomeStatement($term) : null,
-            'previousTerm' => $previousTerm,
-            'previous'     => $previousTerm ? $this->reports->incomeStatement($previousTerm) : null,
-        ]);
+        if ($term?->getStartDate() !== null) {
+            $params['from'] = $term->getStartDate()->format('Y-m-d');
+        }
+        if ($term?->getEndDate() !== null) {
+            $params['to'] = $term->getEndDate()->format('Y-m-d');
+        }
+
+        return $this->redirectToRoute('app_tenant_report_profit_loss', $params);
     }
 
     #[Route('/discounts', name: 'app_tenant_report_discounts', methods: ['GET'])]
