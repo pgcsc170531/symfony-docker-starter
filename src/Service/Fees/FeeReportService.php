@@ -40,20 +40,30 @@ final class FeeReportService
     /**
      * Headline numbers for a term.
      *
+     * `collected` is SETTLEMENT: a bill paid from an advance is settled, so the
+     * figure stays as it is and `outstanding` keeps working. `advanceDraws` is
+     * the part of it that brought in no new cash, and `cashCollected` is what
+     * actually arrived. Shown side by side, never one subtracted from the other
+     * — the bursar decides when they reconcile against the bank statement.
+     *
      * @return array{
-     *     netBillable: float, discount: float, collected: float,
-     *     outstanding: float, credit: float, pending: float, collectionRate: ?float
+     *     netBillable: float, discount: float, collected: float, advanceDraws: float,
+     *     cashCollected: float, outstanding: float, credit: float, pending: float,
+     *     collectionRate: ?float
      * }
      */
     public function termTotals(Term $term, bool $includeStore = false): array
     {
         $net = $this->invoices->netBillableForTerm($term, $includeStore);
         $collected = $this->invoices->collectedForTerm($term, $includeStore);
+        $advanceDraws = $this->advanceDrawsForTerm($term, $includeStore);
 
         return [
             'netBillable'    => $net,
             'discount'       => $includeStore ? 0.0 : $this->invoices->discountForTerm($term),
             'collected'      => $collected,
+            'advanceDraws'   => $advanceDraws,
+            'cashCollected'  => max(0.0, $collected - $advanceDraws),
             'outstanding'    => max(0.0, $net - $collected),
             'credit'         => max(0.0, $collected - $net),
             'pending'        => $this->payments->pendingForTerm($term, $includeStore),
@@ -642,11 +652,11 @@ final class FeeReportService
      * Advance draws settled against invoices belonging to this term.
      *
      * The money was banked when the advance was recorded, so these amounts are
-     * income for the term but not cash received during it.
+     * settlement — and income — for the term, but not cash received during it.
      */
-    private function advanceDrawsForTerm(Term $term): float
+    private function advanceDrawsForTerm(Term $term, bool $includeStore = false): float
     {
-        return (float) $this->em->createQueryBuilder()
+        $qb = $this->em->createQueryBuilder()
             ->select('COALESCE(SUM(p.amount), 0)')
             ->from(Payment::class, 'p')
             ->join('p.invoice', 'i')
@@ -655,8 +665,12 @@ final class FeeReportService
             ->andWhere('p.method = :advance')
             ->setParameter('term', $term)
             ->setParameter('confirmed', Payment::STATUS_CONFIRMED)
-            ->setParameter('advance', Payment::METHOD_ADVANCE)
-            ->getQuery()
-            ->getSingleScalarResult();
+            ->setParameter('advance', Payment::METHOD_ADVANCE);
+
+        if (!$includeStore) {
+            $qb->andWhere('i.type = :type')->setParameter('type', Invoice::TYPE_ACADEMIC);
+        }
+
+        return (float) $qb->getQuery()->getSingleScalarResult();
     }
 }

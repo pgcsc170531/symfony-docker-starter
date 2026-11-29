@@ -436,6 +436,12 @@ never be added together, or the cash book will not match the bank statement.
 - **Income statement** keeps `collected` (settlement of this term's bills) but
   adds a memo: how much of the cash column came from advance credit, and the
   cash actually received this term (`income.cashReceived`).
+- **Fee reports** (`/finance/reports`, `/finance/reports/classes`) keep advance
+  draws inside *Collected* — a bill they settled **is** settled, and
+  `outstanding = billed − collected` must not grow — and state the split in one
+  line under the cards: how much of *Collected* was advance credit, and what
+  actually arrived (`termTotals.advanceDraws` / `cashCollected`). Nothing is
+  netted silently; the bursar deducts it when reconciling the bank (29 Nov 2026).
 - **Dashboard** *Collected today / this term* is now **money in only**; advance
   draws appear in the subtitle ("₦X also settled from advance").
 - `outstanding = billed − paid` is unchanged: a bill settled from an advance is

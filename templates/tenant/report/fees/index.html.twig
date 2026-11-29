@@ -50,23 +50,32 @@
         <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <div class="rounded-xl border border-ink-200 bg-white p-4">
                 <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Expected</p>
-                <p class="money mt-1 text-xl font-black text-ink-900">₦{{ totals.netBillable|number_format(2) }}</p>
+                <p class="money mt-1 whitespace-nowrap text-base font-black leading-tight text-ink-900 sm:text-xl">₦{{ totals.netBillable|number_format(2) }}</p>
             </div>
             <div class="rounded-xl border border-ink-200 bg-white p-4">
                 <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Collected</p>
-                <p class="money mt-1 text-xl font-black text-paid">₦{{ totals.collected|number_format(2) }}</p>
+                <p class="money mt-1 whitespace-nowrap text-base font-black leading-tight text-paid sm:text-xl">₦{{ totals.collected|number_format(2) }}</p>
             </div>
             <div class="rounded-xl border border-ink-200 bg-white p-4">
                 <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Outstanding</p>
-                <p class="money mt-1 text-xl font-black text-failed">₦{{ totals.outstanding|number_format(2) }}</p>
+                <p class="money mt-1 whitespace-nowrap text-base font-black leading-tight text-failed sm:text-xl">₦{{ totals.outstanding|number_format(2) }}</p>
             </div>
             <div class="rounded-xl border border-ink-200 bg-white p-4">
                 <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Collection rate</p>
-                <p class="mt-1 text-xl font-black text-ink-900">
+                <p class="mt-1 text-base font-black leading-tight text-ink-900 sm:text-xl">
                     {{ totals.collectionRate is null ? '—' : totals.collectionRate ~ '%' }}
                 </p>
             </div>
         </div>
+
+        {% if totals.advanceDraws > 0 %}
+            <p class="mt-3 rounded-lg border border-ink-200 bg-white px-3 py-2 text-sm leading-relaxed text-ink-700">
+                <strong class="font-semibold text-ink-900">₦{{ totals.advanceDraws|number_format(2) }}</strong>
+                of “Collected” was paid from advance credit the family banked earlier,
+                so <strong class="font-semibold text-ink-900">₦{{ totals.cashCollected|number_format(2) }}</strong>
+                arrived this term. Deduct the first figure when you reconcile with the bank.
+            </p>
+        {% endif %}
 
         {% if totals.pending > 0 %}
             <p class="mt-3 rounded-lg border border-pending/30 bg-pending/5 px-3 py-2 text-sm text-ink-700">
