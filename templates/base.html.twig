@@ -743,6 +743,10 @@
                                     (route == 'app_tenant_report_fees')) }}
                         {{ nav.item(path('app_tenant_report_collections'), 'banknotes', 'Daily Collections',
                                     (route == 'app_tenant_report_collections')) }}
+                        {# The bank's view: every naira received in a period, advances
+                           included — what a statement is reconciled against. #}
+                        {{ nav.item(path('app_tenant_report_income_stream'), 'banknotes', 'Income Stream',
+                                    (route in ['app_tenant_report_income_stream', 'app_tenant_report_income_stream_csv'])) }}
                         {{ nav.item(path('app_tenant_report_classes'), 'building-office', 'Collections by Class',
                                     (route == 'app_tenant_report_classes')) }}
                         {{ nav.item(path('app_tenant_report_debtors'), 'users', 'Outstanding Fees',

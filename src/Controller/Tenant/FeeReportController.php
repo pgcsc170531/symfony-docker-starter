@@ -14,6 +14,7 @@ use App\Entity\Tenant\Term;
 use App\Service\Fees\FeeReportPdfRenderer;
 use App\Service\Fees\FeeReportService;
 use App\Service\Fees\StudentStatementPdfRenderer;
+use App\Service\Finance\IncomeStreamService;
 use App\Service\Wording\LearnerWording;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -30,6 +31,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  *
  *   /finance/reports                 overview
  *   /finance/reports/collections     R1 daily cash book
+ *   /finance/reports/income-stream   every receipt in a period (the bank's view)
  *   /finance/reports/classes         R2 billed vs collected per class
  *   /finance/reports/debtors         R3 families that still owe
  *   /finance/reports/statement/{id}  R4 one pupil's ledger
@@ -43,6 +45,7 @@ final class FeeReportController extends AbstractController
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly FeeReportService $reports,
+        private readonly IncomeStreamService $stream,
         // A spreadsheet is read by the school, so its headings use the school's
         // own word: "Pupil" in a primary, "Student" in a secondary.
         private readonly LearnerWording $wording,
@@ -296,9 +299,48 @@ final class FeeReportController extends AbstractController
         }, $rows));
     }
 
-    #[Route('/reconciliation', name: 'app_tenant_report_reconciliation', methods: ['GET'])]
-    public function reconciliation(Request $request): Response
+    /**
+     * Every naira received in a period — the bank's view, advances included.
+     *
+     * Not a fee report: money is counted by the date it moved, never by the bill
+     * it settled. An advance draw appears as a memo, because it moved nothing.
+     */
+    #[Route('/income-stream', name: 'app_tenant_report_income_stream', methods: ['GET'])]
+    public function incomeStream(Request $request): Response
     {
+        [$from, $to] = $this->dateRange($request);
+
+        return $this->render('tenant/report/fees/income_stream.html.twig', [
+            'from'   => $from,
+            'to'     => $to,
+            'stream' => $this->stream->forPeriod($from, $to),
+        ]);
+    }
+
+    #[Route('/income-stream.csv', name: 'app_tenant_report_income_stream_csv', methods: ['GET'])]
+    public function incomeStreamCsv(Request $request): StreamedResponse
+    {
+        [$from, $to] = $this->dateRange($request);
+        $stream = $this->stream->forPeriod($from, $to, PHP_INT_MAX);
+
+        return $this->csv(
+            'income-stream-' . $from->format('Y-m-d') . '_' . $to->format('Y-m-d') . '.csv',
+            ['Date', 'Time', 'Received from', 'What for', 'Channel', 'Reference', 'Amount', 'Kind'],
+            array_map(static fn (array $row): array => [
+                $row['at']->format('Y-m-d'),
+                $row['at']->format('H:i'),
+                $row['payer'],
+                $row['what'],
+                $row['channel'],
+                $row['reference'] ?? '',
+                number_format($row['amount'], 2, '.', ''),
+                ucfirst($row['kind']),
+            ], $stream['rows'])
+        );
+    }
+
+    #[Route('/reconciliation', name: 'app_tenant_report_reconciliation', methods: ['GET'])]
+    public function reconciliation(Request $request): Response    {
         $term = $this->currentTerm($request);
         $data = $term ? $this->reports->reconciliation($term) : ['rows' => [], 'stale' => []];
 

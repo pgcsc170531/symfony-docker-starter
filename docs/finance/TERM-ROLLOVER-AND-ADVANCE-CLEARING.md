@@ -453,7 +453,25 @@ never be added together, or the cash book will not match the bank statement.
   "Advance": the money was banked when the family paid ahead. Advances have
   their own report (`/finance/advance`), linked as **R4** on the fee report.
   Cash-flow figures (money received, for bank reconciliation) do **not** belong
-  on this page — they belong to the collections report (29 Nov 2026).
+  on this page — they live in the income stream below (29 Nov 2026).
+
+- **Income stream** (`/finance/reports/income-stream`) is the bank's view: every
+  naira received in a period, by the date it moved, never by the bill it paid.
+  It is the report a bank statement is reconciled against.
+
+  | Source | Date basis | Counts as money in |
+  |---|---|---|
+  | Payments, method ≠ `ADVANCE`, confirmed | `confirmedAt ?? createdAt` | yes |
+  | Advances (`student_advance`) | `received_on` | yes |
+  | Refunds paid to a family | `settled_at` | minus |
+  | Advance draws | — | **no** — shown as a memo |
+
+  Channels are cash / bank transfer / POS / online / cheque, with advances
+  folded into the channel they were paid by; `Net banked = received − refunds`.
+  One memo line states how much of the period was paid in advance and how much
+  was later applied from credit already banked, so Collected on the fee report
+  can be walked back to this page. Pending slips are excluded: a claim is not
+  money. Screen shows the newest 300 receipts; the CSV exports the period.
 - **Dashboard** *Collected today / this term* is now **money in only**; advance
   draws appear in the subtitle ("₦X also settled from advance").
 - `outstanding = billed − paid` is unchanged: a bill settled from an advance is
