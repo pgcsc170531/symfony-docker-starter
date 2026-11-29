@@ -438,17 +438,28 @@ never be added together, or the cash book will not match the bank statement.
   cash actually received this term (`income.cashReceived`).
 - **Fee reports** (`/finance/reports`, `/finance/reports/classes`) keep advance
   draws inside *Collected* — a bill they settled **is** settled, and
-  `outstanding = billed − collected` must not grow — and break the figure down
-  under the cards, with no prose to read:
+  `outstanding = billed − collected` must not grow — and show **two blocks**,
+  each with its own total so nobody adds them together:
 
   ```
-  HOW “COLLECTED” CAME IN
-  Advance — paid earlier    ₦67,500.00
-  Cash received this term   ₦0.00
+  COLLECTED — bills settled this term   (settlement, by invoice.term)
+    Cash / bank                        ₦0.00
+    Advance — received this term      ₦67,500.00
+    Advance — received earlier             ₦0.00
+
+  MONEY RECEIVED THIS TERM — matches the bank   (cash, by paidAt/received_on)
+    Cash / bank                        ₦0.00
+    Advances received                ₦155,000.00
+    Of which still held               ₦15,000.00
   ```
 
-  Nothing is netted silently (`termTotals.advanceDraws` / `cashCollected`); the
-  bursar subtracts the advance line when reconciling the bank (29 Nov 2026).
+  A draw knows its advance (`payment.advance`), so `advance.received_on` vs
+  `term.start_date` decides *this term* or *earlier* — verified by backdating
+  one advance to 2026-10-01: ₦30,000 moved from "this term" to "earlier" and
+  "Advances received" fell ₦155,000 → ₦125,000, so no naira is counted twice.
+  Undated terms get no split (a single "Advance" row) rather than a wrong one.
+  `termTotals.advancesHeld` is the credit still unapplied, shown as a subset of
+  money received, never as income.
 - **Dashboard** *Collected today / this term* is now **money in only**; advance
   draws appear in the subtitle ("₦X also settled from advance").
 - `outstanding = billed − paid` is unchanged: a bill settled from an advance is
