@@ -68,48 +68,17 @@
             </div>
         </div>
 
-        {% if totals.advanceDraws > 0 %}
+        {% if totals.byChannel is not empty %}
             <div class="mt-3 rounded-lg border border-ink-200 bg-white px-3 py-2">
-                <p class="text-[11px] font-semibold uppercase tracking-wide text-ink-400">Collected — bills settled this term</p>
-                <div class="mt-1 flex items-baseline justify-between gap-3 text-sm">
-                    <span class="text-ink-700">Cash / bank</span>
-                    <span class="money font-semibold text-ink-900">₦{{ totals.cashCollected|number_format(2) }}</span>
+                <p class="text-[11px] font-semibold uppercase tracking-wide text-ink-400">Collected — how it came in</p>
+                <div class="mt-1 divide-y divide-ink-100">
+                    {% for row in totals.byChannel %}
+                        <div class="flex items-baseline justify-between gap-3 py-1 text-sm">
+                            <span class="text-ink-700">{{ row.label }}</span>
+                            <span class="money font-semibold text-ink-900">₦{{ row.amount|number_format(2) }}</span>
+                        </div>
+                    {% endfor %}
                 </div>
-                {% if totals.advanceAppliedThisTerm is not null %}
-                    <div class="mt-1 flex items-baseline justify-between gap-3 border-t border-ink-100 pt-1 text-sm">
-                        <span class="text-ink-700">Advance — received this term</span>
-                        <span class="money font-semibold text-ink-900">₦{{ totals.advanceAppliedThisTerm|number_format(2) }}</span>
-                    </div>
-                    <div class="mt-1 flex items-baseline justify-between gap-3 text-sm">
-                        <span class="text-ink-700">Advance — received earlier</span>
-                        <span class="money font-semibold text-ink-900">₦{{ totals.advanceAppliedEarlier|number_format(2) }}</span>
-                    </div>
-                {% else %}
-                    <div class="mt-1 flex items-baseline justify-between gap-3 border-t border-ink-100 pt-1 text-sm">
-                        <span class="text-ink-700">Advance</span>
-                        <span class="money font-semibold text-ink-900">₦{{ totals.advanceDraws|number_format(2) }}</span>
-                    </div>
-                {% endif %}
-            </div>
-        {% endif %}
-
-        {% if totals.advancesReceivedInTerm is not null %}
-            <div class="mt-2 rounded-lg border border-ink-200 bg-white px-3 py-2">
-                <p class="text-[11px] font-semibold uppercase tracking-wide text-ink-400">Money received this term — matches the bank</p>
-                <div class="mt-1 flex items-baseline justify-between gap-3 text-sm">
-                    <span class="text-ink-700">Cash / bank</span>
-                    <span class="money font-semibold text-ink-900">₦{{ totals.cashReceivedInTerm|number_format(2) }}</span>
-                </div>
-                <div class="mt-1 flex items-baseline justify-between gap-3 border-t border-ink-100 pt-1 text-sm">
-                    <span class="text-ink-700">Advances received</span>
-                    <span class="money font-semibold text-ink-900">₦{{ totals.advancesReceivedInTerm|number_format(2) }}</span>
-                </div>
-                {% if totals.advancesHeld > 0 %}
-                    <div class="mt-1 flex items-baseline justify-between gap-3 border-t border-ink-100 pt-1 text-sm">
-                        <span class="text-ink-700">Of which still held</span>
-                        <span class="money font-semibold text-ink-700">₦{{ totals.advancesHeld|number_format(2) }}</span>
-                    </div>
-                {% endif %}
             </div>
         {% endif %}
 
@@ -120,7 +89,7 @@
             </p>
         {% endif %}
 
-        <div class="mt-5 grid gap-3 sm:grid-cols-3">
+        <div class="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <a href="{{ path('app_tenant_report_collections') }}"
                class="group rounded-xl border border-ink-200 bg-white p-5 transition hover:border-accent-400 hover:shadow-card">
                 <p class="text-xs font-semibold uppercase tracking-wide text-accent-700">R1</p>
@@ -138,6 +107,13 @@
                 <p class="text-xs font-semibold uppercase tracking-wide text-accent-700">R3</p>
                 <h2 class="mt-1 text-base font-bold text-ink-900">Outstanding fees</h2>
                 <p class="mt-1 text-sm text-ink-600">Families that still owe, grouped by guardian, with one call per family.</p>
+            </a>
+            {# Advances have their own report: money banked before the bill existed. #}
+            <a href="{{ path('app_tenant_advance_index', {tab: 'list'}) }}"
+               class="group rounded-xl border border-ink-200 bg-white p-5 transition hover:border-accent-400 hover:shadow-card">
+                <p class="text-xs font-semibold uppercase tracking-wide text-accent-700">R4</p>
+                <h2 class="mt-1 text-base font-bold text-ink-900">Advance payments</h2>
+                <p class="mt-1 text-sm text-ink-600">Money paid ahead, what it has settled, and the credit still held.</p>
             </a>
         </div>
 

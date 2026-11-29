@@ -47,17 +47,17 @@ final class FeeReportService
      *   • CASH (`cashReceivedInTerm`, `advancesReceivedInTerm`, by the date the
      *     money moved) — this is the one that reconciles to the bank.
      *
-     * `advanceDraws` is the part of `collected` that brought in no new cash, and
-     * it is split by when that money was received: a draw knows its advance
-     * (`payment.advance`), so "this term's money" and "money from an earlier
-     * term" are facts, not guesses. Null when the term has no start date —
-     * then there is no honest split to show.
+     * `advanceDraws` is the part of `collected` that brought in no new cash.
+     * `byChannel` says what the rest was paid with — cash, transfer, POS,
+     * online, cheque — and `Advance` last, because that money was banked when
+     * the family paid ahead. Money-received figures (the bank view) belong to
+     * the collections report, not here.
      *
      * @return array{
      *     netBillable: float, discount: float, collected: float, advanceDraws: float,
      *     cashCollected: float, outstanding: float, credit: float, pending: float,
-     *     collectionRate: ?float, advanceAppliedThisTerm: ?float, advanceAppliedEarlier: ?float,
-     *     advancesReceivedInTerm: ?float, cashReceivedInTerm: ?float, advancesHeld: float
+     *     collectionRate: ?float,
+     *     byChannel: list<array{method: string, label: string, amount: float}>
      * }
      */
     public function termTotals(Term $term, bool $includeStore = false): array
@@ -65,7 +65,6 @@ final class FeeReportService
         $net = $this->invoices->netBillableForTerm($term, $includeStore);
         $collected = $this->invoices->collectedForTerm($term, $includeStore);
         $advanceDraws = $this->advanceDrawsForTerm($term, $includeStore);
-        $ledger = $includeStore ? $this->emptyLedger() : $this->advanceLedger($term);
 
         return [
             'netBillable'    => $net,
@@ -77,126 +76,71 @@ final class FeeReportService
             'credit'         => max(0.0, $collected - $net),
             'pending'        => $this->payments->pendingForTerm($term, $includeStore),
             'collectionRate' => $net > 0.0 ? round($collected / $net * 100, 1) : null,
-            'advanceAppliedThisTerm' => $ledger['appliedThisTerm'],
-            'advanceAppliedEarlier'  => $ledger['appliedEarlier'],
-            'advancesReceivedInTerm' => $ledger['receivedInTerm'],
-            'cashReceivedInTerm'     => $ledger['cashReceivedInTerm'],
-            'advancesHeld'           => $ledger['held'],
+            'byChannel'      => $includeStore ? [] : $this->collectedByChannel($term),
         ];
     }
 
     /**
-     * The advance ledger for one term, on the cash clock.
+     * What `collected` was paid with: cash, bank transfer, POS, online, cheque,
+     * advance — in that order, zero rows dropped.
      *
-     * @return array{receivedInTerm: ?float, cashReceivedInTerm: ?float, appliedThisTerm: ?float, appliedEarlier: ?float, held: float}
+     * `Advance` is last because it is the only one that is not new cash: the
+     * money was banked when the family paid ahead. Its own report lives on
+     * /finance/advance.
+     *
+     * @return list<array{method: string, label: string, amount: float}>
      */
-    private function advanceLedger(Term $term): array
+    private function collectedByChannel(Term $term): array
     {
-        $ledger = $this->emptyLedger();
-        $ledger['held'] = $this->advanceHeld();
-
-        $start = $term->getStartDate();
-        if ($start === null) {
-            return $ledger;
-        }
-
-        $startAt = $start->setTime(0, 0, 0);
-        $endAt = ($term->getEndDate() ?? $start)->setTime(23, 59, 59);
-
-        // Money a family handed over during this term, whatever bill it ends up
-        // paying (or none yet).
-        $ledger['receivedInTerm'] = (float) $this->em->createQueryBuilder()
-            ->select('COALESCE(SUM(a.amount), 0)')
-            ->from(StudentAdvance::class, 'a')
-            ->andWhere('a.receivedOn BETWEEN :start AND :end')
-            ->setParameter('start', $startAt)
-            ->setParameter('end', $endAt)
-            ->getQuery()
-            ->getSingleScalarResult();
-
-        // Cash and bank receipts dated in this term. Advance draws are excluded
-        // on purpose: their money was banked when the advance was recorded.
-        // `paidAt` is a derived accessor (`confirmedAt ?? createdAt`), so the
-        // query has to name the column.
-        $ledger['cashReceivedInTerm'] = (float) $this->em->createQueryBuilder()
-            ->select('COALESCE(SUM(p.amount), 0)')
-            ->from(Payment::class, 'p')
-            ->andWhere('p.status = :confirmed')
-            ->andWhere('p.method != :advance')
-            ->andWhere('COALESCE(p.confirmedAt, p.createdAt) BETWEEN :start AND :end')
-            ->setParameter('confirmed', Payment::STATUS_CONFIRMED)
-            ->setParameter('advance', Payment::METHOD_ADVANCE)
-            ->setParameter('start', $startAt)
-            ->setParameter('end', $endAt)
-            ->getQuery()
-            ->getSingleScalarResult();
-
-        $draws = fn (string $advanceDate) => (float) $this->em->createQueryBuilder()
-            ->select('COALESCE(SUM(p.amount), 0)')
+        $rows = $this->em->createQueryBuilder()
+            ->select('p.method AS method', 'SUM(p.amount) AS total')
             ->from(Payment::class, 'p')
             ->join('p.invoice', 'i')
-            ->join('p.advance', 'a')
             ->andWhere('i.term = :term')
             ->andWhere('i.type = :type')
             ->andWhere('p.status = :confirmed')
-            ->andWhere('p.method = :advance')
-            ->andWhere($advanceDate)
             ->setParameter('term', $term)
             ->setParameter('type', Invoice::TYPE_ACADEMIC)
             ->setParameter('confirmed', Payment::STATUS_CONFIRMED)
-            ->setParameter('advance', Payment::METHOD_ADVANCE)
-            ->setParameter('start', $startAt)
-            ->setParameter('end', $endAt)
+            ->groupBy('p.method')
             ->getQuery()
-            ->getSingleScalarResult();
+            ->getArrayResult();
 
-        // This term's bills settled from money that arrived this term…
-        $ledger['appliedThisTerm'] = $draws('a.receivedOn BETWEEN :start AND :end');
-        // …and from money banked before it (or an undated advance, which is
-        // still money received earlier rather than money received now).
-        $ledger['appliedEarlier'] = $draws('a.receivedOn NOT BETWEEN :start AND :end');
+        $totals = [];
+        foreach ($rows as $row) {
+            $totals[(string) $row['method']] = round((float) $row['total'], 2);
+        }
 
-        return $ledger;
-    }
-
-    /** @return array{receivedInTerm: ?float, cashReceivedInTerm: ?float, appliedThisTerm: ?float, appliedEarlier: ?float, held: float} */
-    private function emptyLedger(): array
-    {
-        return [
-            'receivedInTerm'    => null,
-            'cashReceivedInTerm' => null,
-            'appliedThisTerm'   => null,
-            'appliedEarlier'    => null,
-            'held'              => 0.0,
+        // 'ONLINE' is what SettlementService writes for a gateway payment; it
+        // has no constant of its own in Payment::METHOD_*.
+        $order = [
+            Payment::METHOD_CASH,
+            Payment::METHOD_TRANSFER,
+            Payment::METHOD_POS,
+            'ONLINE',
+            Payment::METHOD_CHEQUE,
+            Payment::METHOD_ADVANCE,
         ];
-    }
 
-    /**
-     * Advance money still sitting as credit: recorded, not yet applied to a
-     * bill, on advances that are still open. It is in the bank, not income.
-     */
-    private function advanceHeld(): float
-    {
-        $open = (float) $this->em->createQueryBuilder()
-            ->select('COALESCE(SUM(a.amount), 0)')
-            ->from(StudentAdvance::class, 'a')
-            ->andWhere('a.isClosed = false')
-            ->getQuery()
-            ->getSingleScalarResult();
+        $byChannel = [];
+        foreach ($order as $method) {
+            $amount = $totals[$method] ?? 0.0;
+            if ($amount <= 0.005) {
+                continue;
+            }
 
-        $drawn = (float) $this->em->createQueryBuilder()
-            ->select('COALESCE(SUM(p.amount), 0)')
-            ->from(Payment::class, 'p')
-            ->join('p.advance', 'a')
-            ->andWhere('a.isClosed = false')
-            ->andWhere('p.status = :confirmed')
-            ->andWhere('p.method = :advance')
-            ->setParameter('confirmed', Payment::STATUS_CONFIRMED)
-            ->setParameter('advance', Payment::METHOD_ADVANCE)
-            ->getQuery()
-            ->getSingleScalarResult();
+            $byChannel[] = [
+                'method' => $method,
+                // "Advance" alone reads like a channel the desk offered; it is
+                // not — the bill was paid FROM money banked earlier.
+                'label'  => $method === Payment::METHOD_ADVANCE
+                    ? 'Paid from advance'
+                    : (Payment::METHOD_LABELS[$method] ?? ucfirst(strtolower($method))),
+                'amount' => $amount,
+            ];
+        }
 
-        return round(max(0.0, $open - $drawn), 2);
+        return $byChannel;
     }
 
     /**

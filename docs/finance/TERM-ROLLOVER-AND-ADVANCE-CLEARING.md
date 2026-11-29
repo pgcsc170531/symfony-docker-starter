@@ -438,28 +438,22 @@ never be added together, or the cash book will not match the bank statement.
   cash actually received this term (`income.cashReceived`).
 - **Fee reports** (`/finance/reports`, `/finance/reports/classes`) keep advance
   draws inside *Collected* — a bill they settled **is** settled, and
-  `outstanding = billed − collected` must not grow — and show **two blocks**,
-  each with its own total so nobody adds them together:
+  `outstanding = billed − collected` must not grow — and break the figure down
+  by what actually paid it, one row per channel, `Paid from advance` last:
 
   ```
-  COLLECTED — bills settled this term   (settlement, by invoice.term)
-    Cash / bank                        ₦0.00
-    Advance — received this term      ₦67,500.00
-    Advance — received earlier             ₦0.00
-
-  MONEY RECEIVED THIS TERM — matches the bank   (cash, by paidAt/received_on)
-    Cash / bank                        ₦0.00
-    Advances received                ₦155,000.00
-    Of which still held               ₦15,000.00
+  COLLECTED — HOW IT CAME IN
+  Cash                    ₦0.00
+  Bank transfer           ₦0.00
+  Paid from advance   ₦67,500.00
   ```
 
-  A draw knows its advance (`payment.advance`), so `advance.received_on` vs
-  `term.start_date` decides *this term* or *earlier* — verified by backdating
-  one advance to 2026-10-01: ₦30,000 moved from "this term" to "earlier" and
-  "Advances received" fell ₦155,000 → ₦125,000, so no naira is counted twice.
-  Undated terms get no split (a single "Advance" row) rather than a wrong one.
-  `termTotals.advancesHeld` is the credit still unapplied, shown as a subset of
-  money received, never as income.
+  Zero rows are dropped, so a term paid entirely from credit shows one line.
+  `Paid from advance` is not a channel, which is why it is not labelled
+  "Advance": the money was banked when the family paid ahead. Advances have
+  their own report (`/finance/advance`), linked as **R4** on the fee report.
+  Cash-flow figures (money received, for bank reconciliation) do **not** belong
+  on this page — they belong to the collections report (29 Nov 2026).
 - **Dashboard** *Collected today / this term* is now **money in only**; advance
   draws appear in the subtitle ("₦X also settled from advance").
 - `outstanding = billed − paid` is unchanged: a bill settled from an advance is
