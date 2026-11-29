@@ -438,10 +438,17 @@ never be added together, or the cash book will not match the bank statement.
   cash actually received this term (`income.cashReceived`).
 - **Fee reports** (`/finance/reports`, `/finance/reports/classes`) keep advance
   draws inside *Collected* — a bill they settled **is** settled, and
-  `outstanding = billed − collected` must not grow — and state the split in one
-  line under the cards: how much of *Collected* was advance credit, and what
-  actually arrived (`termTotals.advanceDraws` / `cashCollected`). Nothing is
-  netted silently; the bursar deducts it when reconciling the bank (29 Nov 2026).
+  `outstanding = billed − collected` must not grow — and break the figure down
+  under the cards, with no prose to read:
+
+  ```
+  HOW “COLLECTED” CAME IN
+  Advance — paid earlier    ₦67,500.00
+  Cash received this term   ₦0.00
+  ```
+
+  Nothing is netted silently (`termTotals.advanceDraws` / `cashCollected`); the
+  bursar subtracts the advance line when reconciling the bank (29 Nov 2026).
 - **Dashboard** *Collected today / this term* is now **money in only**; advance
   draws appear in the subtitle ("₦X also settled from advance").
 - `outstanding = billed − paid` is unchanged: a bill settled from an advance is
