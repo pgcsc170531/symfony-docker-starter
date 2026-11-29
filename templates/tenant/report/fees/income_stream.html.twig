@@ -60,6 +60,12 @@
                 {% endfor %}
             </div>
         {% endif %}
+        {% if stream.advancePortion > 0 %}
+            <div class="flex items-baseline justify-between gap-3 border-t border-ink-100 px-4 py-2 text-sm">
+                <span class="pl-3 text-ink-500">of which paid in advance</span>
+                <span class="money font-semibold text-ink-600">₦{{ stream.advancePortion|number_format(2) }}</span>
+            </div>
+        {% endif %}
         <div class="flex items-baseline justify-between gap-3 border-t border-ink-100 px-4 py-2 text-sm">
             <span class="text-ink-700">Refunds paid out</span>
             <span class="money font-semibold {{ stream.refunds > 0 ? 'text-failed' : 'text-ink-400' }}">
@@ -70,18 +76,15 @@
             <span class="text-sm font-bold text-ink-900">Net banked</span>
             <span class="money text-lg font-black text-ink-900">₦{{ stream.net|number_format(2) }}</span>
         </div>
+        {% if stream.advanceDraws > 0 %}
+            {# Not money: bills settled from credit that was banked earlier. Shown so
+               the fee report's Collected can be walked back to this page. #}
+            <div class="flex items-baseline justify-between gap-3 border-t border-ink-100 px-4 py-2 text-sm">
+                <span class="text-ink-600">Applied from advance</span>
+                <span class="money font-semibold text-ink-600">₦{{ stream.advanceDraws|number_format(2) }}</span>
+            </div>
+        {% endif %}
     </div>
-
-    {% if stream.advancePortion > 0 or stream.advanceDraws > 0 %}
-        <div class="mt-2 rounded-lg border border-ink-200 bg-white px-3 py-2 text-xs leading-relaxed text-ink-600">
-            <span class="font-semibold text-ink-800">₦{{ stream.advancePortion|number_format(2) }}</span>
-            of that was paid in advance — money received, bill or no bill.
-            <span class="mt-1 block">
-                <span class="font-semibold text-ink-800">₦{{ stream.advanceDraws|number_format(2) }}</span>
-                was later applied to bills from credit already banked, so it is not a receipt here.
-            </span>
-        </div>
-    {% endif %}
 
     {% if stream.rows is empty %}
         <div class="mt-4 rounded-xl border border-ink-200 bg-white p-8 text-center">
