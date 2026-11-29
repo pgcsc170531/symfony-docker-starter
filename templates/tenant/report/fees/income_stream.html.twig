@@ -62,7 +62,7 @@
         {% endif %}
         {% if stream.advancePortion > 0 %}
             <div class="flex items-baseline justify-between gap-3 border-t border-ink-100 px-4 py-2 text-sm">
-                <span class="pl-3 text-ink-500">of which paid in advance</span>
+                <span class="pl-3 text-ink-500">&mdash; paid in advance</span>
                 <span class="money font-semibold text-ink-600">₦{{ stream.advancePortion|number_format(2) }}</span>
             </div>
         {% endif %}
