@@ -1,0 +1,154 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ isNew ? 'New Blog Post' : 'Edit Blog Post' }}{% endblock %}
+
+{% block body %}
+<div class="mt-4 px-4 pb-16 sm:mt-6"
+     x-data="{
+        title: {{ post.title|json_encode|e('html_attr') }},
+        slug: {{ post.slug|json_encode|e('html_attr') }},
+        autoSlug: {{ post.slug ? 'false' : 'true' }},
+        slugify(value) {
+            return (value || '')
+                .toLowerCase()
+                .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+                .replace(/[^a-z0-9]+/g, '-')
+                .replace(/^-+|-+$/g, '')
+                .slice(0, 190);
+        }
+     }">
+
+    <div class="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+            <h1 class="text-2xl font-bold text-ink-900">{{ isNew ? 'New Blog Post' : 'Edit Blog Post' }}</h1>
+            <p class="mt-1 text-sm text-ink-600">
+                {{ isNew
+                    ? 'Write an article for the public blog. It stays hidden until you publish it.'
+                    : 'Changes are saved immediately. A published post updates on /blog the moment you save.' }}
+            </p>
+        </div>
+        <a href="{{ path('landlord_blog_index') }}"
+           class="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg border border-ink-300 bg-white px-5 font-semibold text-ink-700 transition hover:border-accent-400 hover:text-accent-700 sm:w-auto">
+            ← Back to posts
+        </a>
+    </div>
+
+    {% if post.isApiSourced %}
+        <div class="mb-5 rounded-xl border border-accent-200 bg-accent-50 p-4">
+            <p class="text-sm font-semibold text-accent-800">This article was published by the API</p>
+            <p class="mt-1 text-sm text-ink-700">
+                The Marketing Orchestrator created or updated it through <code class="rounded bg-white px-1 py-0.5 text-xs">POST /api/v1/blog</code>.
+                Editing it here is fine — the next API call for the same slug will overwrite these fields again.
+            </p>
+        </div>
+    {% endif %}
+
+    <form method="post" action="{{ isNew ? path('landlord_blog_new') : path('landlord_blog_edit', {id: post.id}) }}"
+          class="space-y-5">
+        <input type="hidden" name="_token"
+               value="{{ csrf_token(isNew ? 'blog_post_new' : 'blog_post_edit_' ~ post.id) }}">
+
+        {# ── Title & slug ─────────────────────────────────────────────── #}
+        <section class="rounded-xl border border-ink-200 bg-white p-4 shadow-card sm:p-5">
+            <div class="grid gap-4 sm:grid-cols-2">
+                <div class="sm:col-span-2">
+                    <label for="title" class="block text-sm font-semibold text-ink-800">Title <span class="text-failed">*</span></label>
+                    <input id="title" name="title" type="text" maxlength="255" required
+                           x-model="title"
+                           @input="if (autoSlug) { slug = slugify(title) }"
+                           class="mt-1 h-12 w-full rounded-lg border border-ink-300 px-3 text-base text-ink-900 focus:border-accent-500 focus:outline-none focus:ring-2 focus:ring-accent-200">
+                </div>
+
+                <div>
+                    <label for="slug" class="block text-sm font-semibold text-ink-800">Slug <span class="text-failed">*</span></label>
+                    <div class="mt-1 flex items-center rounded-lg border border-ink-300 focus-within:border-accent-500 focus-within:ring-2 focus-within:ring-accent-200">
+                        <span class="pl-3 text-sm text-ink-500">/blog/</span>
+                        <input id="slug" name="slug" type="text" maxlength="190"
+                               x-model="slug" @input="autoSlug = false"
+                               class="h-12 w-full border-0 bg-transparent px-2 text-base text-ink-900 focus:outline-none">
+                    </div>
+                    <p class="mt-1 text-xs text-ink-500">Generated from the title. Edit it and it stops following.</p>
+                </div>
+
+                <div>
+                    <label for="status" class="block text-sm font-semibold text-ink-800">Status</label>
+                    <select id="status" name="status"
+                            class="mt-1 h-12 w-full rounded-lg border border-ink-300 bg-white px-3 text-base text-ink-900 focus:border-accent-500 focus:outline-none focus:ring-2 focus:ring-accent-200">
+                        <option value="draft" {{ post.status == 'draft' ? 'selected' }}>Draft — hidden from the public</option>
+                        <option value="published" {{ post.status == 'published' ? 'selected' }}>Published — live on /blog</option>
+                    </select>
+                </div>
+            </div>
+        </section>
+
+        {# ── SEO ──────────────────────────────────────────────────────── #}
+        <section class="rounded-xl border border-ink-200 bg-white p-4 shadow-card sm:p-5">
+            <h2 class="text-sm font-bold uppercase tracking-wide text-ink-600">Search engine metadata</h2>
+            <div class="mt-3 grid gap-4 sm:grid-cols-2">
+                <div>
+                    <label for="primary_keyword" class="block text-sm font-semibold text-ink-800">Primary keyword <span class="text-failed">*</span></label>
+                    <input id="primary_keyword" name="primary_keyword" type="text" maxlength="140" required
+                           value="{{ post.primaryKeyword }}"
+                           class="mt-1 h-12 w-full rounded-lg border border-ink-300 px-3 text-base text-ink-900 focus:border-accent-500 focus:outline-none focus:ring-2 focus:ring-accent-200">
+                </div>
+                <div>
+                    <label for="excerpt" class="block text-sm font-semibold text-ink-800">Excerpt</label>
+                    <input id="excerpt" name="excerpt" type="text" maxlength="500"
+                           value="{{ post.excerpt }}"
+                           class="mt-1 h-12 w-full rounded-lg border border-ink-300 px-3 text-base text-ink-900 focus:border-accent-500 focus:outline-none focus:ring-2 focus:ring-accent-200">
+                </div>
+                <div class="sm:col-span-2">
+                    <label for="meta_description" class="block text-sm font-semibold text-ink-800">Meta description <span class="text-failed">*</span></label>
+                    <textarea id="meta_description" name="meta_description" rows="3" maxlength="320" required
+                              class="mt-1 w-full rounded-lg border border-ink-300 px-3 py-2 text-base text-ink-900 focus:border-accent-500 focus:outline-none focus:ring-2 focus:ring-accent-200">{{ post.metaDescription }}</textarea>
+                </div>
+                <div class="sm:col-span-2">
+                    <label for="cover_image_url" class="block text-sm font-semibold text-ink-800">Cover image URL</label>
+                    <input id="cover_image_url" name="cover_image_url" type="url" maxlength="255"
+                           value="{{ post.coverImageUrl }}" placeholder="https://…"
+                           class="mt-1 h-12 w-full rounded-lg border border-ink-300 px-3 text-base text-ink-900 focus:border-accent-500 focus:outline-none focus:ring-2 focus:ring-accent-200">
+                </div>
+            </div>
+        </section>
+
+        {# ── Body ─────────────────────────────────────────────────────── #}
+        <section class="rounded-xl border border-ink-200 bg-white p-4 shadow-card sm:p-5">
+            <label for="html_body" class="block text-sm font-semibold text-ink-800">Article body (HTML) <span class="text-failed">*</span></label>
+            <textarea id="html_body" name="html_body" rows="18" required
+                      class="mt-1 w-full rounded-lg border border-ink-300 px-3 py-2 font-mono text-sm leading-relaxed text-ink-900 focus:border-accent-500 focus:outline-none focus:ring-2 focus:ring-accent-200">{{ post.htmlBody }}</textarea>
+            <p class="mt-1 text-xs text-ink-500">
+                Rendered as HTML on the public page. Headings, paragraphs, lists and links only — keep it semantic.
+            </p>
+        </section>
+
+        {# ── API-generated assets (read-only) ─────────────────────────── #}
+        {% if post.socialMetadata or post.videoScript %}
+            <section class="rounded-xl border border-ink-200 bg-white p-4 shadow-card sm:p-5">
+                <h2 class="text-sm font-bold uppercase tracking-wide text-ink-600">Assets sent by the Marketing Orchestrator</h2>
+                <p class="mt-1 text-xs text-ink-500">Read-only here. The next API call for this slug replaces them.</p>
+
+                {% if post.socialMetadata %}
+                    <h3 class="mt-4 text-sm font-semibold text-ink-800">Social captions</h3>
+                    <pre class="mt-1 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-ink-50 p-3 text-xs text-ink-700">{{ post.socialMetadata|json_encode(constant('JSON_PRETTY_PRINT') b-or constant('JSON_UNESCAPED_UNICODE')) }}</pre>
+                {% endif %}
+
+                {% if post.videoScript %}
+                    <h3 class="mt-4 text-sm font-semibold text-ink-800">60-second video script</h3>
+                    <pre class="mt-1 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-ink-50 p-3 text-xs text-ink-700">{{ post.videoScript|json_encode(constant('JSON_PRETTY_PRINT') b-or constant('JSON_UNESCAPED_UNICODE')) }}</pre>
+                {% endif %}
+            </section>
+        {% endif %}
+
+        <div class="flex flex-col gap-3 sm:flex-row sm:justify-end">
+            <a href="{{ path('landlord_blog_index') }}"
+               class="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg border border-ink-300 bg-white px-5 font-semibold text-ink-700 sm:w-auto">
+                Cancel
+            </a>
+            <button type="submit"
+                    class="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg bg-accent-600 px-6 font-semibold text-white transition hover:bg-accent-700 sm:w-auto">
+                {{ isNew ? 'Create Post' : 'Save Changes' }}
+            </button>
+        </div>
+    </form>
+</div>
+{% endblock %}

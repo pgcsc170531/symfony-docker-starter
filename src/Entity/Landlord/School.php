@@ -70,7 +70,9 @@ class School
     // --- 🟢 NEW FIELDS ADDED FOR SUBSCRIPTION & WALLET ---
 
     // 1. Wallet for WhatsApp Credits
-    #[ORM\Column(type: 'decimal', precision: 12, scale: 2, options: ["default" => 0])]
+    // `'0.00'`, not `0`: see Plan::freeCreditAmount — the string is what MySQL
+    // reports back, so the mapping must agree or the schema check never passes.
+    #[ORM\Column(type: 'decimal', precision: 12, scale: 2, options: ["default" => "0.00"])]
     private ?string $walletBalance = '0.00';
 
     // 2. Active Subscription Link (OneToOne)

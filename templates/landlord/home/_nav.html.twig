@@ -35,6 +35,8 @@
                        class="text-sm font-medium {{ current == 'features' ? 'text-white' : 'text-ink-300 hover:text-white' }} transition">Features</a>
                     <a href="{{ path('app_pricing') }}"
                        class="text-sm font-medium {{ current == 'pricing' ? 'text-white' : 'text-ink-300 hover:text-white' }} transition">Pricing</a>
+                    <a href="{{ path('home_blog_index') }}"
+                       class="text-sm font-medium {{ current == 'blog' ? 'text-white' : 'text-ink-300 hover:text-white' }} transition">Blog</a>
                     <a href="{{ path('app_manual') }}"
                        class="text-sm font-medium {{ current == 'manual' ? 'text-white' : 'text-ink-300 hover:text-white' }} transition">User Manual</a>
                     <a href="{{ path('app_login') }}"
@@ -58,6 +60,7 @@
         <div id="marketing-menu" x-show="open" x-cloak class="space-y-1 border-t border-white/10 pb-4 pt-3 md:hidden">
             <a href="{{ path('app_features') }}" class="flex min-h-[44px] items-center px-2 text-sm text-ink-200 hover:text-white">Features</a>
             <a href="{{ path('app_pricing') }}" class="flex min-h-[44px] items-center px-2 text-sm text-ink-200 hover:text-white">Pricing</a>
+            <a href="{{ path('home_blog_index') }}" class="flex min-h-[44px] items-center px-2 text-sm text-ink-200 hover:text-white">Blog</a>
             <a href="{{ path('app_manual') }}" class="flex min-h-[44px] items-center px-2 text-sm text-ink-200 hover:text-white">User Manual</a>
             <a href="{{ path('app_login') }}" class="flex min-h-[44px] items-center px-2 text-sm font-semibold text-white">Sign In</a>
             <a href="{{ try_url }}" target="_blank" rel="noopener noreferrer"

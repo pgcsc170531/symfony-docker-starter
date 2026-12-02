@@ -2,6 +2,8 @@
 
 namespace App\Controller\Landlord;
 
+use App\Entity\Landlord\BlogPost;
+use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -20,6 +22,7 @@ class SeoController extends AbstractController
     private const PAGES = [
         ['route' => 'app_home', 'changefreq' => 'weekly', 'priority' => '1.0'],
         ['route' => 'app_pricing', 'changefreq' => 'monthly', 'priority' => '0.9'],
+        ['route' => 'home_blog_index', 'changefreq' => 'weekly', 'priority' => '0.8'],
         ['route' => 'app_features', 'changefreq' => 'monthly', 'priority' => '0.8'],
         ['route' => 'app_manual', 'changefreq' => 'monthly', 'priority' => '0.6'],
         ['route' => 'app_partners', 'changefreq' => 'monthly', 'priority' => '0.5'],
@@ -27,6 +30,10 @@ class SeoController extends AbstractController
 
     /** Bump when marketing copy changes materially, not on every deploy. */
     private const LAST_MODIFIED = '2026-10-18';
+
+    public function __construct(private readonly ManagerRegistry $registry)
+    {
+    }
 
     #[Route('/sitemap.xml', name: 'app_sitemap', methods: ['GET'], host: '%app.base_domain%')]
     public function sitemap(): Response
@@ -39,6 +46,20 @@ class SeoController extends AbstractController
                 'changefreq' => $page['changefreq'],
                 'priority' => $page['priority'],
                 'lastmod' => self::LAST_MODIFIED,
+            ];
+        }
+
+        // Every published article, so a new post is discoverable without a deploy.
+        $posts = $this->registry->getManager('landlord')
+            ->getRepository(BlogPost::class)
+            ->allPublishedForSitemap();
+
+        foreach ($posts as $post) {
+            $urls[] = [
+                'loc' => $this->generateUrl('home_blog_show', ['slug' => $post->getSlug()], UrlGeneratorInterface::ABSOLUTE_URL),
+                'changefreq' => 'monthly',
+                'priority' => '0.7',
+                'lastmod' => ($post->getPublishedAt() ?? $post->getUpdatedAt())->format('Y-m-d'),
             ];
         }
 

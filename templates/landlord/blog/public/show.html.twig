@@ -1,0 +1,180 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ post.title }}{% endblock %}
+{% block title_suffix %} — Edus Blog{% endblock %}
+{% block meta_description %}{{ post.metaDescription }}{% endblock %}
+{% block canonical %}{{ canonical }}{% endblock %}
+{% block og_type %}article{% endblock %}
+{% block og_image %}{{ post.coverImageUrl ? post.coverImageUrl : absolute_url(asset('images/brand/og-edus.png')) }}{% endblock %}
+
+{% block structured_data %}
+<script type="application/ld+json">
+{{ {
+    '@context': 'https://schema.org',
+    '@type': 'BlogPosting',
+    headline: post.title,
+    description: post.metaDescription,
+    image: post.coverImageUrl ? [post.coverImageUrl] : [],
+    datePublished: post.publishedAt ? post.publishedAt|date('c') : post.createdAt|date('c'),
+    dateModified: post.updatedAt|date('c'),
+    mainEntityOfPage: { '@type': 'WebPage', '@id': canonical },
+    author: { '@type': 'Organization', name: 'Edus', url: url('app_home') },
+    publisher: {
+        '@type': 'Organization',
+        name: 'Edus',
+        logo: { '@type': 'ImageObject', url: absolute_url(asset('images/brand/edus-favicon.svg')) }
+    },
+    keywords: post.primaryKeyword
+}|json_encode(constant('JSON_UNESCAPED_SLASHES') b-or constant('JSON_UNESCAPED_UNICODE'))|raw }}
+</script>
+{% endblock %}
+
+{% block body %}
+{% include 'landlord/home/_nav.html.twig' with { current: 'blog' } %}
+
+<main class="mx-auto max-w-3xl px-4 py-10 sm:px-6 sm:py-14">
+    <nav class="mb-6 text-sm" aria-label="Breadcrumb">
+        <a href="{{ path('home_blog_index') }}" class="inline-flex min-h-[44px] items-center font-semibold text-accent-700 hover:text-accent-800">
+            ← All articles
+        </a>
+    </nav>
+
+    <article>
+        <header>
+            <p class="text-xs font-bold uppercase tracking-widest text-accent-700">
+                {{ post.publishedAt ? post.publishedAt|date('j F Y') : post.createdAt|date('j F Y') }}
+                {% if post.primaryKeyword %} · {{ post.primaryKeyword }}{% endif %}
+                {% if post.viewCount > 0 %} · {{ post.viewCount|number_format }} view{{ post.viewCount == 1 ? '' : 's' }}{% endif %}
+            </p>
+            <h1 class="mt-2 break-words text-3xl font-black leading-tight tracking-tight text-ink-900 sm:text-4xl">
+                {{ post.title }}
+            </h1>
+            {% if post.excerpt %}
+                <p class="mt-3 text-lg text-ink-600">{{ post.excerpt }}</p>
+            {% endif %}
+
+            {# Share — the native sheet on a phone, explicit networks on a desktop. #}
+            <div class="mt-5 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3"
+                 x-data="{
+                    url: {{ canonical|json_encode|e('html_attr') }},
+                    title: {{ post.title|json_encode|e('html_attr') }},
+                    copied: false,
+                    nativeShare() {
+                        if (navigator.share) {
+                            navigator.share({ title: this.title, url: this.url }).catch(() => {});
+                        } else {
+                            this.copy();
+                        }
+                    },
+                    copy() {
+                        const done = () => { this.copied = true; setTimeout(() => this.copied = false, 2500); };
+                        if (navigator.clipboard && window.isSecureContext) {
+                            navigator.clipboard.writeText(this.url).then(done).catch(() => this.fallbackCopy(done));
+                        } else {
+                            this.fallbackCopy(done);
+                        }
+                    },
+                    fallbackCopy(done) {
+                        const el = document.createElement('textarea');
+                        el.value = this.url;
+                        el.setAttribute('readonly', '');
+                        el.style.position = 'fixed';
+                        el.style.opacity = '0';
+                        document.body.appendChild(el);
+                        el.select();
+                        try { document.execCommand('copy'); } catch (e) {}
+                        document.body.removeChild(el);
+                        done();
+                    }
+                 }">
+                <span class="text-xs font-semibold uppercase tracking-wide text-ink-500">Share</span>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" @click="nativeShare()"
+                            class="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-accent-600 px-4 text-sm font-semibold text-white transition hover:bg-accent-700">
+                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M7.217 10.907a2.25 2.25 0 100 2.186m0-2.186c.18.324.283.696.283 1.093s-.103.77-.283 1.093m0-2.186l9.566-5.314m-9.566 7.5l9.566 5.314m0 0a2.25 2.25 0 103.935 2.186 2.25 2.25 0 00-3.935-2.186zm0-12.814a2.25 2.25 0 103.933-2.185 2.25 2.25 0 00-3.933 2.185z"/>
+                        </svg>
+                        <span x-text="copied ? 'Link copied ✓' : 'Share'"></span>
+                    </button>
+                    <a href="https://wa.me/?text={{ (post.title ~ ' ' ~ canonical)|url_encode }}"
+                       target="_blank" rel="noopener noreferrer"
+                       class="inline-flex min-h-[44px] items-center rounded-lg border border-ink-300 bg-white px-4 text-sm font-semibold text-ink-700 transition hover:border-accent-400 hover:text-accent-700">
+                        WhatsApp
+                    </a>
+                    <a href="https://www.facebook.com/sharer/sharer.php?u={{ canonical|url_encode }}"
+                       target="_blank" rel="noopener noreferrer"
+                       class="inline-flex min-h-[44px] items-center rounded-lg border border-ink-300 bg-white px-4 text-sm font-semibold text-ink-700 transition hover:border-accent-400 hover:text-accent-700">
+                        Facebook
+                    </a>
+                    <a href="https://twitter.com/intent/tweet?text={{ post.title|url_encode }}&url={{ canonical|url_encode }}"
+                       target="_blank" rel="noopener noreferrer"
+                       class="inline-flex min-h-[44px] items-center rounded-lg border border-ink-300 bg-white px-4 text-sm font-semibold text-ink-700 transition hover:border-accent-400 hover:text-accent-700">
+                        X
+                    </a>
+                    <button type="button" @click="copy()"
+                            class="inline-flex min-h-[44px] items-center rounded-lg border border-ink-300 bg-white px-4 text-sm font-semibold text-ink-700 transition hover:border-accent-400 hover:text-accent-700">
+                        <span x-show="!copied">Copy link</span>
+                        <span x-show="copied" x-cloak>Copied ✓</span>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        {% if post.coverImageUrl %}
+            <figure class="mt-6 overflow-hidden rounded-2xl border border-ink-200 bg-ink-100">
+                <img src="{{ post.coverImageUrl }}" alt="" class="h-auto w-full object-cover">
+            </figure>
+        {% endif %}
+
+        <div class="mt-8 text-base leading-relaxed text-ink-800 break-words
+                    [&_h1]:mt-10 [&_h1]:text-3xl [&_h1]:font-black [&_h1]:leading-tight [&_h1]:text-ink-900
+                    [&_h2]:mt-10 [&_h2]:text-2xl [&_h2]:font-bold [&_h2]:leading-snug [&_h2]:text-ink-900
+                    [&_h3]:mt-8 [&_h3]:text-xl [&_h3]:font-bold [&_h3]:text-ink-900
+                    [&_p]:mt-4
+                    [&_ul]:mt-4 [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-6
+                    [&_ol]:mt-4 [&_ol]:list-decimal [&_ol]:space-y-2 [&_ol]:pl-6
+                    [&_li]:pl-1
+                    [&_a]:font-semibold [&_a]:text-accent-700 [&_a]:underline [&_a]:underline-offset-2 hover:[&_a]:text-accent-800
+                    [&_strong]:font-bold [&_strong]:text-ink-900
+                    [&_blockquote]:mt-6 [&_blockquote]:border-l-4 [&_blockquote]:border-accent-300 [&_blockquote]:bg-accent-50 [&_blockquote]:py-2 [&_blockquote]:pl-4 [&_blockquote]:italic [&_blockquote]:text-ink-700
+                    [&_img]:mt-6 [&_img]:h-auto [&_img]:max-w-full [&_img]:rounded-xl
+                    [&_table]:mt-6 [&_table]:w-full [&_table]:border-collapse [&_table]:text-sm
+                    [&_th]:border [&_th]:border-ink-300 [&_th]:bg-ink-50 [&_th]:px-3 [&_th]:py-2 [&_th]:text-left
+                    [&_td]:border [&_td]:border-ink-300 [&_td]:px-3 [&_td]:py-2
+                    [&_hr]:my-8 [&_hr]:border-ink-200">
+            {{ post.htmlBody|raw }}
+        </div>
+    </article>
+
+    <aside class="mt-12 rounded-2xl border border-ink-200 bg-ink-50 p-5 sm:p-6">
+        <h2 class="text-base font-bold text-ink-900">Ready to run your school on Edus?</h2>
+        <p class="mt-1 text-sm text-ink-600">
+            Admissions, fees, results and the parent portal — one system, built for Nigerian schools.
+        </p>
+        <a href="{{ path('app_pricing') }}"
+           class="mt-4 inline-flex min-h-[44px] w-full items-center justify-center rounded-lg bg-accent-600 px-5 font-semibold text-white transition hover:bg-accent-700 sm:w-auto">
+            See pricing
+        </a>
+    </aside>
+
+    {% set more = related|filter(p => p.id != post.id) %}
+    {% if more|length > 0 %}
+        <section class="mt-12">
+            <h2 class="text-sm font-bold uppercase tracking-wide text-ink-600">More from the blog</h2>
+            <ul class="mt-3 divide-y divide-ink-200 rounded-2xl border border-ink-200 bg-white">
+                {% for item in more %}
+                    <li>
+                        <a href="{{ path('home_blog_show', {slug: item.slug}) }}"
+                           class="flex min-h-[56px] items-center justify-between gap-3 px-4 py-3 hover:bg-ink-50">
+                            <span class="min-w-0 break-words font-semibold text-ink-900">{{ item.title }}</span>
+                            <span class="shrink-0 text-ink-400" aria-hidden="true">→</span>
+                        </a>
+                    </li>
+                {% endfor %}
+            </ul>
+        </section>
+    {% endif %}
+</main>
+
+{% include 'landlord/home/_footer.html.twig' %}
+{% endblock %}

@@ -74,7 +74,8 @@ final class ResultSheetBuilder
             // Summed through the scheme, not by adding up whatever rows exist: a
             // mark left over from a CA the school has since dropped must not count
             // towards a total that is now out of a smaller maximum.
-            $total = $mine === null ? null : $this->schemes->total($scheme, $mine['components']);
+            // Whole numbers only: a mark is never reported to a parent as 13.6.
+            $total = $mine === null ? null : (int) round($this->schemes->total($scheme, $mine['components']));
 
             $classTotals = [];
             $exempt = $this->pupils->exemptIdsFor($classSubject);
@@ -85,11 +86,11 @@ final class ResultSheetBuilder
 
                 $row = $totalsBySubject[$csId][$studentId] ?? null;
                 if ($row !== null) {
-                    $classTotals[$studentId] = $this->schemes->total($scheme, $row['components']);
+                    $classTotals[$studentId] = (int) round($this->schemes->total($scheme, $row['components']));
                 }
             }
 
-            $average = $classTotals === [] ? null : round(array_sum($classTotals) / count($classTotals), 1);
+            $average = $classTotals === [] ? null : (int) round(array_sum($classTotals) / count($classTotals));
             $highest = $classTotals === [] ? null : max($classTotals);
             $position = ($total === null || $classTotals === []) ? null : $this->competitionRank($classTotals, $total);
 
@@ -97,7 +98,10 @@ final class ResultSheetBuilder
 
             $subjects[] = [
                 'name' => $classSubject->getSubject()?->getName() ?? '—',
-                'components' => $mine['components'] ?? [],
+                'components' => array_map(
+                    static fn ($value): int => (int) round((float) $value),
+                    $mine['components'] ?? [],
+                ),
                 'ca_count' => $scheme['ca_count'],
                 'exam_mode' => $scheme['exam_mode'],
                 'total' => $total,
@@ -117,7 +121,7 @@ final class ResultSheetBuilder
             }
         }
 
-        $percentage = $obtainable > 0 ? round($obtained / $obtainable * 100, 1) : null;
+        $percentage = $obtainable > 0 ? (int) round($obtained / $obtainable * 100) : null;
 
         // ── Class standing across the whole term ────────────────────────
         $classPercentages = [];
@@ -139,11 +143,11 @@ final class ResultSheetBuilder
                 $sum += $this->schemes->total($scheme, $row['components']);
             }
             if ($max > 0) {
-                $classPercentages[$studentId] = round($sum / $max * 100, 1);
+                $classPercentages[$studentId] = (int) round($sum / $max * 100);
             }
         }
 
-        $classAverage = $classPercentages === [] ? null : round(array_sum($classPercentages) / count($classPercentages), 1);
+        $classAverage = $classPercentages === [] ? null : (int) round(array_sum($classPercentages) / count($classPercentages));
         $classHighest = $classPercentages === [] ? null : max($classPercentages);
         $classLowest = $classPercentages === [] ? null : min($classPercentages);
         $position = ($percentage === null || $classPercentages === []) ? null : $this->competitionRank($classPercentages, $percentage);
@@ -156,8 +160,8 @@ final class ResultSheetBuilder
             'school' => $school,
             'subjects' => $subjects,
             'summary' => [
-                'obtained' => round($obtained, 1),
-                'obtainable' => round($obtainable, 1),
+                'obtained' => (int) round($obtained),
+                'obtainable' => (int) round($obtainable),
                 'percentage' => $percentage,
                 'grade' => $percentage === null ? null : ($this->grade($grading, $percentage)['grade'] ?? null),
                 'position' => $position,

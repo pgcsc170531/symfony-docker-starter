@@ -557,6 +557,15 @@
                     {{ nav.item(path('landlord_school_index'), 'building-office', 'Schools',
                                 ('school' in route)) }}
 
+                    {# Content is the marketing site Edus publishes for itself —
+                       articles and the machine credentials that let the
+                       Marketing Orchestrator post them. #}
+                    {{ nav.section('Content') }}
+                    {{ nav.item(path('landlord_blog_index'), 'document-text', 'Blog Posts',
+                                ('landlord_blog_' in route)) }}
+                    {{ nav.item(path('landlord_api_key_index'), 'identification', 'API Keys',
+                                ('landlord_api_key_' in route)) }}
+
                     {{ nav.section('Billing & Revenue') }}
                     {{ nav.item(path('landlord_subscription_pending'), 'banknotes', 'Verify Payments',
                                 ('subscription_pending' in route)) }}

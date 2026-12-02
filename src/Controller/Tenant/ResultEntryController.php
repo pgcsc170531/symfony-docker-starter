@@ -692,7 +692,7 @@ class ResultEntryController extends AbstractController
             $existing->setCreatedAt(new \DateTimeImmutable());
         }
 
-        $existing->setScore($score);
+        $existing->setScore((string) max(0, (int) round((float) $score)));
         $existing->setEnteredBy($this->getStaff());
         $existing->setUpdatedAt(new \DateTimeImmutable());
         $this->em->persist($existing);

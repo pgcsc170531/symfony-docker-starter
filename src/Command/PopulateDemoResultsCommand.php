@@ -123,7 +123,7 @@ final class PopulateDemoResultsCommand extends Command
                     foreach ($components as $component => $max) {
                         $noise = (crc32($studentId . '-' . $classSubject['id'] . '-' . $component) % 13) - 6;
                         $percent = max(18, min(98, $base + $offset + $noise));
-                        $score = round($percent / 100 * $max, 2);
+                        $score = (int) round($percent / 100 * $max);
 
                         $statement->bindValue(1, $studentId);
                         $statement->bindValue(2, (int) $classSubject['id']);
@@ -154,6 +154,10 @@ final class PopulateDemoResultsCommand extends Command
                 }
             }
 
+            // Remarks and behaviour: a demo card is only complete when every
+            // section carries something, not just the marks.
+            $this->seedRemarksAndBehaviour($conn, (int) $term->getId());
+
             $conn->commit();
         } catch (\Throwable $e) {
             $conn->rollBack();
@@ -171,6 +175,89 @@ final class PopulateDemoResultsCommand extends Command
         ));
 
         return Command::SUCCESS;
+    }
+
+    /**
+     * Form teacher / HOD / principal remarks and behaviour ratings for every
+     * pupil, chosen from the same stable "ability" the marks use.
+     */
+    private function seedRemarksAndBehaviour(Connection $conn, int $termId): void
+    {
+        $students = $conn->fetchFirstColumn('SELECT id FROM student ORDER BY id');
+        $traits = $conn->fetchFirstColumn('SELECT id FROM behaviour_trait ORDER BY id');
+
+        $remark = $conn->prepare(
+            "INSERT INTO student_term_remark
+                (student_id, term_id, text, hod_text, principal_text, updated_by, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, 'Demo seeder', NOW(), NOW())
+             ON DUPLICATE KEY UPDATE
+                text = VALUES(text), hod_text = VALUES(hod_text),
+                principal_text = VALUES(principal_text), updated_at = NOW()"
+        );
+
+        $rating = $conn->prepare(
+            "INSERT INTO behaviour_rating
+                (student_id, term_id, trait_id, score, rated_at, updated_by, updated_at)
+             VALUES (?, ?, ?, ?, NOW(), 'Demo seeder', NOW())
+             ON DUPLICATE KEY UPDATE score = VALUES(score), updated_at = NOW()"
+        );
+
+        foreach ($students as $studentId) {
+            $studentId = (int) $studentId;
+            $ability = 38 + (crc32('student-' . $studentId) % 41); // 38..78
+            [$form, $hod, $principal] = $this->remarkTexts($ability);
+
+            $remark->bindValue(1, $studentId);
+            $remark->bindValue(2, $termId);
+            $remark->bindValue(3, $form);
+            $remark->bindValue(4, $hod);
+            $remark->bindValue(5, $principal);
+            $remark->executeStatement();
+
+            foreach ($traits as $traitId) {
+                // 3..5, stable per pupil and trait, so the dots tell a story.
+                $score = 3 + (crc32($studentId . '-' . (int) $traitId) % 3);
+                $rating->bindValue(1, $studentId);
+                $rating->bindValue(2, $termId);
+                $rating->bindValue(3, (int) $traitId);
+                $rating->bindValue(4, $score);
+                $rating->executeStatement();
+            }
+        }
+    }
+
+    /** @return array{0: string, 1: string, 2: string} */
+    private function remarkTexts(int $ability): array
+    {
+        if ($ability >= 72) {
+            return [
+                'An excellent result. Keep up the hard work and maintain this standard.',
+                'A strong performance across all the subjects. Well done.',
+                'An outstanding term. We look forward to even better next term.',
+            ];
+        }
+
+        if ($ability >= 60) {
+            return [
+                'A very good result. A little more consistency will take you to the top.',
+                'Good progress this term. Keep the momentum going.',
+                'A commendable effort. We expect continued improvement next term.',
+            ];
+        }
+
+        if ($ability >= 50) {
+            return [
+                'A fair result. More attention to homework will improve your grades.',
+                'You can do better with regular revision and class participation.',
+                'An average term. Greater focus next term will pay off.',
+            ];
+        }
+
+        return [
+            'You need to work much harder next term. Seek help in your weak subjects.',
+            'The result is below expectation. A steady study routine is required.',
+            'More effort is needed next term. Please see your form teacher for guidance.',
+        ];
     }
 
     /** @return array<int, list<int>> classroomId => studentIds */

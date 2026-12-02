@@ -85,11 +85,11 @@ final class ResultTrendBuilder
                 $scheme = $this->schemes->resolve($classroom, $classSubject, $term);
                 $max = $this->schemes->maximum($scheme);
                 $total = $this->schemes->total($scheme, $components);
-                $percentage = $max > 0 ? round($total / $max * 100, 1) : null;
+                $percentage = $max > 0 ? (int) round($total / $max * 100) : null;
 
                 $points[$termId] = [
-                    'total' => round($total, 1),
-                    'max' => round($max, 1),
+                    'total' => (int) round($total),
+                    'max' => (int) round($max),
                     'percentage' => $percentage,
                     'grade' => $percentage === null ? null : ($this->grade($grading, $percentage)['grade'] ?? null),
                 ];
@@ -123,16 +123,16 @@ final class ResultTrendBuilder
                 'current' => $current,
                 'previous' => $previous,
                 'change' => ($current && $previous && $current['percentage'] !== null && $previous['percentage'] !== null)
-                    ? round($current['percentage'] - $previous['percentage'], 1)
+                    ? (int) round($current['percentage'] - $previous['percentage'])
                     : null,
             ];
         }
 
         foreach ($termTotals as $termId => $row) {
-            $termTotals[$termId]['obtained'] = round($row['obtained'], 1);
-            $termTotals[$termId]['obtainable'] = round($row['obtainable'], 1);
+            $termTotals[$termId]['obtained'] = (int) round($row['obtained']);
+            $termTotals[$termId]['obtainable'] = (int) round($row['obtainable']);
             $termTotals[$termId]['percentage'] = $row['obtainable'] > 0
-                ? round($row['obtained'] / $row['obtainable'] * 100, 1)
+                ? (int) round($row['obtained'] / $row['obtainable'] * 100)
                 : null;
         }
 
@@ -150,7 +150,7 @@ final class ResultTrendBuilder
             }
         }
 
-        $cumulativePercentage = $obtainable > 0 ? round($obtained / $obtainable * 100, 1) : null;
+        $cumulativePercentage = $obtainable > 0 ? (int) round($obtained / $obtainable * 100) : null;
 
         return [
             'has_history' => count($percentages) >= 2,
@@ -163,12 +163,12 @@ final class ResultTrendBuilder
             'subjects' => $subjects,
             'term_totals' => $termTotals,
             'cumulative' => [
-                'obtained' => round($obtained, 1),
-                'obtainable' => round($obtainable, 1),
+                'obtained' => (int) round($obtained),
+                'obtainable' => (int) round($obtainable),
                 'percentage' => $cumulativePercentage,
                 'grade' => $cumulativePercentage === null ? null : ($this->grade($grading, $cumulativePercentage)['grade'] ?? null),
             ],
-            'session_average' => $percentages === [] ? null : round(array_sum($percentages) / count($percentages), 1),
+            'session_average' => $percentages === [] ? null : (int) round(array_sum($percentages) / count($percentages)),
         ];
     }
 

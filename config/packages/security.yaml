@@ -34,8 +34,11 @@ security:
             security: false
 
         # --- FIREWALL 1: LANDLORD (Super Admin) ---
+        # `/landlord` is the content-management prefix (blog, API keys). It must
+        # use THIS firewall: under `main` it would be redirected to the tenant
+        # login, and the operator would land on a school's sign-in page.
         landlord:
-            pattern: ^/admin
+            pattern: ^/(admin|landlord)
             lazy: true
             provider: app_landlord_provider
             context: landlord_context 
@@ -129,6 +132,13 @@ security:
         - { path: ^/sitemap\.xml, roles: PUBLIC_ACCESS }
         - { path: ^/robots\.txt, roles: PUBLIC_ACCESS }
 
+        # 🟢 Public blog. Articles are marketing content — no account needed.
+        - { path: ^/blog, roles: PUBLIC_ACCESS }
+
+        # 🟢 Machine API. The API key is the credential; there is no session, so
+        #    these routes must never be redirected to a login form.
+        - { path: ^/api/v1/blog, roles: PUBLIC_ACCESS }
+
         # 🟢 2. Tenant public website pages + the public online-application flow
         #      (parent self-registration, email verification, sign-in links).
         #      Authenticated parent screens live under ^/parent, so this whole
@@ -197,6 +207,7 @@ security:
 
         # 🔒 4. Landlord (Super Admin) area
         - { path: ^/admin, roles: ROLE_SUPER_ADMIN }
+        - { path: ^/landlord, roles: ROLE_SUPER_ADMIN }
 
         # 🔒 5. Partner / Agent portal
         - { path: ^/agent, roles: ROLE_AGENT }

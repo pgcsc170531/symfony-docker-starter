@@ -31,7 +31,9 @@ class Plan
     #[ORM\Column(options: ["default" => 4])]
     private ?int $durationMonths = 4; // Default to 1 Term
 
-    #[ORM\Column(type: 'decimal', precision: 10, scale: 2, options: ["default" => 0])]
+    // `'0.00'` matches what MySQL stores for a NUMERIC(10,2) default; writing
+    // `0` here made every schema:validate run report drift forever.
+    #[ORM\Column(type: 'decimal', precision: 10, scale: 2, options: ["default" => "0.00"])]
     private ?string $freeCreditAmount = '0.00'; // The WhatsApp Bonus
 
     // ── Pricing model (docs/payments/SUBSCRIPTION-AND-TERM-REGISTRATION.md §8.1) ──

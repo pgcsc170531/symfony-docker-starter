@@ -165,7 +165,7 @@ class ResultReportController extends AbstractController
             $rows[] = [
                 'student' => $student,
                 'subjects' => $subjectTotals,
-                'average' => $count ? round($sum / $count, 2) : null,
+                'average' => $count ? (int) round($sum / $count) : null,
             ];
         }
 
@@ -236,7 +236,7 @@ class ResultReportController extends AbstractController
                 'classSubject' => $cs,
                 'term' => $term,
                 'matrix' => $matrix,
-                'average' => $matrix ? round(array_sum(array_column($matrix, 'total')) / count($matrix), 2) : null,
+                'average' => $matrix ? (int) round(array_sum(array_column($matrix, 'total')) / count($matrix)) : null,
             ];
         }
 
@@ -273,7 +273,7 @@ class ResultReportController extends AbstractController
                 $items[] = [
                     'classSubject' => $cs,
                     'approval' => $approval,
-                    'average' => $matrix ? round(array_sum(array_column($matrix, 'total')) / count($matrix), 2) : null,
+                    'average' => $matrix ? (int) round(array_sum(array_column($matrix, 'total')) / count($matrix)) : null,
                 ];
             }
 
@@ -312,7 +312,7 @@ class ResultReportController extends AbstractController
                 $rows[] = [
                     'classSubject' => $cs,
                     'count' => count($matrix),
-                    'average' => $matrix ? round(array_sum(array_column($matrix, 'total')) / count($matrix), 2) : null,
+                    'average' => $matrix ? (int) round(array_sum(array_column($matrix, 'total')) / count($matrix)) : null,
                     'distribution' => $distribution,
                 ];
             }

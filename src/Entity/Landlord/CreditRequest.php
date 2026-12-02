@@ -14,7 +14,10 @@ class CreditRequest
     #[ORM\Column]
     private ?int $id = null;
 
-    #[ORM\ManyToOne(inversedBy: 'creditRequests')]
+    // Unidirectional: School never declared a `creditRequests` collection, and
+    // nothing reads one. The stale `inversedBy` made doctrine:schema:validate
+    // fail the whole mapping section.
+    #[ORM\ManyToOne]
     #[ORM\JoinColumn(nullable: false)]
     private ?School $school = null;
 
