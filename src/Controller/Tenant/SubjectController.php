@@ -68,6 +68,44 @@ class SubjectController extends AbstractController
         ]);
     }
 
+    #[Route('/{id}/edit', name: 'app_tenant_subject_edit', methods: ['GET', 'POST'])]
+    public function edit(Subject $subject, Request $request): Response
+    {
+        if ($request->isMethod('POST')) {
+            if (!$this->isCsrfTokenValid('subject' . $subject->getId(), $request->request->get('_token'))) {
+                $this->addFlash('error', 'That form expired. Try again.');
+                return $this->redirectToRoute('app_tenant_subject_index');
+            }
+
+            $name = trim((string) $request->request->get('name'));
+            $code = trim((string) $request->request->get('code'));
+
+            if ($name === '') {
+                $this->addFlash('error', 'A subject needs a name.');
+                return $this->redirectToRoute('app_tenant_subject_edit', ['id' => $subject->getId()]);
+            }
+
+            // Renaming to something that already exists would silently merge two
+            // subjects in every report — block it, like creation already does.
+            $existing = $this->em->getRepository(Subject::class)->findOneBy(['name' => $name]);
+            if ($existing && $existing->getId() !== $subject->getId()) {
+                $this->addFlash('warning', sprintf('Subject "%s" already exists.', $name));
+                return $this->redirectToRoute('app_tenant_subject_edit', ['id' => $subject->getId()]);
+            }
+
+            $subject->setName($name);
+            $subject->setCode($code !== '' ? $code : null);
+            $this->em->flush();
+
+            $this->addFlash('success', sprintf('Subject "%s" updated.', $name));
+            return $this->redirectToRoute('app_tenant_subject_index');
+        }
+
+        return $this->render('tenant/subject/edit.html.twig', [
+            'subject' => $subject,
+        ]);
+    }
+
     #[Route('/{id}/move', name: 'app_tenant_subject_move', methods: ['POST'])]
     public function move(Subject $subject, Request $request): Response
     {
@@ -77,8 +115,8 @@ class SubjectController extends AbstractController
         }
 
         // A subject filed under the wrong department leaves its HOD with an empty
-        // queue, and there was no way to correct it: subjects could be created and
-        // deleted, never edited.
+        // queue — correcting the department is a move, not an edit, so it stays a
+        // single POST on the list row.
         $departmentId = $request->request->get('department');
         if ($departmentId) {
             $department = $this->em->getRepository(Department::class)->find($departmentId);

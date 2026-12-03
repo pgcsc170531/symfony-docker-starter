@@ -1,0 +1,47 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Edit Subject{% endblock %}
+
+{% block body %}
+<div class="px-4 py-4 sm:py-6">
+
+    <div class="mb-5">
+        <a href="{{ path('app_tenant_subject_index') }}"
+           class="inline-flex min-h-[44px] items-center text-xs font-semibold text-accent-700 hover:underline">&larr; Subjects</a>
+        <h1 class="mt-1 break-words text-2xl font-black tracking-tight text-ink-900 sm:text-3xl">Edit subject</h1>
+        <p class="mt-1 text-sm text-ink-600">Change the name or code. The department is changed from the subjects list.</p>
+    </div>
+
+    <div class="rounded-xl border border-ink-200 bg-white p-4 shadow-card sm:p-6">
+        <form method="post" novalidate>
+            <input type="hidden" name="_token" value="{{ csrf_token('subject' ~ subject.id) }}">
+
+            <div class="space-y-5">
+                <div>
+                    <label for="name" class="block text-sm font-semibold text-ink-700">Name</label>
+                    <input type="text" id="name" name="name" required value="{{ subject.name }}"
+                           placeholder="e.g. Mathematics"
+                           class="mt-1 block min-h-[44px] w-full rounded-lg border border-ink-300 bg-white px-3 text-base text-ink-900 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500">
+                </div>
+                <div>
+                    <label for="code" class="block text-sm font-semibold text-ink-700">Code <span class="font-normal text-ink-500">(optional)</span></label>
+                    <input type="text" id="code" name="code" value="{{ subject.code }}"
+                           placeholder="e.g. MTH"
+                           class="mt-1 block min-h-[44px] w-full rounded-lg border border-ink-300 bg-white px-3 text-base text-ink-900 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500">
+                </div>
+            </div>
+
+            <div class="mt-6 flex flex-col gap-3 sm:flex-row-reverse sm:items-center sm:justify-between">
+                <button type="submit"
+                        class="min-h-[44px] w-full rounded-lg bg-accent-600 px-8 font-bold text-white shadow-sm hover:bg-accent-700 sm:w-auto">
+                    Save changes
+                </button>
+                <a href="{{ path('app_tenant_subject_index') }}"
+                   class="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg border border-ink-300 px-6 text-sm font-semibold text-ink-700 hover:border-accent-400 hover:text-accent-700 sm:w-auto">
+                    Cancel
+                </a>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

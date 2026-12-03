@@ -359,7 +359,7 @@
                 {% set shell_logo = shell_school ? school_logo_url(shell_school.logoFilename) : null %}
                 {% if shell_logo %}
                     <img src="{{ shell_logo }}" alt=""
-                         class="h-8 w-8 shrink-0 rounded-lg object-contain">
+                         class="h-9 w-auto max-w-[7.5rem] shrink-0 rounded-lg object-contain">
                 {% elseif shell_school %}
                     {# No uploaded logo yet — a letter tile beats a broken image, and it
                        is generated from the school's own name, not from our brand. #}
@@ -676,7 +676,7 @@
                         {{ nav.item(path('app_tenant_department_index'), 'building-office', 'Departments',
                                     ('department' in route)) }}
                         {{ nav.item(path('app_tenant_subject_index'), 'squares-2x2', 'Subjects',
-                                    (route in ['app_tenant_subject_index', 'app_tenant_subject_delete'])) }}
+                                    (route in ['app_tenant_subject_index', 'app_tenant_subject_edit', 'app_tenant_subject_delete'])) }}
                         {{ nav.item(path('app_tenant_grading_scale_index'), 'chart-bar', 'Grading Scale',
                                     ('grading_scale' in route)) }}
                         {{ nav.item(path('app_tenant_behaviour_trait_index'), 'check-badge', 'Behaviour Traits',

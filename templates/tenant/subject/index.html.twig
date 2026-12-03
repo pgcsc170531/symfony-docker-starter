@@ -69,11 +69,19 @@
                             </form>
                         </td>
                         <td class="p-3 text-right">
-                            <form method="post" action="{{ path('app_tenant_subject_delete', {id: s.id}) }}"
-                                  onsubmit="return confirm('Delete this subject?');">
-                                <input type="hidden" name="_token" value="{{ csrf_token('subject' ~ s.id) }}">
-                                <button class="text-red-600 text-sm">Delete</button>
-                            </form>
+                            <div class="flex items-center justify-end gap-2">
+                                <a href="{{ path('app_tenant_subject_edit', {id: s.id}) }}"
+                                   class="inline-flex min-h-[44px] items-center rounded-lg border border-ink-300 px-3 text-sm font-semibold text-ink-700 hover:border-accent-400 hover:text-accent-700">
+                                    Edit
+                                </a>
+                                <form method="post" action="{{ path('app_tenant_subject_delete', {id: s.id}) }}"
+                                      onsubmit="return confirm('Delete this subject?');">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('subject' ~ s.id) }}">
+                                    <button class="inline-flex min-h-[44px] items-center rounded-lg border border-ink-300 px-3 text-sm font-semibold text-failed hover:border-failed">
+                                        Delete
+                                    </button>
+                                </form>
+                            </div>
                         </td>
                     </tr>
                 {% else %}
