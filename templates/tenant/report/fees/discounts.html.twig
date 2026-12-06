@@ -1,122 +1,364 @@
 {% extends 'base.html.twig' %}
 
-{% block title %}Discounts & Scholarships{% endblock %}
+{% block title %}Discounts &amp; waivers{% endblock %}
 
 {% block body %}
+{# The five states a discount row can be in. The badge text names the state,
+   so colour is never the only signal. #}
+{% set stateBadge = {
+    applied: 'badge-paid',
+    unbilled: 'badge-pending',
+    zero: 'badge-pending',
+    orphan: 'badge-neutral',
+    renamed: 'badge-neutral',
+} %}
+
+{# Every link on the page keeps whatever filters are currently applied. #}
+{% set baseQuery = {
+    term: term ? term.id : 'all',
+    rule: filters.rule is same as('none') ? 'none' : (filters.rule ? filters.rule : ''),
+    classroom: filters.classroom ? filters.classroom : '',
+    state: filters.state,
+    q: filters.q,
+} %}
+
 <div class="px-4 py-4 sm:px-6 sm:py-6">
 
+    {# ── Header ──────────────────────────────────────────────────────────── #}
     <div class="mb-4 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-            <a href="{{ path('app_tenant_report_fees') }}" class="inline-flex min-h-[44px] items-center text-xs font-semibold text-accent-700 hover:underline">&larr; Fee reports</a>
-            <h1 class="mt-1 text-2xl font-black tracking-tight text-ink-900 sm:text-3xl">Discounts &amp; scholarships</h1>
-            {% if term %}<p class="mt-1 text-sm text-ink-600">{{ term.session.name }} · {{ term.name }}</p>{% endif %}
+        <div class="min-w-0">
+            <a href="{{ path('app_tenant_report_fees') }}"
+               class="inline-flex min-h-[44px] items-center text-xs font-semibold text-accent-700 hover:underline">
+                &larr; Fee reports
+            </a>
+            <h1 class="mt-1 text-2xl font-black tracking-tight text-ink-900 sm:text-3xl">Discounts &amp; waivers</h1>
+            <p class="mt-1 text-sm text-ink-600">
+                {{ term ? term.session.name ~ ' · ' ~ term.name : 'All terms' }}
+            </p>
         </div>
-        <div class="no-print">
-            {% include 'tenant/report/fees/_term_filter.html.twig' with {
-                action: path('app_tenant_report_discounts'),
-                terms: terms,
-                term: term
-            } only %}
+        <a href="{{ path('app_tenant_report_discounts', baseQuery|merge({format: 'csv'})) }}"
+           class="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg border border-accent-300 bg-white px-4 text-sm font-bold text-accent-700 hover:bg-accent-50 sm:w-auto">
+            Export CSV
+        </a>
+    </div>
+
+    {# ── Filters ─────────────────────────────────────────────────────────── #}
+    <form method="get" action="{{ path('app_tenant_report_discounts') }}"
+          class="rounded-xl border border-ink-200 bg-white p-3 sm:p-4">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+
+            <div class="min-w-0">
+                <label for="filter-term" class="mb-1 block text-xs font-semibold uppercase tracking-wide text-ink-500">Term</label>
+                <select id="filter-term" name="term"
+                        class="min-h-[44px] w-full min-w-0 max-w-full rounded-lg border border-ink-300 bg-white px-3 text-base text-ink-900 focus:border-accent-500 focus:ring-accent-500">
+                    <option value="all" {{ term is null ? 'selected' }}>All terms</option>
+                    {% for t in terms %}
+                        <option value="{{ t.id }}" {{ term and term.id == t.id ? 'selected' }}>
+                            {{ t.session.name }} · {{ t.name }}{{ t.isActive ? ' (active)' : '' }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="min-w-0">
+                <label for="filter-rule" class="mb-1 block text-xs font-semibold uppercase tracking-wide text-ink-500">Discount rule</label>
+                <select id="filter-rule" name="rule"
+                        class="min-h-[44px] w-full min-w-0 max-w-full rounded-lg border border-ink-300 bg-white px-3 text-base text-ink-900 focus:border-accent-500 focus:ring-accent-500">
+                    <option value="" {{ filters.rule is null ? 'selected' }}>All rules</option>
+                    <option value="none" {{ filters.rule is same as('none') ? 'selected' }}>Invoice only (award removed)</option>
+                    {% for rule in rules %}
+                        <option value="{{ rule.id }}"
+                            {{ filters.rule is not null and filters.rule is not same as('none') and filters.rule == rule.id ? 'selected' }}>
+                            {{ rule.name }}{% if rule.mode == 'PERCENTAGE' %} — {{ rule.value|number_format(0) }}%{% else %} — ₦{{ rule.value|number_format(0) }}{% endif %}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="min-w-0">
+                <label for="filter-class" class="mb-1 block text-xs font-semibold uppercase tracking-wide text-ink-500">Class</label>
+                <select id="filter-class" name="classroom"
+                        class="min-h-[44px] w-full min-w-0 max-w-full rounded-lg border border-ink-300 bg-white px-3 text-base text-ink-900 focus:border-accent-500 focus:ring-accent-500">
+                    <option value="" {{ filters.classroom ? '' : 'selected' }}>All classes</option>
+                    {% for classroom in classes %}
+                        <option value="{{ classroom.id }}" {{ filters.classroom == classroom.id ? 'selected' }}>{{ classroom.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="min-w-0">
+                <label for="filter-state" class="mb-1 block text-xs font-semibold uppercase tracking-wide text-ink-500">State</label>
+                <select id="filter-state" name="state"
+                        class="min-h-[44px] w-full min-w-0 max-w-full rounded-lg border border-ink-300 bg-white px-3 text-base text-ink-900 focus:border-accent-500 focus:ring-accent-500">
+                    <option value="" {{ filters.state == '' ? 'selected' }}>All states</option>
+                    {% for code, label in states %}
+                        <option value="{{ code }}" {{ filters.state == code ? 'selected' }}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="min-w-0">
+                <label for="filter-q" class="mb-1 block text-xs font-semibold uppercase tracking-wide text-ink-500">Search</label>
+                <input id="filter-q" type="search" name="q" value="{{ filters.q }}"
+                       placeholder="Name or admission no."
+                       class="min-h-[44px] w-full min-w-0 max-w-full rounded-lg border border-ink-300 bg-white px-3 text-base text-ink-900 focus:border-accent-500 focus:ring-accent-500">
+            </div>
+
+            <div class="flex items-end sm:col-span-2 lg:col-span-5">
+                <button type="submit"
+                        class="min-h-[44px] w-full rounded-lg bg-accent-600 px-6 text-sm font-bold text-white shadow-sm hover:bg-accent-700 sm:w-auto">
+                    Apply filters
+                </button>
+            </div>
+        </div>
+    </form>
+
+    {# ── Totals ──────────────────────────────────────────────────────────── #}
+    <div class="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-3">
+        <div class="rounded-xl border border-ink-200 bg-white p-4">
+            <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Waived</p>
+            <p class="money mt-1 whitespace-nowrap text-lg font-black text-ink-900 sm:text-xl">₦{{ data.totals.waived|number_format(2) }}</p>
+        </div>
+        <div class="rounded-xl border border-ink-200 bg-white p-4">
+            <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">{{ learner.capital }}s</p>
+            <p class="mt-1 text-xl font-black text-ink-900">{{ data.totals.pupils }}</p>
+            <p class="mt-0.5 text-xs text-ink-500">{{ data.totals.billed }} billed on a rule</p>
+        </div>
+        <div class="rounded-xl border border-ink-200 bg-white p-4">
+            <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Effective rate</p>
+            <p class="mt-1 text-xl font-black text-ink-900">
+                {{ data.totals.effectiveRate is null ? '—' : data.totals.effectiveRate ~ '%' }}
+            </p>
+            <p class="mt-0.5 text-xs text-ink-500">of ₦{{ data.totals.gross|number_format(2) }} billed</p>
+        </div>
+        <div class="rounded-xl border border-ink-200 bg-white p-4">
+            <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Assigned, not billed</p>
+            <p class="mt-1 text-xl font-black {{ data.totals.unbilled > 0 ? 'text-pending' : 'text-ink-400' }}">{{ data.totals.unbilled }}</p>
+        </div>
+        <div class="rounded-xl border border-ink-200 bg-white p-4">
+            <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Billed, nothing waived</p>
+            <p class="mt-1 text-xl font-black {{ data.totals.zero > 0 ? 'text-pending' : 'text-ink-400' }}">{{ data.totals.zero }}</p>
+        </div>
+        <div class="rounded-xl border border-ink-200 bg-white p-4">
+            <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Needs a look</p>
+            <p class="mt-1 text-xl font-black {{ (data.totals.orphans + data.totals.renamed) > 0 ? 'text-pending' : 'text-ink-400' }}">
+                {{ data.totals.orphans + data.totals.renamed }}
+            </p>
+            <p class="mt-0.5 text-xs text-ink-500">{{ data.totals.orphans }} invoice-only · {{ data.totals.renamed }} renamed</p>
         </div>
     </div>
 
-    {% if term is null %}
-        <div class="rounded-xl border border-ink-200 bg-white p-8 text-center text-sm text-ink-600">
-            No term selected.
-        </div>
-    {% else %}
-        <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <div class="rounded-xl border border-ink-200 bg-white p-4">
-                <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Waived this term</p>
-                <p class="money mt-1 text-xl font-black text-ink-900">₦{{ data.totals.waived|number_format(2) }}</p>
-            </div>
-            <div class="rounded-xl border border-ink-200 bg-white p-4">
-                <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Beneficiaries</p>
-                <p class="mt-1 text-xl font-black text-ink-900">{{ data.totals.beneficiaries }}</p>
-            </div>
-            <div class="rounded-xl border border-ink-200 bg-white p-4">
-                <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Assigned</p>
-                <p class="mt-1 text-xl font-black text-ink-900">{{ data.totals.assigned }}</p>
-            </div>
-            <div class="rounded-xl border border-ink-200 bg-white p-4">
-                <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">No invoice yet</p>
-                <p class="mt-1 text-xl font-black {{ data.totals.missingInvoice > 0 ? 'text-pending' : 'text-ink-400' }}">{{ data.totals.missingInvoice }}</p>
-            </div>
+    {% if data.totals.unbilled > 0 %}
+        <p class="mt-3 rounded-lg border border-pending/30 bg-pending/5 px-3 py-2 text-sm text-ink-700">
+            {{ data.totals.unbilled }} assigned rule{{ data.totals.unbilled == 1 ? '' : 's' }}
+            {{ data.totals.unbilled == 1 ? 'has' : 'have' }} no bill in this scope. Nothing has been waived yet.
+        </p>
+    {% endif %}
+
+    {# ── Rule breakdown ──────────────────────────────────────────────────── #}
+    <section class="mt-4 rounded-xl border border-ink-200 bg-white">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-ink-100 px-4 py-3">
+            <h2 class="text-base font-bold text-ink-900">By rule</h2>
+            {% if filters.rule is not null %}
+                <a href="{{ path('app_tenant_report_discounts', baseQuery|merge({rule: ''})) }}"
+                   class="inline-flex min-h-[44px] items-center text-xs font-semibold text-accent-700 hover:underline">
+                    Clear rule filter
+                </a>
+            {% endif %}
         </div>
 
-        {% if data.totals.missingInvoice > 0 %}
-            <p class="mt-3 rounded-lg border border-pending/30 bg-pending/5 px-3 py-2 text-sm text-ink-700">
-                {{ data.totals.missingInvoice }} discount assignment{{ data.totals.missingInvoice == 1 ? '' : 's' }}
-                {{ data.totals.missingInvoice == 1 ? 'has' : 'have' }} no invoice for this term. The discount has not been applied to any bill yet.
-            </p>
+        {% if data.breakdown is empty %}
+            <p class="px-4 py-6 text-center text-sm text-ink-600">No rules match these filters.</p>
+        {% else %}
+            {# Phone and tablet: a stacked list of tap targets, one per rule. #}
+            <div class="divide-y divide-ink-100 lg:hidden">
+                {% for group in data.breakdown %}
+                    {% set isSelected = (group.ruleId is null and filters.rule is same as('none')) or (group.ruleId is not null and filters.rule is not null and filters.rule is not same as('none') and filters.rule == group.ruleId) %}
+                    <a href="{{ path('app_tenant_report_discounts', baseQuery|merge({rule: group.ruleId ?: 'none'})) }}"
+                       class="flex min-h-[44px] items-start justify-between gap-3 px-4 py-3 {{ isSelected ? 'bg-accent-50' : '' }} hover:bg-accent-50">
+                        <div class="min-w-0">
+                            <p class="break-words font-semibold text-ink-900">{{ group.rule }}</p>
+                            <p class="mt-0.5 text-xs text-ink-600">
+                                {{ group.scope }} · {{ group.pupils }} {{ learner.singular }}{{ group.pupils == 1 ? '' : 's' }}
+                                · {{ group.billed }} billed
+                                {% if group.share is not null %} · {{ group.share }}% of waived{% endif %}
+                            </p>
+                        </div>
+                        <p class="money shrink-0 font-bold text-ink-900">₦{{ group.waived|number_format(2) }}</p>
+                    </a>
+                {% endfor %}
+            </div>
+
+            {# Wide desktop: the same rows as a table. #}
+            <div class="hidden overflow-x-auto lg:block">
+                <table class="min-w-[640px] w-full text-left text-sm">
+                    <thead class="bg-ink-50 text-xs uppercase tracking-wide text-ink-500">
+                        <tr>
+                            <th class="px-4 py-3">Rule</th>
+                            <th class="px-4 py-3">Scope</th>
+                            <th class="px-4 py-3 text-right">{{ learner.capital }}s</th>
+                            <th class="px-4 py-3 text-right">Billed</th>
+                            <th class="px-4 py-3 text-right">Waived</th>
+                            <th class="px-4 py-3 text-right">Share</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-ink-100">
+                        {% for group in data.breakdown %}
+                            {% set isSelected = (group.ruleId is null and filters.rule is same as('none')) or (group.ruleId is not null and filters.rule is not null and filters.rule is not same as('none') and filters.rule == group.ruleId) %}
+                            <tr class="{{ isSelected ? 'bg-accent-50' : '' }}">
+                                <td class="px-4 py-3">
+                                    <a href="{{ path('app_tenant_report_discounts', baseQuery|merge({rule: group.ruleId ?: 'none'})) }}"
+                                       class="font-semibold text-accent-700 hover:underline">
+                                        {{- group.rule -}}
+                                    </a>
+                                </td>
+                                <td class="px-4 py-3 text-ink-700">{{ group.scope }}</td>
+                                <td class="px-4 py-3 text-right text-ink-700">{{ group.pupils }}</td>
+                                <td class="px-4 py-3 text-right text-ink-700">{{ group.billed }}</td>
+                                <td class="money px-4 py-3 text-right font-semibold text-ink-900">₦{{ group.waived|number_format(2) }}</td>
+                                <td class="px-4 py-3 text-right text-ink-600">{{ group.share is null ? '—' : group.share ~ '%' }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
         {% endif %}
+    </section>
+
+    {# ── The list ────────────────────────────────────────────────────────── #}
+    <section class="mt-4">
+        <div class="mb-2 flex items-baseline justify-between gap-3">
+            <h2 class="text-base font-bold text-ink-900">
+                {{ learner.capital }}s
+                <span class="ml-1 text-sm font-normal text-ink-500">{{ data.rows|length }}</span>
+            </h2>
+            {% if filters.rule is not null or filters.classroom or filters.state != '' or filters.q != '' %}
+                <a href="{{ path('app_tenant_report_discounts', {term: term ? term.id : 'all'}) }}"
+                   class="inline-flex min-h-[44px] items-center text-xs font-semibold text-accent-700 hover:underline">Clear all</a>
+            {% endif %}
+        </div>
 
         {% if data.rows is empty %}
-            <div class="mt-4 rounded-xl border border-ink-200 bg-white p-8 text-center">
+            <div class="rounded-xl border border-ink-200 bg-white p-8 text-center">
                 <p class="text-4xl" aria-hidden="true">🎖️</p>
-                <h2 class="mt-3 text-lg font-bold text-ink-900">No discounts recorded</h2>
-                <p class="mt-1 text-sm text-ink-600">Assign a scholarship from the Scholarships screen, then generate the invoice.</p>
+                <h3 class="mt-3 text-lg font-bold text-ink-900">No discounts match these filters</h3>
+                <p class="mt-1 text-sm text-ink-600">
+                    Assign a rule to a {{ learner.singular }} on the Scholarship Board, then generate the bill.
+                </p>
+                <a href="{{ path('app_tenant_discount_assign') }}"
+                   class="mt-4 inline-flex min-h-[44px] w-full items-center justify-center rounded-lg bg-accent-600 px-6 text-sm font-bold text-white hover:bg-accent-700 sm:w-auto">
+                    Open the Scholarship Board
+                </a>
             </div>
         {% else %}
-            <div class="mt-4 hidden overflow-x-auto rounded-xl border border-ink-200 bg-white sm:block">
-                <table class="min-w-[820px] w-full text-left text-sm">
+            {# Phone and tablet cards #}
+            <div class="space-y-2 lg:hidden">
+                {% for row in data.rows %}
+                    <div class="rounded-xl border border-ink-200 bg-white p-3 {{ row.state == 'unbilled' or row.state == 'zero' ? 'border-pending/50 bg-pending/5' : '' }}">
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="min-w-0">
+                                <p class="break-words font-semibold text-ink-900">{{ row.pupil }}</p>
+                                <p class="text-xs text-ink-500">
+                                    {{ row.class ?: 'No class' }} · {{ row.rule }}
+                                    {% if row.mode == 'PERCENTAGE' %} · {{ row.value|number_format(0) }}%{% elseif row.mode != '—' %} · ₦{{ row.value|number_format(0) }}{% endif %}
+                                </p>
+                            </div>
+                            <p class="money shrink-0 font-bold text-ink-900">₦{{ row.applied|number_format(2) }}</p>
+                        </div>
+                        <div class="mt-2 flex flex-wrap items-center gap-2">
+                            <span class="{{ stateBadge[row.state] ?? 'badge-neutral' }}">{{ states[row.state] ?? row.state }}</span>
+                            {% if row.billed %}
+                                <a href="{{ path('app_tenant_invoice_show', {id: row.invoices[0].id}) }}"
+                                   class="inline-flex min-h-[44px] items-center font-mono text-xs font-semibold text-accent-700 hover:underline">
+                                    {{ row.invoices[0].number }}
+                                </a>
+                                {% if row.invoiceCount > 1 %}
+                                    <span class="text-xs text-ink-500">+{{ row.invoiceCount - 1 }} more</span>
+                                {% endif %}
+                            {% endif %}
+                        </div>
+                        {% if row.labelDrift and row.billedAs %}
+                            <p class="mt-1 break-words text-xs text-ink-500">Billed as: {{ row.billedAs }}</p>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+            </div>
+
+            {# Wide desktop table #}
+            <div class="hidden overflow-x-auto rounded-xl border border-ink-200 bg-white lg:block">
+                <table class="min-w-[900px] w-full text-left text-sm">
                     <thead class="bg-ink-50 text-xs uppercase tracking-wide text-ink-500">
                         <tr>
                             <th class="px-4 py-3">{{ learner.capital }}</th>
                             <th class="px-4 py-3">Class</th>
                             <th class="px-4 py-3">Rule</th>
                             <th class="px-4 py-3">Value</th>
-                            <th class="px-4 py-3 text-right">Applied</th>
+                            <th class="px-4 py-3 text-right">Waived</th>
+                            <th class="px-4 py-3 text-right">Bill</th>
                             <th class="px-4 py-3">Invoice</th>
+                            <th class="px-4 py-3">State</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-ink-100">
                         {% for row in data.rows %}
-                            <tr class="{{ not row.billed ? 'bg-pending/5' : '' }}">
+                            <tr class="{{ row.state == 'unbilled' or row.state == 'zero' ? 'bg-pending/5' : '' }}">
                                 <td class="px-4 py-3">
                                     <span class="block font-semibold text-ink-900">{{ row.pupil }}</span>
-                                    <span class="block text-xs text-ink-500">{{ row.admissionNumber ?: '—' }}{% if row.guardian %} · {{ row.guardian }}{% endif %}</span>
+                                    <span class="block text-xs text-ink-500">
+                                        {{ row.admissionNumber ?: '—' }}{% if row.guardian %} · {{ row.guardian }}{% endif %}
+                                    </span>
                                 </td>
                                 <td class="px-4 py-3 text-ink-700">{{ row.class ?: '—' }}</td>
-                                <td class="px-4 py-3 text-ink-700">{{ row.rule }}</td>
-                                <td class="px-4 py-3 text-ink-700">
-                                    {{ row.mode == 'PERCENTAGE' ? row.value ~ '%' : '₦' ~ row.value|number_format(2) }}
+                                <td class="px-4 py-3">
+                                    <span class="block text-ink-700">{{ row.rule }}</span>
+                                    <span class="block text-xs text-ink-500">{{ row.scope }}</span>
+                                    {% if row.labelDrift and row.billedAs %}
+                                        <span class="block text-xs text-ink-500">Billed as: {{ row.billedAs }}</span>
+                                    {% endif %}
                                 </td>
-                                <td class="money px-4 py-3 text-right font-semibold {{ row.applied > 0 ? 'text-paid' : 'text-ink-400' }}">
+                                <td class="px-4 py-3 text-ink-700">
+                                    {{ row.mode == 'PERCENTAGE' ? row.value|number_format(0) ~ '%' : (row.mode == '—' ? '—' : '₦' ~ row.value|number_format(0)) }}
+                                </td>
+                                <td class="money px-4 py-3 text-right font-semibold {{ row.applied > 0 ? 'text-ink-900' : 'text-ink-400' }}">
                                     ₦{{ row.applied|number_format(2) }}
                                 </td>
+                                <td class="money px-4 py-3 text-right text-ink-700">
+                                    {% if row.billed %}
+                                        <span class="block">₦{{ row.net|number_format(2) }}</span>
+                                        <span class="block text-xs text-ink-500">of ₦{{ row.gross|number_format(2) }}</span>
+                                    {% else %}
+                                        <span class="text-ink-400">—</span>
+                                    {% endif %}
+                                </td>
                                 <td class="px-4 py-3 text-xs">
-                                    {% if row.billed and row.invoiceId %}
-                                        <a href="{{ path('app_tenant_invoice_show', {id: row.invoiceId}) }}"
-                                           class="font-mono font-semibold text-accent-700 hover:underline">{{ row.invoiceNumber }}</a>
+                                    {% if row.billed %}
+                                        {% for invoice in row.invoices|slice(0, 2) %}
+                                            <a href="{{ path('app_tenant_invoice_show', {id: invoice.id}) }}"
+                                               class="block font-mono font-semibold text-accent-700 hover:underline">{{ invoice.number }}</a>
+                                        {% endfor %}
+                                        {% if row.invoiceCount > 2 %}
+                                            <span class="text-ink-500">+{{ row.invoiceCount - 2 }} more</span>
+                                        {% endif %}
                                     {% else %}
                                         <span class="badge-pending">Not billed</span>
                                     {% endif %}
+                                </td>
+                                <td class="px-4 py-3">
+                                    <span class="{{ stateBadge[row.state] ?? 'badge-neutral' }}">{{ states[row.state] ?? row.state }}</span>
                                 </td>
                             </tr>
                         {% endfor %}
                     </tbody>
                 </table>
             </div>
-
-            <div class="mt-4 space-y-2 sm:hidden">
-                {% for row in data.rows %}
-                    <div class="rounded-xl border border-ink-200 bg-white p-3 {{ not row.billed ? 'border-pending/50 bg-pending/5' : '' }}">
-                        <div class="flex items-start justify-between gap-3">
-                            <div class="min-w-0">
-                                <p class="break-words font-semibold text-ink-900">{{ row.pupil }}</p>
-                                <p class="text-xs text-ink-500">{{ row.class ?: 'No class' }} · {{ row.rule }}</p>
-                            </div>
-                            <p class="money shrink-0 font-bold text-ink-900">₦{{ row.applied|number_format(2) }}</p>
-                        </div>
-                        <p class="mt-1 text-xs text-ink-600">
-                            {{ row.mode == 'PERCENTAGE' ? row.value ~ '% off' : '₦' ~ row.value|number_format(2) ~ ' off' }}
-                            {% if not row.billed %} · <span class="font-semibold text-pending">no invoice yet</span>{% endif %}
-                        </p>
-                    </div>
-                {% endfor %}
-            </div>
         {% endif %}
-    {% endif %}
+    </section>
+
+    <p class="mt-4 text-xs leading-relaxed text-ink-500">
+        A {{ learner.singular }} holds one discount rule at a time; change it on the
+        <a href="{{ path('app_tenant_discount_assign') }}" class="font-semibold text-accent-700 hover:underline">Scholarship Board</a>.
+        “Invoice only” rows carry money off a bill whose award has since been removed — the money is real, so it is reported.
+        “Rule changed after billing” means the bill's wording no longer matches the rule's name and the bill is still open.
+    </p>
 </div>
 {% endblock %}

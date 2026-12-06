@@ -2,197 +2,327 @@
 {% block title %}Scholarship Board{% endblock %}
 
 {% block body %}
-{# REMOVED 'max-w-5xl' to let the page expand fully #}
-<div class="container mx-auto mt-10 p-5">
-    
-    <div class="flex justify-between items-center mb-8 border-b pb-4">
-        <div>
-            <h1 class="text-3xl font-bold text-gray-800">Scholarship Board</h1>
-            <p class="text-gray-500">Search for {{ learner.plural }} and assign discount rules.</p>
+<div class="px-4 py-4 sm:px-6 sm:py-6">
+
+    {# ── Header ──────────────────────────────────────────────────────────── #}
+    <div class="mb-4 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:items-end sm:justify-between">
+        <div class="min-w-0">
+            <h1 class="text-2xl font-black tracking-tight text-ink-900 sm:text-3xl">Scholarship Board</h1>
+            <p class="mt-1 text-sm text-ink-600">
+                Assign a discount rule to a {{ learner.singular }}, or look up who is on one.
+            </p>
         </div>
-        <a href="{{ path('app_tenant_discount_types') }}" class="bg-indigo-100 text-indigo-700 px-4 py-2 rounded font-bold hover:bg-indigo-200 border border-indigo-200">
-            Manage Rules &rarr;
-        </a>
+        <div class="flex flex-col gap-2 sm:flex-row">
+            <a href="{{ path('app_tenant_report_discounts') }}"
+               class="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg border border-ink-300 bg-white px-4 text-sm font-bold text-ink-700 hover:border-accent-400 sm:w-auto">
+                Discount report
+            </a>
+            <a href="{{ path('app_tenant_discount_types') }}"
+               class="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg border border-accent-300 bg-white px-4 text-sm font-bold text-accent-700 hover:bg-accent-50 sm:w-auto">
+                Manage rules
+            </a>
+        </div>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        
-        <div class="lg:col-span-1 space-y-6">
-            
-            <div class="bg-white p-6 rounded shadow-md border-t-4 border-blue-600">
-                <h2 class="text-lg font-bold text-gray-800 mb-4">1. Find {{ learner.capital }}</h2>
-                <form method="get" action="{{ path('app_tenant_discount_assign') }}" class="flex gap-2">
-                    <input type="text" name="q" value="{{ searchQuery }}" placeholder="Enter Name or Adm No." 
-                           class="w-full border-2 border-gray-300 rounded-md p-3 focus:outline-none focus:border-blue-500 text-gray-700">
-                    <button type="submit" class="bg-blue-600 text-white px-5 py-3 rounded-md font-bold hover:bg-blue-700 shadow">
+    {# ── Tabs: one job each — assign, or read the register ───────────────── #}
+    <nav class="mb-4 grid grid-cols-2 gap-1 rounded-xl border border-ink-200 bg-white p-1"
+         aria-label="Scholarship board sections">
+        <a href="{{ path('app_tenant_discount_assign', {tab: 'form'}) }}"
+           {{ tab == 'form' ? 'aria-current="page"' : '' }}
+           class="flex min-h-[44px] items-center justify-center rounded-lg px-3 text-center text-sm font-bold {{ tab == 'form' ? 'bg-accent-600 text-white' : 'text-ink-700 hover:bg-ink-50' }}">
+            Assign a discount
+        </a>
+        <a href="{{ path('app_tenant_discount_assign', {tab: 'list'}) }}"
+           {{ tab == 'list' ? 'aria-current="page"' : '' }}
+           class="flex min-h-[44px] flex-wrap items-center justify-center gap-1.5 rounded-lg px-3 text-center text-sm font-bold {{ tab == 'list' ? 'bg-accent-600 text-white' : 'text-ink-700 hover:bg-ink-50' }}">
+            Discounts on file
+            <span class="rounded-full px-2 py-0.5 text-xs font-bold {{ tab == 'list' ? 'bg-white/20 text-white' : 'bg-ink-100 text-ink-600' }}">{{ totalDiscounts }}</span>
+        </a>
+    </nav>
+
+    {% if tab == 'form' %}
+        {# ══ TAB 1 — FIND, THEN ASSIGN ═════════════════════════════════════ #}
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+
+            <section class="rounded-xl border border-ink-200 bg-white p-4 sm:p-6">
+                <h2 class="text-base font-bold text-ink-900">1. Find {{ learner.singular }}</h2>
+                <p class="mt-1 text-sm text-ink-600">Search by name or admission number.</p>
+
+                <form method="get" action="{{ path('app_tenant_discount_assign') }}" class="mt-4 flex flex-col gap-2 sm:flex-row">
+                    <input type="hidden" name="tab" value="form">
+                    <input type="search" name="q" value="{{ searchQuery }}"
+                           placeholder="Name or admission no."
+                           class="min-h-[44px] w-full min-w-0 max-w-full rounded-lg border border-ink-300 bg-white px-3 text-base text-ink-900 focus:border-accent-500 focus:ring-accent-500">
+                    <button type="submit"
+                            class="min-h-[44px] w-full shrink-0 rounded-lg bg-accent-600 px-5 text-sm font-bold text-white shadow-sm hover:bg-accent-700 sm:w-auto">
                         Search
                     </button>
                 </form>
 
-                {# SHOW SEARCH RESULTS #}
                 {% if searchResults is not empty %}
-                    <div class="mt-4 border-t pt-4">
-                        <p class="text-xs text-gray-400 font-bold uppercase mb-2">Select a {{ learner }}:</p>
-                        <div class="space-y-2 max-h-60 overflow-y-auto pr-1">
+                    <div class="mt-4 border-t border-ink-100 pt-4">
+                        <p class="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-500">
+                            Select a {{ learner.singular }}:
+                        </p>
+                        <div class="max-h-72 space-y-2 overflow-y-auto pr-1">
                             {% for student in searchResults %}
-                                <a href="{{ path('app_tenant_discount_assign', {'student_id': student.id, 'q': searchQuery}) }}" 
-                                   class="block p-3 rounded border border-gray-200 hover:bg-blue-50 hover:border-blue-300 transition duration-150 group">
-                                    <div class="flex justify-between items-center">
-                                        <div>
-                                            <span class="font-bold text-gray-800 group-hover:text-blue-700">{{ student.fullName }}</span>
-                                            <span class="text-gray-500 text-xs block">{{ student.admissionNumber }}</span>
-                                        </div>
-                                        <span class="text-blue-500 text-sm font-bold opacity-0 group-hover:opacity-100">&rarr;</span>
-                                    </div>
+                                <a href="{{ path('app_tenant_discount_assign', {tab: 'form', student_id: student.id, q: searchQuery}) }}"
+                                   class="flex min-h-[44px] items-center justify-between gap-3 rounded-lg border border-ink-200 p-3 hover:border-accent-300 hover:bg-accent-50">
+                                    <span class="min-w-0">
+                                        <span class="block break-words font-semibold text-ink-900">{{ student.fullName }}</span>
+                                        <span class="block text-xs text-ink-500">{{ student.admissionNumber ?: 'No admission number' }}</span>
+                                    </span>
+                                    <span class="shrink-0 text-sm font-bold text-accent-700" aria-hidden="true">&rarr;</span>
                                 </a>
                             {% endfor %}
                         </div>
                     </div>
-                {% elseif searchQuery %}
-                    <div class="mt-4 p-3 bg-red-50 text-red-600 rounded text-sm text-center border border-red-100">
-                        No students found matching "<strong>{{ searchQuery }}</strong>"
-                    </div>
+                {% elseif searchQuery != '' %}
+                    <p class="mt-4 rounded-lg border border-failed/30 bg-failed/5 px-3 py-2 text-sm text-ink-700">
+                        No {{ learner.plural }} found matching “<strong>{{ searchQuery }}</strong>”.
+                    </p>
                 {% endif %}
-            </div>
+            </section>
 
             {% if selectedStudent %}
-            <div class="bg-white p-6 rounded shadow-md border-t-4 border-green-600 relative animate-fade-in-down">
-                <div class="flex justify-between items-start mb-4">
-                    <h2 class="text-lg font-bold text-green-700">2. Assign Rule</h2>
-                    {# A 20px × is not a thumb target; give it the full 44px. #}
-                    <a href="{{ path('app_tenant_discount_assign') }}"
-                       aria-label="Clear selection"
-                       class="flex h-11 w-11 -mt-2 -mr-2 items-center justify-center rounded text-2xl font-bold leading-none text-gray-400 hover:text-red-500">&times;</a>
-                </div>
-                
-                <div class="mb-5 p-4 bg-green-50 rounded-lg border border-green-100">
-                    <p class="text-xs text-green-600 uppercase font-bold mb-1">Beneficiary:</p>
-                    <p class="font-bold text-xl text-gray-800">{{ selectedStudent.fullName }}</p>
-                    <p class="text-sm text-gray-500">{{ selectedStudent.admissionNumber }}</p>
-                </div>
-
-                {{ form_start(form) }}
-                    <div class="hidden">
-                        {{ form_widget(form.student) }}
+                <section class="rounded-xl border border-ink-200 bg-white p-4 sm:p-6">
+                    <div class="flex items-start justify-between gap-3">
+                        <h2 class="text-base font-bold text-ink-900">2. Assign a rule</h2>
+                        <a href="{{ path('app_tenant_discount_assign', {tab: 'form'}) }}"
+                           aria-label="Clear selection"
+                           class="-mr-2 -mt-2 flex h-11 w-11 items-center justify-center rounded text-2xl font-bold leading-none text-ink-400 hover:text-failed">&times;</a>
                     </div>
 
-                    <div class="mb-5">
-                        {{ form_label(form.discountType, 'Select Discount Rule', {'label_attr': {'class': 'block text-sm font-bold text-gray-700 mb-2'}}) }}
-                        {{ form_widget(form.discountType, {'attr': {'class': 'w-full border-2 border-gray-300 rounded-md p-3 bg-white focus:border-green-500 focus:outline-none'}}) }}
-                        {# The scope belongs to the rule. Say what it is beside the
-                           picker so nobody expects a per-pupil override here. #}
-                        <p class="mt-2 text-xs leading-relaxed text-gray-500">
-                            Whether a rule comes off tuition only or from the grand total is set on the rule itself
-                            (<a href="{{ path('app_tenant_discount_types') }}" class="font-bold text-green-700 underline">Manage Rules</a>).
-                        </p>
+                    <div class="mt-3 rounded-lg border border-ink-200 bg-ink-50 p-3">
+                        <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Beneficiary</p>
+                        <p class="mt-0.5 break-words text-lg font-bold text-ink-900">{{ selectedStudent.fullName }}</p>
+                        <p class="text-sm text-ink-600">{{ selectedStudent.admissionNumber ?: 'No admission number' }}</p>
                     </div>
 
-                    <button class="bg-green-600 text-white w-full py-3 rounded-md font-bold hover:bg-green-700 shadow-lg transform active:scale-95 transition">
-                        Confirm Assignment
-                    </button>
-                {{ form_end(form) }}
-            </div>
+                    {{ form_start(form) }}
+                        <div class="hidden">
+                            {{ form_widget(form.student) }}
+                        </div>
+
+                        <div class="mt-4">
+                            {{ form_label(form.discountType, 'Discount rule', {'label_attr': {'class': 'mb-1 block text-sm font-semibold text-ink-700'}}) }}
+                            {{ form_widget(form.discountType, {'attr': {'class': 'min-h-[44px] w-full rounded-lg border border-ink-300 bg-white px-3 text-base text-ink-900 focus:border-accent-500 focus:ring-accent-500'}}) }}
+                            {# The scope belongs to the rule. Say what it is beside the
+                               picker so nobody expects a per-pupil override here. #}
+                            <p class="mt-2 text-xs leading-relaxed text-ink-500">
+                                Whether a rule comes off tuition only or from the grand total is set on the rule itself
+                                (<a href="{{ path('app_tenant_discount_types') }}" class="font-semibold text-accent-700 underline">Manage rules</a>).
+                            </p>
+                        </div>
+
+                        <button class="mt-4 min-h-[44px] w-full rounded-lg bg-accent-600 px-6 text-sm font-bold text-white shadow-sm hover:bg-accent-700">
+                            Confirm assignment
+                        </button>
+                    {{ form_end(form) }}
+                </section>
+            {% else %}
+                <section class="flex items-center rounded-xl border border-dashed border-ink-300 bg-white p-6">
+                    <p class="text-sm leading-relaxed text-ink-600">
+                        Pick a {{ learner.singular }} on the left and the assignment form appears here.
+                        One rule per {{ learner.singular }} — change it on the
+                        <a href="{{ path('app_tenant_discount_assign', {tab: 'list'}) }}" class="font-semibold text-accent-700 underline">Discounts on file</a> tab.
+                    </p>
+                </section>
             {% endif %}
-
         </div>
 
-        {# min-w-0 lets the grid column shrink, so the table scrolls inside its
-           own wrapper instead of widening the whole page on a phone. #}
-        <div class="lg:col-span-2 min-w-0">
-            <div class="bg-white rounded shadow-md p-6 h-full">
-                <div class="flex justify-between items-center mb-6">
-                    <h2 class="text-xl font-bold text-gray-800">Active Scholarships</h2>
-                    <span class="bg-gray-100 text-gray-600 text-xs px-3 py-1 rounded-full font-bold border">{{ activeDiscounts|length }} {{ learner.pluralCapital }}</span>
+    {% else %}
+        {# ══ TAB 2 — THE REGISTER, SEARCHABLE ══════════════════════════════ #}
+        <section class="rounded-xl border border-ink-200 bg-white">
+            <div class="border-b border-ink-100 p-4 sm:p-6">
+                <h2 class="text-base font-bold text-ink-900">Discounts on file</h2>
+                <p class="mt-1 max-w-3xl text-sm leading-relaxed text-ink-600">
+                    Assigning a rule re-prices the {{ learner.singular }}'s unpaid bill straight away.
+                    <strong class="font-semibold text-ink-700">Bill effect</strong> shows what actually happened to the money —
+                    a rule that never reached an invoice is called out rather than left looking successful.
+                </p>
+
+                <form method="get" action="{{ path('app_tenant_discount_assign') }}" class="mt-4 flex flex-col gap-2 sm:flex-row">
+                    <input type="hidden" name="tab" value="list">
+                    <input type="search" name="q" value="{{ listQuery }}"
+                           placeholder="Name, admission no., class or rule"
+                           class="min-h-[44px] w-full min-w-0 max-w-full rounded-lg border border-ink-300 bg-white px-3 text-base text-ink-900 focus:border-accent-500 focus:ring-accent-500">
+                    <button type="submit"
+                            class="min-h-[44px] w-full shrink-0 rounded-lg bg-accent-600 px-5 text-sm font-bold text-white shadow-sm hover:bg-accent-700 sm:w-auto">
+                        Search
+                    </button>
+                    {% if listQuery != '' %}
+                        <a href="{{ path('app_tenant_discount_assign', {tab: 'list'}) }}"
+                           class="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg border border-ink-300 bg-white px-4 text-sm font-bold text-ink-700 hover:border-accent-400 sm:w-auto">
+                            Clear
+                        </a>
+                    {% endif %}
+                </form>
+
+                <p class="mt-3 text-xs text-ink-500">
+                    Showing {{ activeDiscounts|length }} of {{ totalDiscounts }} award{{ totalDiscounts == 1 ? '' : 's' }}
+                    {%- if listQuery != '' %} matching “{{ listQuery }}”{% endif %}
+                </p>
+            </div>
+
+            {% if totalDiscounts == 0 %}
+                <div class="p-8 text-center">
+                    <p class="text-4xl" aria-hidden="true">🎖️</p>
+                    <h3 class="mt-3 text-lg font-bold text-ink-900">No discounts awarded yet</h3>
+                    <p class="mt-1 text-sm text-ink-600">Assign a rule to a {{ learner.singular }} and it will appear here.</p>
+                    <a href="{{ path('app_tenant_discount_assign', {tab: 'form'}) }}"
+                       class="mt-4 inline-flex min-h-[44px] w-full items-center justify-center rounded-lg bg-accent-600 px-6 text-sm font-bold text-white hover:bg-accent-700 sm:w-auto">
+                        Assign a discount
+                    </a>
+                </div>
+            {% elseif activeDiscounts is empty %}
+                <div class="p-8 text-center">
+                    <h3 class="text-base font-bold text-ink-900">No award matches “{{ listQuery }}”</h3>
+                    <p class="mt-1 text-sm text-ink-600">Try a pupil's name, admission number, class or the rule's name.</p>
+                    <a href="{{ path('app_tenant_discount_assign', {tab: 'list'}) }}"
+                       class="mt-4 inline-flex min-h-[44px] w-full items-center justify-center rounded-lg border border-ink-300 bg-white px-4 text-sm font-bold text-ink-700 hover:border-accent-400 sm:w-auto">
+                        Clear search
+                    </a>
+                </div>
+            {% else %}
+                {# Phone and tablet: one card per award. The rail takes a big bite
+                   out of a 1024px screen, so the table only earns its keep on a
+                   wide desktop. #}
+                <div class="divide-y divide-ink-100 lg:hidden">
+                    {% for item in activeDiscounts %}
+                        {% set effect = effects[item.id] ?? null %}
+                        <div class="p-4">
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="min-w-0">
+                                    <p class="break-words font-semibold text-ink-900">{{ item.student.fullName }}</p>
+                                    <p class="text-xs text-ink-500">
+                                        {{ item.student.admissionNumber ?: 'No admission number' }}
+                                        · {{ item.student.currentClass ? item.student.currentClass.name : 'No class' }}
+                                    </p>
+                                </div>
+                                <span class="shrink-0 rounded-lg border border-ink-200 bg-ink-50 px-2 py-1 text-xs font-bold text-ink-700">
+                                    {% if item.discountType.mode == 'PERCENTAGE' %}
+                                        {{ item.discountType.value|number_format(0) }}%
+                                    {% else %}
+                                        ₦{{ item.discountType.value|number_format(0) }}
+                                    {% endif %}
+                                </span>
+                            </div>
+
+                            <p class="mt-2 break-words text-sm font-semibold text-ink-900">{{ item.discountType.name }}</p>
+                            <p class="text-xs text-ink-500">
+                                {% if item.coversAllFeeItems %}Grand total{% else %}Tuition only{% endif %}
+                            </p>
+
+                            <div class="mt-2 text-xs">
+                                {% if effect is null %}
+                                    <span class="text-ink-400">—</span>
+                                {% elseif effect.invoice is null %}
+                                    <span class="font-semibold text-ink-700">No open bill</span>
+                                    <span class="text-ink-500">· applies to the next bill</span>
+                                {% elseif effect.inSync %}
+                                    <span class="font-semibold text-paid">
+                                        ₦{{ effect.gross|number_format(0) }} → ₦{{ effect.net|number_format(0) }}
+                                    </span>
+                                    <span class="block text-ink-500">₦{{ effect.discount|number_format(0) }} off bill {{ effect.invoice }}</span>
+                                {% else %}
+                                    <span class="font-semibold text-pending">
+                                        Bill {{ effect.invoice }} still ₦{{ effect.total|number_format(0) }}
+                                    </span>
+                                    <span class="block text-ink-500">Not applied yet — revoke and re-assign to re-price it.</span>
+                                {% endif %}
+                            </div>
+
+                            <form method="post" action="{{ path('app_tenant_discount_remove', {id: item.id}) }}"
+                                  onsubmit="return confirm('Revoke this discount for {{ item.student.fullName|e('js') }}?');"
+                                  class="mt-3">
+                                <button class="min-h-[44px] w-full rounded-lg border border-failed/30 bg-failed/5 px-3 text-sm font-bold text-failed hover:bg-failed/10">
+                                    Revoke
+                                </button>
+                            </form>
+                        </div>
+                    {% endfor %}
                 </div>
 
-                <p class="mb-4 text-xs leading-relaxed text-gray-500">
-                    Assigning a rule re-prices the {{ learner }}'s unpaid bill straight away.
-                    <strong class="text-gray-700">Bill effect</strong> shows what actually happened to the money —
-                    a rule that never reached an invoice is called out rather than left looking successful.
-                    Each award is marked <strong class="text-gray-700">Grand total</strong> or
-                    <strong class="text-gray-700">Tuition only</strong>, so the scope in force is never a guess.
-                </p>
-                
-                <div class="overflow-x-auto">
-                    <table class="w-full min-w-[640px]">
-                        <thead class="bg-gray-50 border-b-2 border-gray-100">
+                {# Wide desktop: the same rows as a table. #}
+                <div class="hidden overflow-x-auto lg:block">
+                    <table class="min-w-[640px] w-full text-left text-sm">
+                        <thead class="bg-ink-50 text-xs uppercase tracking-wide text-ink-500">
                             <tr>
-                                <th class="text-left py-3 px-4 text-gray-500 font-bold uppercase text-xs tracking-wider">{{ learner.capital }}</th>
-                                <th class="text-left py-3 px-4 text-gray-500 font-bold uppercase text-xs tracking-wider">Class</th>
-                                <th class="text-left py-3 px-4 text-gray-500 font-bold uppercase text-xs tracking-wider">Discount Rule</th>
-                                <th class="text-left py-3 px-4 text-gray-500 font-bold uppercase text-xs tracking-wider">Bill effect</th>
-                                <th class="text-right py-3 px-4 text-gray-500 font-bold uppercase text-xs tracking-wider">Action</th>
+                                <th class="px-4 py-3">{{ learner.capital }}</th>
+                                <th class="px-4 py-3">Class</th>
+                                <th class="px-4 py-3">Discount rule</th>
+                                <th class="px-4 py-3">Bill effect</th>
+                                <th class="px-4 py-3 text-right">Action</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-gray-100">
+                        <tbody class="divide-y divide-ink-100">
                             {% for item in activeDiscounts %}
-                            <tr class="hover:bg-gray-50 transition duration-150">
-                                <td class="py-4 px-4">
-                                    <span class="font-bold block text-gray-800 text-base">{{ item.student.fullName }}</span>
-                                    <span class="text-xs text-gray-500">{{ item.student.admissionNumber }}</span>
-                                </td>
-                                <td class="py-4 px-4 text-sm text-gray-600">
-                                    {{ item.student.currentClass ? item.student.currentClass.name : 'N/A' }}
-                                </td>
-                                <td class="py-4 px-4">
-                                    <span class="inline-block bg-green-100 text-green-800 text-xs px-2 py-1 rounded font-bold border border-green-200">
-                                        {{ item.discountType.name }}
-                                        {% if item.discountType.mode == 'PERCENTAGE' %}
-                                            ({{ item.discountType.value }}%)
-                                        {% else %}
-                                            (₦{{ item.discountType.value|number_format }})
-                                        {% endif %}
-                                    </span>
-                                    {# What the money was actually taken from — the
-                                       rule's default, or this pupil's own choice. #}
-                                    {% if item.coversAllFeeItems %}
-                                        <span class="block mt-1 text-[11px] font-bold uppercase tracking-wide text-green-700">Grand total</span>
-                                    {% else %}
-                                        <span class="block mt-1 text-[11px] font-bold uppercase tracking-wide text-gray-400">Tuition only</span>
-                                    {% endif %}
-                                </td>
-                                {# A rule that reached the bill and one that did not look
-                                   identical in this table before. Say which is which, in
-                                   money, next to the pupil's current bill. #}
                                 {% set effect = effects[item.id] ?? null %}
-                                <td class="py-4 px-4 text-sm">
-                                    {% if effect is null %}
-                                        <span class="text-gray-400">—</span>
-                                    {% elseif effect.invoice is null %}
-                                        <span class="text-xs font-bold text-gray-600">No open bill</span>
-                                        <span class="block text-xs text-gray-400">Applies to the next bill.</span>
-                                    {% elseif effect.inSync %}
-                                        <span class="text-xs font-bold text-paid">
-                                            ₦{{ effect.gross|number_format(0) }} → ₦{{ effect.net|number_format(0) }}
+                                <tr class="hover:bg-ink-50">
+                                    <td class="px-4 py-3">
+                                        <span class="block font-semibold text-ink-900">{{ item.student.fullName }}</span>
+                                        <span class="block text-xs text-ink-500">{{ item.student.admissionNumber }}</span>
+                                    </td>
+                                    <td class="px-4 py-3 text-ink-700">
+                                        {{ item.student.currentClass ? item.student.currentClass.name : '—' }}
+                                    </td>
+                                    <td class="px-4 py-3">
+                                        <span class="block font-semibold text-ink-900">{{ item.discountType.name }}</span>
+                                        <span class="block text-xs text-ink-600">
+                                            {% if item.discountType.mode == 'PERCENTAGE' %}
+                                                {{ item.discountType.value|number_format(0) }}%
+                                            {% else %}
+                                                ₦{{ item.discountType.value|number_format(0) }}
+                                            {% endif %}
+                                            · {% if item.coversAllFeeItems %}Grand total{% else %}Tuition only{% endif %}
                                         </span>
-                                        <span class="block text-xs text-gray-500">
-                                            ₦{{ effect.discount|number_format(0) }} off bill {{ effect.invoice }}
-                                        </span>
-                                    {% else %}
-                                        <span class="text-xs font-bold text-pending">
-                                            Bill {{ effect.invoice }} still ₦{{ effect.total|number_format(0) }}
-                                        </span>
-                                        <span class="block text-xs text-gray-500">
-                                            Not applied yet — revoke and re-assign to re-price it.
-                                        </span>
-                                    {% endif %}
-                                </td>
-                                <td class="py-4 px-4 text-right">
-                                    <form method="post" action="{{ path('app_tenant_discount_remove', {'id': item.id}) }}" onsubmit="return confirm('Are you sure you want to revoke this scholarship for {{ item.student.fullName }}?');">
-                                        <button class="text-red-500 hover:text-red-700 text-xs font-bold border border-red-200 bg-red-50 px-3 py-1 rounded hover:bg-red-100 transition">
-                                            REVOKE
-                                        </button>
-                                    </form>
-                                </td>
-                            </tr>
-                            {% else %}
-                            <tr><td colspan="5" class="p-10 text-center text-gray-400 italic">No scholarships assigned yet.</td></tr>
+                                    </td>
+                                    {# A rule that reached the bill and one that did not look
+                                       identical in this table before. Say which is which, in
+                                       money, next to the pupil's current bill. #}
+                                    <td class="px-4 py-3">
+                                        {% if effect is null %}
+                                            <span class="text-ink-400">—</span>
+                                        {% elseif effect.invoice is null %}
+                                            <span class="block text-xs font-semibold text-ink-700">No open bill</span>
+                                            <span class="block text-xs text-ink-500">Applies to the next bill.</span>
+                                        {% elseif effect.inSync %}
+                                            <span class="block text-xs font-semibold text-paid">
+                                                ₦{{ effect.gross|number_format(0) }} → ₦{{ effect.net|number_format(0) }}
+                                            </span>
+                                            <span class="block text-xs text-ink-500">
+                                                ₦{{ effect.discount|number_format(0) }} off bill {{ effect.invoice }}
+                                            </span>
+                                        {% else %}
+                                            <span class="block text-xs font-semibold text-pending">
+                                                Bill {{ effect.invoice }} still ₦{{ effect.total|number_format(0) }}
+                                            </span>
+                                            <span class="block text-xs text-ink-500">
+                                                Not applied yet — revoke and re-assign to re-price it.
+                                            </span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="px-4 py-3 text-right">
+                                        <form method="post" action="{{ path('app_tenant_discount_remove', {id: item.id}) }}"
+                                              onsubmit="return confirm('Revoke this discount for {{ item.student.fullName|e('js') }}?');">
+                                            <button class="min-h-[44px] rounded-lg border border-failed/30 bg-failed/5 px-3 text-xs font-bold text-failed hover:bg-failed/10">
+                                                Revoke
+                                            </button>
+                                        </form>
+                                    </td>
+                                </tr>
                             {% endfor %}
                         </tbody>
                     </table>
                 </div>
-            </div>
-        </div>
-    </div>
+            {% endif %}
+        </section>
+    {% endif %}
+
+    <p class="mt-4 text-xs leading-relaxed text-ink-500">
+        One discount rule per {{ learner.singular }}. Revoking a rule puts open bills back to the full amount;
+        money already paid is never touched.
+    </p>
 </div>
 {% endblock %}

@@ -2,9 +2,10 @@
 
 namespace App\Entity\Tenant;
 
+use App\Repository\Tenant\StudentDiscountRepository;
 use Doctrine\ORM\Mapping as ORM;
 
-#[ORM\Entity]
+#[ORM\Entity(repositoryClass: StudentDiscountRepository::class)]
 #[ORM\Table(name: 'student_discount')]
 class StudentDiscount
 {

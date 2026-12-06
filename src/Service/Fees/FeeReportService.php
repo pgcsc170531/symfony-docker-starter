@@ -9,11 +9,11 @@ use App\Entity\Tenant\Invoice;
 use App\Entity\Tenant\Payment;
 use App\Entity\Tenant\Student;
 use App\Entity\Tenant\StudentAdvance;
-use App\Entity\Tenant\StudentDiscount;
 use App\Entity\Tenant\Term;
 use App\Repository\Tenant\ExpenseRepository;
 use App\Repository\Tenant\InvoiceRepository;
 use App\Repository\Tenant\PaymentRepository;
+use App\Repository\Tenant\StudentDiscountRepository;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -29,8 +29,34 @@ use Doctrine\ORM\EntityManagerInterface;
  */
 final class FeeReportService
 {
+    // ── Discount report states ──────────────────────────────────────────
+    // The award, the money and the wording are three different facts; these
+    // names are how the report says which one is wrong.
+    public const DISCOUNT_APPLIED  = 'applied';
+    public const DISCOUNT_UNBILLED = 'unbilled';
+    public const DISCOUNT_ZERO     = 'zero';
+    public const DISCOUNT_ORPHAN   = 'orphan';
+    public const DISCOUNT_RENAMED  = 'renamed';
+
+    /**
+     * Human labels for the states, used by the filter and the badges.
+     *
+     * @return array<string, string>
+     */
+    public static function discountStates(): array
+    {
+        return [
+            self::DISCOUNT_APPLIED  => 'Applied',
+            self::DISCOUNT_UNBILLED => 'Assigned — not billed',
+            self::DISCOUNT_ZERO     => 'Billed — nothing waived',
+            self::DISCOUNT_ORPHAN   => 'Invoice only (award removed)',
+            self::DISCOUNT_RENAMED  => 'Rule changed after billing',
+        ];
+    }
+
     public function __construct(
         private readonly InvoiceRepository $invoices,
+        private readonly StudentDiscountRepository $discounts,
         private readonly PaymentRepository $payments,
         private readonly ExpenseRepository $expenses,
         private readonly EntityManagerInterface $em,
@@ -398,89 +424,337 @@ final class FeeReportService
     }
 
     /**
-     * R7 — every scholarship/discount, what it actually waived, and which
-     * assignments never produced an invoice (a likely data-entry mistake).
+     * R7 — every scholarship/discount, what it actually waived, and the rows
+     * where the award and the bill disagree.
      *
-     * @return array{rows: array<int, array<string, mixed>>, totals: array{waived: float, beneficiaries: int, assigned: int, missingInvoice: int}}
+     * A discount exists in three places and they drift apart in real life:
+     * the AWARD (`student_discount` — entitlement now), the MONEY
+     * (`invoice.discount_applied` — what the bill took off) and the WORDING
+     * (`invoice.discount_label` — a snapshot of the rule name when the bill was
+     * priced). This report reconciles them and labels every row with a state,
+     * because "no discount" and "discount that silently produced ₦0" look
+     * identical in a plain total.
+     *
+     * Counting is by PUPIL, not by invoice: a term can hold a re-issued bill,
+     * and the bursar asks "who is on this rule", not "how many documents".
+     *
+     * @param array{rule?: int|string|null, classroom?: int|null, state?: string, q?: string} $filters
+     * @return array{
+     *     rows: list<array<string, mixed>>,
+     *     totals: array<string, mixed>,
+     *     breakdown: list<array<string, mixed>>
+     * }
      */
-    public function discountReport(Term $term): array
+    public function discountReport(?Term $term, array $filters = []): array
     {
-        $invoiceRows = $this->invoices->discountRowsForTerm($term);
-        $billedStudentIds = $this->invoices->studentIdsWithInvoiceForTerm($term);
+        // ── 1. The bills, grouped per pupil ────────────────────────────────
+        $bills = [];
+        foreach ($this->invoices->discountReportRows($term) as $row) {
+            $studentId = (int) $row['studentId'];
 
-        $byStudent = [];
-        foreach ($invoiceRows as $row) {
-            $byStudent[(int) $row['studentId']] = $row;
+            if (!isset($bills[$studentId])) {
+                $bills[$studentId] = [
+                    'pupil'           => trim($row['firstName'] . ' ' . $row['lastName']),
+                    'admissionNumber' => $row['admissionNumber'],
+                    'guardian'        => $row['guardian'],
+                    'phone'           => $row['phone'],
+                    'classId'         => null,
+                    'class'           => null,
+                    'applied'         => 0.0,
+                    'gross'           => 0.0,
+                    'net'             => 0.0,
+                    'paid'            => 0.0,
+                    'invoices'        => [],
+                    'labels'          => [],
+                    // A bill with real money against it can never be re-priced,
+                    // so its wording is history rather than a defect.
+                    'settled'         => true,
+                ];
+            }
+
+            $bill = &$bills[$studentId];
+
+            $discount = (float) $row['discount'];
+            $net = (float) $row['net'];
+            $paid = (float) $row['paid'];
+
+            if ($bill['classId'] === null && $row['classId'] !== null) {
+                $bill['classId'] = (int) $row['classId'];
+                $bill['class'] = $row['class'];
+            }
+
+            $bill['applied'] += $discount;
+            $bill['net'] += $net;
+            $bill['gross'] += $net + $discount;
+            $bill['paid'] += $paid;
+            $bill['invoices'][] = [
+                'id'       => (int) $row['invoiceId'],
+                'number'   => $row['invoiceNumber'],
+                'status'   => $row['status'],
+                'discount' => $discount,
+            ];
+
+            $label = trim((string) ($row['label'] ?? ''));
+            if ($label !== '') {
+                $bill['labels'][$label] = true;
+            }
+
+            if ((string) $row['status'] !== Invoice::STATUS_PAID || $paid <= 0.005) {
+                $bill['settled'] = false;
+            }
+
+            unset($bill);
         }
 
+        // ── 2. The awards, joined to those bills ───────────────────────────
         $rows = [];
-        $assignedIds = [];
+        $awarded = [];
 
-        foreach ($this->em->getRepository(StudentDiscount::class)->findAll() as $assignment) {
+        foreach ($this->discounts->findAllDetailed() as $assignment) {
             $student = $assignment->getStudent();
-            if ($student === null) {
+            if ($student === null || $student->getId() === null) {
                 continue;
             }
 
-            $id = (int) $student->getId();
-            $assignedIds[$id] = true;
+            $studentId = (int) $student->getId();
+            $awarded[$studentId] = true;
             $rule = $assignment->getDiscountType();
-            $invoice = $byStudent[$id] ?? null;
+            $bill = $bills[$studentId] ?? null;
+            $currentClass = $student->getCurrentClass();
 
-            $rows[] = [
-                'studentId'      => $id,
-                'pupil'          => $student->getFullName(),
+            $row = [
+                'studentId'       => $studentId,
+                'pupil'           => $student->getFullName(),
                 'admissionNumber' => $student->getAdmissionNumber(),
-                'guardian'       => $student->getGuardian()?->getFullName(),
-                'phone'          => $student->getGuardian()?->getPhoneNumber(),
-                'class'          => $invoice['class'] ?? null,
-                'rule'           => $rule?->getName() ?? 'Discount',
-                'mode'           => $rule?->getMode() ?? '—',
-                'value'          => $rule?->getValue() ?? '0',
-                'applied'        => $invoice ? (float) $invoice['discount'] : 0.0,
-                'invoiceId'      => $invoice['invoiceId'] ?? null,
-                'invoiceNumber'  => $invoice['invoiceNumber'] ?? null,
-                'billed'         => in_array($id, $billedStudentIds, true),
+                'guardian'        => $bill['guardian'] ?? $student->getGuardian()?->getFullName(),
+                'phone'           => $bill['phone'] ?? $student->getGuardian()?->getPhoneNumber(),
+                'classId'         => $bill['classId'] ?? $currentClass?->getId(),
+                'class'           => $bill['class'] ?? $currentClass?->getName(),
+                'ruleId'          => $rule?->getId(),
+                'rule'            => $rule?->getName() ?? 'Discount',
+                'mode'            => $rule?->getMode() ?? '—',
+                'value'           => $rule?->getValue() ?? '0',
+                'scope'           => $rule === null ? '—' : ($rule->isAppliesToAll() ? 'All fees' : 'Tuition'),
+                'applied'         => $bill['applied'] ?? 0.0,
+                'gross'           => $bill['gross'] ?? 0.0,
+                'net'             => $bill['net'] ?? 0.0,
+                'paid'            => $bill['paid'] ?? 0.0,
+                'invoiceCount'    => count($bill['invoices'] ?? []),
+                'invoices'        => $bill['invoices'] ?? [],
+                'billed'          => $bill !== null,
+                'billedAs'        => $bill ? implode(' · ', array_keys($bill['labels'])) : null,
             ];
+
+            // Does the bill's wording still name this rule? A rename (or an
+            // edit to the value) changes the label only on bills that were
+            // re-priced, so drift is computed once and shown as evidence.
+            $ruleName = $rule?->getName();
+            $row['labelDrift'] = false;
+            if ($bill !== null && $ruleName !== null && $ruleName !== '') {
+                foreach (array_keys($bill['labels']) as $label) {
+                    if (!str_starts_with($label, $ruleName . ' (')) {
+                        $row['labelDrift'] = true;
+                        break;
+                    }
+                }
+            }
+
+            $row['state'] = $this->discountState($row, $bill);
+
+            $rows[] = $row;
         }
 
-        // An invoice can carry a discount even if the assignment row was later
-        // removed. Show it rather than silently dropping real money.
-        foreach ($byStudent as $id => $row) {
-            if (isset($assignedIds[$id])) {
+        // ── 3. Bills that still carry a discount with no award behind it ───
+        // Removing an award does not rewrite an invoice that already went out.
+        // That money is real, so it is reported, never dropped.
+        foreach ($bills as $studentId => $bill) {
+            if (isset($awarded[$studentId]) || $bill['applied'] <= 0.005) {
                 continue;
             }
+
             $rows[] = [
-                'studentId'      => $id,
-                'pupil'          => trim($row['firstName'] . ' ' . $row['lastName']),
-                'admissionNumber' => $row['admissionNumber'],
-                'guardian'       => $row['guardian'],
-                'phone'          => $row['phone'],
-                'class'          => $row['class'],
-                'rule'           => 'Applied on invoice',
-                'mode'           => '—',
-                'value'          => '0',
-                'applied'        => (float) $row['discount'],
-                'invoiceId'      => $row['invoiceId'],
-                'invoiceNumber'  => $row['invoiceNumber'],
-                'billed'         => true,
+                'studentId'       => $studentId,
+                'pupil'           => $bill['pupil'],
+                'admissionNumber' => $bill['admissionNumber'],
+                'guardian'        => $bill['guardian'],
+                'phone'           => $bill['phone'],
+                'classId'         => $bill['classId'],
+                'class'           => $bill['class'],
+                'ruleId'          => null,
+                'rule'            => 'Invoice only',
+                'mode'            => '—',
+                'value'           => '0',
+                'scope'           => '—',
+                'applied'         => $bill['applied'],
+                'gross'           => $bill['gross'],
+                'net'             => $bill['net'],
+                'paid'            => $bill['paid'],
+                'invoiceCount'    => count($bill['invoices']),
+                'invoices'        => $bill['invoices'],
+                'billed'          => true,
+                'billedAs'        => implode(' · ', array_keys($bill['labels'])),
+                'labelDrift'      => $bill['labels'] !== [],
+                'state'           => self::DISCOUNT_ORPHAN,
             ];
         }
 
-        usort($rows, static fn (array $a, array $b): int => $b['applied'] <=> $a['applied']);
+        // ── 4. Filters ─────────────────────────────────────────────────────
+        $classroom = isset($filters['classroom']) ? (int) $filters['classroom'] : 0;
+        $state = (string) ($filters['state'] ?? '');
+        $query = trim((string) ($filters['q'] ?? ''));
+        $needle = $query !== '' ? mb_strtolower($query) : null;
+        $ruleFilter = $filters['rule'] ?? null;
 
-        $waived = array_sum(array_column($rows, 'applied'));
-        $beneficiaries = count(array_filter($rows, static fn (array $r): bool => $r['applied'] > 0));
+        // Everything except the rule is applied before the breakdown, so the
+        // per-rule table always describes the same population as the list.
+        $scoped = array_values(array_filter($rows, static function (array $row) use ($classroom, $state, $needle): bool {
+            if ($classroom > 0 && (int) ($row['classId'] ?? 0) !== $classroom) {
+                return false;
+            }
+            if ($state !== '' && $row['state'] !== $state) {
+                return false;
+            }
+            if ($needle !== null) {
+                $haystack = mb_strtolower(implode(' ', array_filter([
+                    $row['pupil'],
+                    $row['admissionNumber'],
+                    $row['guardian'],
+                    $row['rule'],
+                ])));
+                if (!str_contains($haystack, $needle)) {
+                    return false;
+                }
+            }
+
+            return true;
+        }));
+
+        $breakdown = $this->discountBreakdown($scoped);
+
+        $filtered = array_values(array_filter($scoped, static function (array $row) use ($ruleFilter): bool {
+            if ($ruleFilter === null || $ruleFilter === '') {
+                return true;
+            }
+            if ($ruleFilter === 'none') {
+                return $row['ruleId'] === null;
+            }
+
+            return (int) $row['ruleId'] === (int) $ruleFilter;
+        }));
+
+        usort($filtered, static function (array $a, array $b): int {
+            $byAmount = $b['applied'] <=> $a['applied'];
+
+            return $byAmount !== 0 ? $byAmount : strcasecmp($a['pupil'], $b['pupil']);
+        });
+
+        // ── 5. Totals ──────────────────────────────────────────────────────
+        $waived = round(array_sum(array_column($filtered, 'applied')), 2);
+        $gross = round(array_sum(array_column($filtered, 'gross')), 2);
+        $countState = static fn (string $want): int => count(array_filter(
+            $filtered,
+            static fn (array $row): bool => $row['state'] === $want
+        ));
 
         return [
-            'rows'   => $rows,
-            'totals' => [
-                'waived'         => $waived,
-                'beneficiaries'  => $beneficiaries,
-                'assigned'       => count($rows),
-                'missingInvoice' => count(array_filter($rows, static fn (array $r): bool => !$r['billed'])),
+            'rows'      => $filtered,
+            'breakdown' => $breakdown,
+            'totals'    => [
+                'waived'      => $waived,
+                'gross'       => $gross,
+                'pupils'      => count($filtered),
+                'awarded'     => count(array_filter($filtered, static fn (array $row): bool => $row['ruleId'] !== null)),
+                'billed'      => count(array_filter($filtered, static fn (array $row): bool => $row['billed'])),
+                'unbilled'    => $countState(self::DISCOUNT_UNBILLED),
+                'zero'        => $countState(self::DISCOUNT_ZERO),
+                'orphans'     => $countState(self::DISCOUNT_ORPHAN),
+                'renamed'     => $countState(self::DISCOUNT_RENAMED),
+                // What the waiver actually cost as a share of the bills it
+                // touched — "₦120k waived" means nothing without "out of what".
+                'effectiveRate' => $gross > 0.005 ? round($waived / $gross * 100, 1) : null,
             ],
         ];
+    }
+
+    /**
+     * Per-rule totals for the breakdown table.
+     *
+     * Keyed on rule id, with invoice-only rows collapsed into one "none"
+     * group, so a deleted award still has a line instead of vanishing.
+     *
+     * @param list<array<string, mixed>> $rows
+     * @return list<array<string, mixed>>
+     */
+    private function discountBreakdown(array $rows): array
+    {
+        $groups = [];
+        $totalWaived = 0.0;
+
+        foreach ($rows as $row) {
+            $key = $row['ruleId'] === null ? 'none' : 'rule-' . $row['ruleId'];
+
+            if (!isset($groups[$key])) {
+                $groups[$key] = [
+                    'key'    => $key,
+                    'ruleId' => $row['ruleId'],
+                    'rule'   => $row['rule'],
+                    'mode'   => $row['mode'],
+                    'value'  => $row['value'],
+                    'scope'  => $row['scope'],
+                    'pupils' => 0,
+                    'billed' => 0,
+                    'waived' => 0.0,
+                    'share'  => null,
+                ];
+            }
+
+            $groups[$key]['pupils']++;
+            if ($row['billed']) {
+                $groups[$key]['billed']++;
+            }
+            $groups[$key]['waived'] += $row['applied'];
+            $totalWaived += $row['applied'];
+        }
+
+        foreach ($groups as &$group) {
+            $group['waived'] = round($group['waived'], 2);
+            $group['share'] = $totalWaived > 0.005 ? round($group['waived'] / $totalWaived * 100, 1) : null;
+        }
+        unset($group);
+
+        $groups = array_values($groups);
+        usort($groups, static fn (array $a, array $b): int => $b['waived'] <=> $a['waived']);
+
+        return $groups;
+    }
+
+    /**
+     * Classify one award+bill pair.
+     *
+     * Order matters: "no bill" beats "nothing waived", because an unbilled pupil
+     * has no waiver *yet* — a zero-waiver row is a bill that exists and was not
+     * reduced, which is a different problem.
+     *
+     * @param array<string, mixed>      $row
+     * @param array<string, mixed>|null $bill
+     */
+    private function discountState(array $row, ?array $bill): string
+    {
+        if ($bill === null) {
+            return self::DISCOUNT_UNBILLED;
+        }
+
+        if (($row['applied'] ?? 0.0) <= 0.005) {
+            return self::DISCOUNT_ZERO;
+        }
+
+        // Editing a rule re-prices open bills only. On a settled bill the old
+        // wording is a record of what the family was told, not an error.
+        if (!$bill['settled'] && ($row['labelDrift'] ?? false)) {
+            return self::DISCOUNT_RENAMED;
+        }
+
+        return self::DISCOUNT_APPLIED;
     }
 
     /**

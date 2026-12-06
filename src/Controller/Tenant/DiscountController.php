@@ -7,6 +7,7 @@ use App\Entity\Tenant\StudentDiscount;
 use App\Entity\Tenant\Student;
 use App\Form\DiscountTypeForm;
 use App\Form\StudentDiscountAssignmentType;
+use App\Repository\Tenant\StudentDiscountRepository;
 use App\Service\Finance\DiscountRepricer;
 use App\Service\Wording\LearnerWording;
 use Doctrine\ORM\EntityManagerInterface;
@@ -23,6 +24,7 @@ class DiscountController extends AbstractController
 {
     public function __construct(
         private readonly DiscountRepricer $repricer,
+        private readonly StudentDiscountRepository $discounts,
         private readonly LearnerWording $wording,
     ) {
     }
@@ -137,10 +139,18 @@ class DiscountController extends AbstractController
     #[Route('/assign', name: 'app_tenant_discount_assign', methods: ['GET', 'POST'])]
     public function assign(Request $request, EntityManagerInterface $em): Response
     {
-        // A. Handle Student Search
-        $searchQuery = $request->query->get('q');
+        // The board is two jobs, so it is two tabs: find-and-assign, and the
+        // register of everything currently awarded. Same word `q` is used for
+        // both searches, so the tab decides what it means.
+        $tab = (string) $request->query->get('tab', 'form');
+        if (!in_array($tab, ['form', 'list'], true)) {
+            $tab = 'form';
+        }
+
+        // A. Handle Student Search (form tab only)
+        $searchQuery = $tab === 'form' ? trim((string) $request->query->get('q', '')) : '';
         $searchResults = [];
-        if ($searchQuery) {
+        if ($searchQuery !== '') {
             $searchResults = $em->getRepository(Student::class)
                 ->createQueryBuilder('s')
                 ->where('s.firstName LIKE :q OR s.middleName LIKE :q OR s.lastName LIKE :q OR s.admissionNumber LIKE :q')
@@ -156,8 +166,10 @@ class DiscountController extends AbstractController
         $form = null;
 
         if ($selectedStudentId) {
+            // Picking a pupil is a form-tab act, whatever tab the link came from.
+            $tab = 'form';
             $selectedStudent = $em->getRepository(Student::class)->find($selectedStudentId);
-            
+
             if ($selectedStudent) {
                 // Create the form ONLY if a student is selected
                 $assignment = new StudentDiscount();
@@ -174,23 +186,55 @@ class DiscountController extends AbstractController
 
                     if ($exists) {
                         $this->addFlash('error', 'This student already has a discount. Remove it first.');
-                    } else {
-                        $em->persist($assignment);
-                        $em->flush();
-                        $this->addFlash('success', "Discount assigned to {$selectedStudent->getFirstName()}.");
-                        $this->flashReprice($this->repricer->repriceOpenInvoices($selectedStudent), 'assign');
+
+                        return $this->redirectToRoute('app_tenant_discount_assign', [
+                            'tab'        => 'form',
+                            'student_id' => $selectedStudent->getId(),
+                        ]);
                     }
-                    // Clear selection after saving
-                    return $this->redirectToRoute('app_tenant_discount_assign');
+
+                    $em->persist($assignment);
+                    $em->flush();
+                    $this->addFlash('success', "Discount assigned to {$selectedStudent->getFirstName()}.");
+                    $this->flashReprice($this->repricer->repriceOpenInvoices($selectedStudent), 'assign');
+
+                    // Land on the register so the bursar sees the new row in place.
+                    return $this->redirectToRoute('app_tenant_discount_assign', ['tab' => 'list']);
                 }
             }
         }
 
-        // C. List Active Scholarships (Always visible)
-        $activeDiscounts = $em->getRepository(StudentDiscount::class)->findAll();
+        // C. The register of awards, searchable on the list tab
+        $listQuery = $tab === 'list' ? trim((string) $request->query->get('q', '')) : '';
+        $activeDiscounts = $this->discounts->findAllDetailed();
+        $totalDiscounts = count($activeDiscounts);
+
+        if ($listQuery !== '') {
+            $needle = mb_strtolower($listQuery);
+            $activeDiscounts = array_values(array_filter(
+                $activeDiscounts,
+                static function (StudentDiscount $discount) use ($needle): bool {
+                    $student = $discount->getStudent();
+                    $rule = $discount->getDiscountType();
+
+                    // One box, four things people actually type: the pupil, the
+                    // admission number, the class, or the rule's name.
+                    $haystack = mb_strtolower(implode(' ', array_filter([
+                        $student?->getFullName(),
+                        $student?->getAdmissionNumber(),
+                        $student?->getCurrentClass()?->getName(),
+                        $rule?->getName(),
+                        $student?->getGuardian()?->getFullName(),
+                    ])));
+
+                    return str_contains($haystack, $needle);
+                }
+            ));
+        }
 
         // Every row carries the pupil's actual bill, because a rule that never
-        // reached the invoice looks identical to one that did.
+        // reached the invoice looks identical to one that did. Only the rows on
+        // screen need it — the search must not pay for the ones hidden.
         $effects = [];
         foreach ($activeDiscounts as $activeDiscount) {
             $discountedStudent = $activeDiscount->getStudent();
@@ -200,12 +244,15 @@ class DiscountController extends AbstractController
         }
 
         return $this->render('tenant/discount/assign.html.twig', [
-            'form' => $form ? $form->createView() : null, // Only pass form if student selected
-            'searchResults' => $searchResults,
-            'searchQuery' => $searchQuery,
-            'selectedStudent' => $selectedStudent,
-            'activeDiscounts' => $activeDiscounts,
-            'effects' => $effects,
+            'tab'              => $tab,
+            'form'             => $form ? $form->createView() : null, // Only pass form if student selected
+            'searchResults'    => $searchResults,
+            'searchQuery'      => $searchQuery,
+            'listQuery'        => $listQuery,
+            'selectedStudent'  => $selectedStudent,
+            'activeDiscounts'  => $activeDiscounts,
+            'totalDiscounts'   => $totalDiscounts,
+            'effects'          => $effects,
         ]);
     }
 
@@ -224,7 +271,7 @@ class DiscountController extends AbstractController
             $this->flashReprice($this->repricer->repriceOpenInvoices($student), 'remove');
         }
 
-        return $this->redirectToRoute('app_tenant_discount_assign');
+        return $this->redirectToRoute('app_tenant_discount_assign', ['tab' => 'list']);
     }
 
     /**

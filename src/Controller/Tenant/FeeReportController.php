@@ -4,6 +4,7 @@ namespace App\Controller\Tenant;
 
 use App\Entity\Tenant\Application;
 use App\Entity\Tenant\Classroom;
+use App\Entity\Tenant\DiscountType;
 use App\Entity\Tenant\Expense;
 use App\Entity\Tenant\ExpenseCategory;
 use App\Entity\Tenant\Invoice;
@@ -463,19 +464,91 @@ final class FeeReportController extends AbstractController
         return $this->redirectToRoute('app_tenant_report_profit_loss', $params);
     }
 
+    /**
+     * R7 — discounts & waivers, filterable by rule.
+     *
+     * "All terms" is a scope, not a term: the select submits the literal `all`,
+     * and `currentTerm()` would otherwise quietly fall back to the active term.
+     * A rule is assigned once but billed every term, so the lifetime view is a
+     * question the bursar actually asks.
+     */
     #[Route('/discounts', name: 'app_tenant_report_discounts', methods: ['GET'])]
     public function discounts(Request $request): Response
     {
-        $term = $this->currentTerm($request);
+        $allTerms = (string) $request->query->get('term', '') === 'all';
+        $term = $allTerms ? null : $this->currentTerm($request);
+
+        $rawRule = (string) $request->query->get('rule', '');
+        $filters = [
+            // `none` is the invoice-only bucket: real money with no award behind it.
+            'rule'      => $rawRule === 'none'
+                ? 'none'
+                : ((int) $rawRule > 0 ? (int) $rawRule : null),
+            'classroom' => $this->selectedClassroom($request)?->getId(),
+            'state'     => (string) $request->query->get('state', ''),
+            'q'         => trim((string) $request->query->get('q', '')),
+        ];
+
+        $data = $this->reports->discountReport($term, $filters);
+
+        if ($request->query->get('format') === 'csv') {
+            return $this->discountCsv($term, $data);
+        }
 
         return $this->render('tenant/report/fees/discounts.html.twig', [
-            'term'  => $term,
-            'terms' => $this->terms(),
-            'data'  => $term ? $this->reports->discountReport($term) : [
-                'rows'   => [],
-                'totals' => ['waived' => 0.0, 'beneficiaries' => 0, 'assigned' => 0, 'missingInvoice' => 0],
-            ],
+            'term'     => $term,
+            'allTerms' => $allTerms,
+            'terms'    => $this->terms(),
+            'data'     => $data,
+            'rules'    => $this->em->getRepository(DiscountType::class)->findBy([], ['name' => 'ASC']),
+            'classes'  => $this->em->getRepository(Classroom::class)->findBy([], ['name' => 'ASC']),
+            'filters'  => $filters,
+            'states'   => FeeReportService::discountStates(),
         ]);
+    }
+
+    /**
+     * The discount report as a spreadsheet — same rows, same filters.
+     *
+     * @param array{rows: list<array<string, mixed>>} $data
+     */
+    private function discountCsv(?Term $term, array $data): StreamedResponse
+    {
+        $labels = FeeReportService::discountStates();
+        $period = $term !== null
+            ? trim(($term->getSession()?->getName() ?? '') . ' ' . $term->getName())
+            : 'All terms';
+
+        return $this->csv(
+            sprintf(
+                'discounts-%s-%s.csv',
+                $term !== null ? 'term-' . $term->getId() : 'all-terms',
+                (new \DateTimeImmutable())->format('Y-m-d')
+            ),
+            [
+                'Pupil', 'Admission no.', 'Class', 'Guardian', 'Phone', 'Rule', 'Mode',
+                'Value', 'Scope', 'Waived', 'Bill gross', 'Bill net', 'Invoice(s)',
+                'State', 'Billed as', 'Period',
+            ],
+            array_map(static fn (array $row): array => [
+                $row['pupil'],
+                $row['admissionNumber'] ?? '',
+                $row['class'] ?? '',
+                $row['guardian'] ?? '',
+                $row['phone'] ?? '',
+                $row['rule'],
+                $row['mode'],
+                $row['value'],
+                $row['scope'],
+                number_format((float) $row['applied'], 2, '.', ''),
+                number_format((float) $row['gross'], 2, '.', ''),
+                number_format((float) $row['net'], 2, '.', ''),
+                implode(' ', array_column($row['invoices'], 'number')),
+                $labels[$row['state']] ?? $row['state'],
+                $row['billedAs'] ?? '',
+                $period,
+            ], $data['rows']),
+        );
     }
 
     #[Route('/application-fees', name: 'app_tenant_report_application_fees', methods: ['GET'])]

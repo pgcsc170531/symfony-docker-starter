@@ -5,6 +5,7 @@ namespace App\Tests\Service\Fees;
 use App\Repository\Tenant\ExpenseRepository;
 use App\Repository\Tenant\InvoiceRepository;
 use App\Repository\Tenant\PaymentRepository;
+use App\Repository\Tenant\StudentDiscountRepository;
 use App\Service\Fees\FeeReportService;
 use App\Entity\Tenant\Classroom;
 use App\Entity\Tenant\Term;
@@ -34,7 +35,7 @@ final class FeeReportServiceTest extends TestCase
             ['studentId' => 4, 'pupil' => 'Cleared Pupil', 'admissionNumber' => 'A4', 'class' => 'JSS 1A', 'guardianId' => 9, 'guardian' => 'Mr Cleared', 'phone' => '08039999999', 'invoiced' => 10000.0, 'paid' => 10000.0, 'outstanding' => 0.0],
         ]);
 
-        $service = new FeeReportService($invoices, $payments, $expenses, $em);
+        $service = new FeeReportService($invoices, $this->createStub(StudentDiscountRepository::class), $payments, $expenses, $em);
         $rows = $service->guardianDebtors(new \App\Entity\Tenant\Term());
 
         self::assertCount(2, $rows, 'Only families with a balance should be returned.');
@@ -64,6 +65,7 @@ final class FeeReportServiceTest extends TestCase
 
         $service = new FeeReportService(
             $invoices,
+            $this->createStub(StudentDiscountRepository::class),
             $this->createStub(PaymentRepository::class),
             $this->createStub(ExpenseRepository::class),
             $this->createStub(EntityManagerInterface::class),

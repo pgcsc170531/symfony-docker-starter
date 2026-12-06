@@ -331,18 +331,31 @@ class InvoiceRepository extends ServiceEntityRepository
     }
 
     /**
-     * Invoices with a discount recorded, for the R7 report.
+     * The academic bills behind the R7 discount report.
+     *
+     * Deliberately returns EVERY academic invoice in scope, not only the ones
+     * with a discount. "Rule assigned, invoice raised, nothing taken off" is a
+     * state the report has to show — a tuition-only rule billed against a bill
+     * of levies only produces exactly that, and filtering on
+     * `discount_applied > 0` here made it invisible.
+     *
+     * A null term means every term, for the "All terms" scope.
+     *
+     * `total_amount` is NET of `discount_applied`; gross is net + discount.
      *
      * @return array<int, array<string, mixed>>
      */
-    public function discountRowsForTerm(Term $term): array
+    public function discountReportRows(?Term $term): array
     {
-        return $this->createQueryBuilder('i')
+        $qb = $this->createQueryBuilder('i')
             ->select(
                 'i.id AS invoiceId',
                 'i.invoiceNumber AS invoiceNumber',
                 'i.discountApplied AS discount',
+                'i.discountLabel AS label',
                 'i.totalAmount AS net',
+                'i.paidAmount AS paid',
+                'i.status AS status',
                 'i.createdAt AS createdAt',
                 's.id AS studentId',
                 's.firstName AS firstName',
@@ -350,34 +363,21 @@ class InvoiceRepository extends ServiceEntityRepository
                 's.admissionNumber AS admissionNumber',
                 'g.fullName AS guardian',
                 'g.phoneNumber AS phone',
+                'c.id AS classId',
                 'c.name AS class'
             )
             ->join('i.student', 's')
             ->leftJoin('s.guardian', 'g')
             ->leftJoin('i.classroom', 'c')
-            ->andWhere('i.term = :term')
             ->andWhere('i.type = :type')
-            ->andWhere('i.discountApplied > 0')
-            ->setParameter('term', $term)
             ->setParameter('type', Invoice::TYPE_ACADEMIC)
-            ->orderBy('i.discountApplied', 'DESC')
-            ->getQuery()
-            ->getArrayResult();
-    }
+            ->orderBy('i.id', 'ASC');
 
-    /** @return int[] */
-    public function studentIdsWithInvoiceForTerm(Term $term): array
-    {
-        $rows = $this->createQueryBuilder('i')
-            ->select('IDENTITY(i.student) AS studentId')
-            ->andWhere('i.term = :term')
-            ->andWhere('i.type = :type')
-            ->setParameter('term', $term)
-            ->setParameter('type', Invoice::TYPE_ACADEMIC)
-            ->getQuery()
-            ->getArrayResult();
+        if ($term !== null) {
+            $qb->andWhere('i.term = :term')->setParameter('term', $term);
+        }
 
-        return array_map(static fn (array $row): int => (int) $row['studentId'], $rows);
+        return $qb->getQuery()->getArrayResult();
     }
 
     /**
