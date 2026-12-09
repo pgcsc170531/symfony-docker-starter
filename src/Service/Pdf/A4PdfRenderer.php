@@ -52,15 +52,27 @@ final class A4PdfRenderer
     }
 
     /**
+     * The one landscape document in the product: the class broadsheet, whose
+     * subject grid cannot be read on a portrait sheet. Everything else stays
+     * portrait through {@see render()}.
+     *
+     * @param array<string, mixed> $context
+     */
+    public function renderLandscape(string $template, array $context): string
+    {
+        return $this->renderHtml($this->twig->render($template, $context), 'landscape');
+    }
+
+    /**
      * Render already-built HTML. Useful when the caller had to assemble the
      * document itself (for example a merged multi-section report).
      */
-    public function renderHtml(string $html): string
+    public function renderHtml(string $html, string $orientation = 'portrait'): string
     {
         $options = new Options();
         $options->setDefaultFont('DejaVu Sans');
         $options->setDefaultPaperSize('A4');
-        $options->setDefaultPaperOrientation('portrait');
+        $options->setDefaultPaperOrientation($orientation);
         $options->setDefaultMediaType('print');
         $options->setIsRemoteEnabled(false);
         $options->setIsJavascriptEnabled(false);
@@ -73,7 +85,8 @@ final class A4PdfRenderer
         // Explicit A4 box. `@page { size: A4 }` in the template agrees with this;
         // if the two ever disagree Dompdf silently keeps the smaller of the two,
         // which is how a document ends up looking like a narrow strip on a sheet.
-        $dompdf->setPaper([0, 0, (float) self::A4[0], (float) self::A4[1]], 'portrait');
+        $size = $orientation === 'landscape' ? ['841.89', '595.28'] : self::A4;
+        $dompdf->setPaper([0, 0, (float) $size[0], (float) $size[1]], $orientation);
         $dompdf->render();
 
         return (string) $dompdf->output();

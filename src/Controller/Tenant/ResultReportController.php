@@ -13,6 +13,7 @@ use App\Entity\Tenant\ReportArchive;
 use App\Entity\Tenant\ResultApproval;
 use App\Entity\Tenant\ResultComponentScore;
 use App\Entity\Tenant\ResultPrint;
+use App\Entity\Tenant\School;
 use App\Entity\Tenant\Session;
 use App\Entity\Tenant\Staff;
 use App\Entity\Tenant\Student;
@@ -31,6 +32,7 @@ use App\Service\Results\ResultCompletion;
 use App\Service\Results\ResultMailer;
 use App\Service\Results\ResultSheetBuilder;
 use App\Service\Results\TranscriptPdfRenderer;
+use App\Service\Pdf\A4PdfRenderer;
 use App\Service\Subjects\PupilSubjects;use App\Service\SchoolLife\TermRelease;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -58,6 +60,7 @@ class ResultReportController extends AbstractController
         private AssessmentSchemeResolver $schemes,
         private PupilSubjects $pupils,
         private ResultCompletion $completion,
+        private A4PdfRenderer $pdf,
     ) {
     }
 
@@ -122,10 +125,10 @@ class ResultReportController extends AbstractController
     #[IsGranted('ROLE_TEACHER')]
     public function formTeacherIndex(): Response
     {
-        $staff = $this->getStaff();
-        $assignments = $this->em->getRepository(FormTeacher::class)->findBy(['staff' => $staff], ['term' => 'ASC']);
-
-        return $this->render('tenant/reports/form_teacher_index.html.twig', ['assignments' => $assignments]);
+        // Superseded by the class broadsheet screens: one sheet, one template,
+        // one place to fix. Kept as a redirect so old bookmarks and the printed
+        // staff manual still land somewhere useful.
+        return $this->redirectToRoute('app_tenant_report_broadsheet_index');
     }
 
     #[Route('/form-teacher/{id}', name: 'app_tenant_report_form_teacher_show')]
@@ -133,43 +136,159 @@ class ResultReportController extends AbstractController
     public function formTeacherShow(FormTeacher $assignment): Response
     {
         $staff = $this->getStaff();
-        if ($assignment->getStaff()->getId() !== $staff->getId() && !$this->isGranted('ROLE_ADMIN')) {
+        if ($assignment->getStaff()?->getId() !== $staff->getId() && !$this->isGranted('ROLE_ADMIN')) {
             throw $this->createAccessDeniedException();
         }
 
-        return $this->renderBroadsheet($assignment->getClassroom(), $assignment->getTerm(), false);
+        return $this->redirectToRoute('app_tenant_report_broadsheet_show', [
+            'classroom' => $assignment->getClassroom()?->getId(),
+            'term' => $assignment->getTerm()?->getId(),
+        ]);
     }
 
     // ------------------------------------------------------------
     // 21b. Class broadsheet for the head teacher
     // ------------------------------------------------------------
 
+    /**
+     * Which class broadsheets this user can open.
+     *
+     * The head teacher sees every class for the session's active term. A form
+     * teacher sees exactly the classes she holds, for exactly the terms she
+     * holds them for — the assignment is the permission, so there is nothing
+     * extra to check when the sheet opens.
+     */
     #[Route('/broadsheets', name: 'app_tenant_report_broadsheet_index')]
-    #[IsGranted('ROLE_ADMIN')]
+    #[IsGranted('ROLE_TEACHER')]
     public function broadsheetIndex(Request $request): Response
     {
-        $sessions = $this->em->getRepository(Session::class)->findBy([], ['id' => 'DESC']);
+        $isAdmin = $this->isGranted('ROLE_ADMIN');
+        $assignments = $isAdmin
+            ? []
+            : $this->em->getRepository(FormTeacher::class)->findBy(['staff' => $this->getStaff()]);
+
+        $byId = [];
+        if ($isAdmin) {
+            foreach ($this->em->getRepository(Session::class)->findBy([], ['id' => 'DESC']) as $session) {
+                $byId[$session->getId()] = $session;
+            }
+        } else {
+            foreach ($assignments as $assignment) {
+                $session = $assignment->getTerm()?->getSession();
+                if ($session) {
+                    $byId[$session->getId()] = $session;
+                }
+            }
+        }
+        $sessions = array_values($byId);
+        usort($sessions, static fn (Session $a, Session $b): int => (int) $b->getId() <=> (int) $a->getId());
+
         $sessionId = (int) $request->query->get('session', 0);
-        $session = $sessionId > 0
-            ? $this->em->getRepository(Session::class)->find($sessionId)
-            : ($sessions[0] ?? null);
-        $term = $session ? $this->activeTerm($session) : null;
+        $session = $sessionId > 0 ? ($byId[$sessionId] ?? null) : ($sessions[0] ?? null);
+
+        $entries = [];
+        $term = null;
+        if ($session) {
+            if ($isAdmin) {
+                $term = $this->activeTerm($session);
+                foreach ($term ? $this->em->getRepository(Classroom::class)->findBy([], ['name' => 'ASC']) : [] as $classroom) {
+                    $entries[] = ['classroom' => $classroom, 'term' => $term];
+                }
+            } else {
+                foreach ($assignments as $assignment) {
+                    $assignmentTerm = $assignment->getTerm();
+                    $classroom = $assignment->getClassroom();
+                    if (!$assignmentTerm || !$classroom || $assignmentTerm->getSession()?->getId() !== $session->getId()) {
+                        continue;
+                    }
+                    $entries[(int) $classroom->getId()] = ['classroom' => $classroom, 'term' => $assignmentTerm];
+                }
+                $entries = array_values($entries);
+                usort($entries, static fn (array $a, array $b): int => strcasecmp($a['classroom']->getName() ?? '', $b['classroom']->getName() ?? ''));
+                $term = $entries[0]['term'] ?? null;
+            }
+        }
 
         return $this->render('tenant/reports/broadsheet_index.html.twig', [
             'sessions' => $sessions,
             'session' => $session,
             'term' => $term,
-            'classrooms' => $term
-                ? $this->em->getRepository(Classroom::class)->findBy([], ['name' => 'ASC'])
-                : [],
+            'entries' => $entries,
+            'isAdmin' => $isAdmin,
         ]);
     }
 
     #[Route('/broadsheets/{classroom}', name: 'app_tenant_report_broadsheet_show')]
-    #[IsGranted('ROLE_ADMIN')]
+    #[IsGranted('ROLE_TEACHER')]
     public function broadsheetShow(Classroom $classroom, Request $request): Response
     {
-        return $this->renderBroadsheet($classroom, $this->termFromRequest($request), true);
+        $term = $this->termFromRequest($request);
+        $this->assertBroadsheetAccess($classroom, $term);
+
+        return $this->renderBroadsheet($classroom, $term, $this->isGranted('ROLE_ADMIN'));
+    }
+
+    /**
+     * The broadsheet on paper: A4 landscape, every subject's CA total, exam,
+     * total and grade, with the class rank. The only landscape document in the
+     * product — a 40 × 10 subject grid cannot be read on portrait A4.
+     */
+    #[Route('/broadsheets/{classroom}/pdf', name: 'app_tenant_report_broadsheet_pdf', methods: ['GET'])]
+    #[IsGranted('ROLE_TEACHER')]
+    public function broadsheetPdf(Classroom $classroom, Request $request): Response
+    {
+        set_time_limit(60);
+        ini_set('memory_limit', '512M');
+
+        $term = $this->termFromRequest($request);
+        $this->assertBroadsheetAccess($classroom, $term);
+
+        $data = $this->buildBroadsheet($classroom, $term);
+        $school = $this->em->getRepository(School::class)->findOneBy([]);
+
+        $pdf = $this->pdf->renderLandscape('tenant/reports/pdf/broadsheet.pdf.twig', [
+            'classroom' => $classroom,
+            'term' => $term,
+            'classSubjects' => $data['classSubjects'],
+            'columns' => $data['columns'],
+            'showPractical' => $data['showPractical'],
+            'rows' => $data['rows'],
+            'maxima' => $data['maxima'],
+            'classAverage' => $data['classAverage'],
+            'school' => $school,
+            'logo' => $this->pdf->uploadedImageDataUri($school?->getLogoFilename()),
+            'generated_at' => new \DateTimeImmutable(),
+        ]);
+
+        return new Response($pdf, Response::HTTP_OK, [
+            'Content-Type' => 'application/pdf',
+            'Content-Length' => (string) strlen($pdf),
+            'Content-Disposition' => sprintf(
+                'attachment; filename="broadsheet-%s-%s.pdf"',
+                $this->slugify((string) $classroom->getName()),
+                $this->slugify((string) $term->getName())
+            ),
+            'Cache-Control' => 'private, no-cache, must-revalidate',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    private function assertBroadsheetAccess(Classroom $classroom, Term $term): void
+    {
+        if ($this->isGranted('ROLE_ADMIN')) {
+            return;
+        }
+
+        $staff = $this->getStaff();
+        $assignment = $this->em->getRepository(FormTeacher::class)->findOneBy([
+            'staff' => $staff,
+            'classroom' => $classroom,
+            'term' => $term,
+        ]);
+
+        if (!$assignment) {
+            throw $this->createAccessDeniedException('Only the form teacher or the head teacher can download this broadsheet.');
+        }
     }
 
     private function renderBroadsheet(Classroom $classroom, Term $term, bool $adminView): Response
@@ -180,6 +299,8 @@ class ResultReportController extends AbstractController
             'classroom' => $classroom,
             'term' => $term,
             'classSubjects' => $data['classSubjects'],
+            'columns' => $data['columns'],
+            'showPractical' => $data['showPractical'],
             'rows' => $data['rows'],
             'maxima' => $data['maxima'],
             'classAverage' => $data['classAverage'],
@@ -197,6 +318,7 @@ class ResultReportController extends AbstractController
      *
      * @return array{
      *     classSubjects: list<ClassSubject>,
+     *     columns: array<int, list<array{component: string, label: string, max: int}>>,
      *     rows: list<array<string, mixed>>,
      *     maxima: array<int, float>,
      *     classAverage: int|null
@@ -220,15 +342,27 @@ class ResultReportController extends AbstractController
         ));
 
         $maxima = [];
+        $columns = [];
         $scores = [];
         foreach ($classSubjects as $cs) {
             $csId = (int) $cs->getId();
-            $maxima[$csId] = $this->schemes->maximum($this->schemes->resolve($classroom, $cs, $term));
+            $scheme = $this->schemes->resolve($classroom, $cs, $term);
+            $maxima[$csId] = $this->schemes->maximum($scheme);
+            $columns[$csId] = $this->schemes->columns($scheme);
             $scores[$csId] = $this->scoresByStudent($cs, $term);
         }
 
         $rows = [];
         $averages = [];
+        $showPractical = false;
+        foreach ($classSubjects as $cs) {
+            foreach ($columns[(int) $cs->getId()] as $column) {
+                if ($column['component'] === 'practical') {
+                    $showPractical = true;
+                }
+            }
+        }
+
         foreach ($roster as $student) {
             $sid = (int) $student->getId();
             $subjects = [];
@@ -240,16 +374,34 @@ class ResultReportController extends AbstractController
                 $csId = (int) $cs->getId();
                 $entry = $scores[$csId][$sid] ?? null;
 
-                $subjects[$csId] = $entry === null ? null : [
+                if ($entry === null) {
+                    $subjects[$csId] = null;
+                    continue;
+                }
+
+                // The broadsheet reports the CA subtotal, the exam and the
+                // final total — not each test separately. The card still holds
+                // the individual CA marks.
+                $caTotal = 0.0;
+                $hasCa = false;
+                foreach ($entry['components'] as $key => $value) {
+                    if (str_starts_with((string) $key, 'ca')) {
+                        $caTotal += (float) $value;
+                        $hasCa = true;
+                    }
+                }
+
+                $subjects[$csId] = [
+                    'ca_total' => $hasCa ? (int) round($caTotal) : null,
+                    'exam' => isset($entry['components']['theory']) ? (int) round((float) $entry['components']['theory']) : null,
+                    'practical' => isset($entry['components']['practical']) ? (int) round((float) $entry['components']['practical']) : null,
                     'total' => (int) round($entry['total']),
                     'grade' => $entry['grade'],
                 ];
 
-                if ($entry !== null) {
-                    $obtained += $entry['total'];
-                    $obtainable += $maxima[$csId];
-                    $marked++;
-                }
+                $obtained += $entry['total'];
+                $obtainable += $maxima[$csId];
+                $marked++;
             }
 
             $average = $obtainable > 0 ? (int) round($obtained / $obtainable * 100) : null;
@@ -289,6 +441,8 @@ class ResultReportController extends AbstractController
 
         return [
             'classSubjects' => $classSubjects,
+            'columns' => $columns,
+            'showPractical' => $showPractical,
             'rows' => $rows,
             'maxima' => $maxima,
             'classAverage' => $averages === [] ? null : (int) round(array_sum($averages) / count($averages)),

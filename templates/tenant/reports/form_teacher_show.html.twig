@@ -18,9 +18,9 @@
             &larr; All class broadsheets
         </a>
     {% else %}
-        <a href="{{ path('app_tenant_report_form_teacher_index') }}"
+        <a href="{{ path('app_tenant_report_broadsheet_index', term.session ? {session: term.session.id} : {}) }}"
            class="inline-flex min-h-[44px] items-center text-sm font-bold text-accent-700 hover:text-accent-900">
-            &larr; My broadsheets
+            &larr; My class broadsheet
         </a>
     {% endif %}
 
@@ -30,6 +30,12 @@
             {{ term.name }}{% if term.session %} · {{ term.session.name }}{% endif %}
         </span>
     </div>
+
+    <a href="{{ path('app_tenant_report_broadsheet_pdf', {classroom: classroom.id, term: term.id}) }}"
+       target="_blank" rel="noopener"
+       class="mt-3 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-accent-600 px-5 text-sm font-bold text-white hover:bg-accent-700 sm:w-auto">
+        ⬇️ Download PDF (A4 landscape)
+    </a>
 
     <dl class="mt-5 grid grid-cols-3 gap-3">
         <div class="rounded-xl border border-ink-200 bg-white p-3">
@@ -47,19 +53,28 @@
     </dl>
 
     <div class="mt-5 overflow-x-auto rounded-xl border border-ink-200 bg-white">
-        <table class="w-full text-sm" style="min-width: {{ 300 + classSubjects|length * 108 }}px">
+        <table class="w-full text-sm" style="min-width: {{ 260 + classSubjects|length * (showPractical ? 190 : 155) }}px">
             <thead class="bg-ink-50 text-left text-xs uppercase tracking-wide text-ink-500">
                 <tr>
-                    <th class="p-3">Pos</th>
-                    <th class="p-3">{{ learner.capital }}</th>
+                    <th rowspan="2" class="p-3">Pos</th>
+                    <th rowspan="2" class="p-3">{{ learner.capital }}</th>
                     {% for cs in classSubjects %}
-                        <th class="p-3 text-right">
-                            <span class="block break-words normal-case font-semibold text-ink-700">{{ cs.subject.name }}</span>
-                            <span class="block text-[10px] font-normal normal-case text-ink-400">out of {{ maxima[cs.id]|round }}</span>
+                        <th colspan="{{ showPractical ? 5 : 4 }}" class="border-l border-ink-200 p-3 text-center normal-case text-ink-700">
+                            {{ cs.subject.name }}
+                            <span class="block text-[10px] font-normal text-ink-400">out of {{ maxima[cs.id]|round }}</span>
                         </th>
                     {% endfor %}
-                    <th class="p-3 text-right whitespace-nowrap">Total</th>
-                    <th class="p-3 text-right">Average</th>
+                    <th rowspan="2" class="p-3 text-right whitespace-nowrap">Total</th>
+                    <th rowspan="2" class="p-3 text-right">Average</th>
+                </tr>
+                <tr>
+                    {% for cs in classSubjects %}
+                        <th class="border-l border-ink-200 p-3 text-right">CA</th>
+                        <th class="p-3 text-right">Exam</th>
+                        {% if showPractical %}<th class="p-3 text-right">Prac</th>{% endif %}
+                        <th class="p-3 text-right">Total</th>
+                        <th class="p-3 text-right">Grade</th>
+                    {% endfor %}
                 </tr>
             </thead>
             <tbody class="divide-y divide-ink-100">
@@ -72,15 +87,14 @@
                         </td>
                         {% for cs in classSubjects %}
                             {% set cell = row.subjects[cs.id]|default(null) %}
-                            <td class="p-3 text-right tabular">
-                                {% if cell %}
-                                    <span class="font-semibold text-ink-900">{{ cell.total }}</span>
-                                    <span class="block text-[11px] font-bold {{ cell.grade starts with 'F' ? 'text-failed' : (cell.grade in ['D7', 'E8'] ? 'text-pending' : 'text-paid') }}">
-                                        {{ cell.grade }}
-                                    </span>
-                                {% else %}
-                                    <span class="text-ink-300">—</span>
-                                {% endif %}
+                            <td class="border-l border-ink-100 p-3 text-right tabular">{{ cell and cell.ca_total is not null ? cell.ca_total : '—' }}</td>
+                            <td class="p-3 text-right tabular">{{ cell and cell.exam is not null ? cell.exam : '—' }}</td>
+                            {% if showPractical %}
+                                <td class="p-3 text-right tabular">{{ cell and cell.practical is not null ? cell.practical : '—' }}</td>
+                            {% endif %}
+                            <td class="p-3 text-right font-semibold tabular text-ink-900">{{ cell ? cell.total : '—' }}</td>
+                            <td class="p-3 text-right text-[11px] font-bold {{ not cell ? 'text-ink-300' : (cell.grade starts with 'F' ? 'text-failed' : (cell.grade in ['D7', 'E8'] ? 'text-pending' : 'text-paid')) }}">
+                                {{ cell ? cell.grade : '—' }}
                             </td>
                         {% endfor %}
                         <td class="p-3 text-right tabular text-ink-700">
@@ -92,7 +106,7 @@
                     </tr>
                 {% else %}
                     <tr>
-                        <td colspan="{{ classSubjects|length + 4 }}" class="p-8 text-center text-ink-400">
+                        <td colspan="{{ classSubjects|length * (showPractical ? 5 : 4) + 4 }}" class="p-8 text-center text-ink-400">
                             No {{ learner.plural }} or subjects are set up for this class yet.
                         </td>
                     </tr>

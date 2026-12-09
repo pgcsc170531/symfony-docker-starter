@@ -706,6 +706,22 @@
                                     ('my_class' in route)) }}
                         {{ nav.item(path('tenant_result_entry_index'), 'pencil-square', 'Result Entry',
                                     ('result_entry' in route)) }}
+                        {# A form teacher owns one class, so her menu item goes straight
+                           at that class's broadsheet — not at a list of one. The head
+                           teacher gets the index instead, because "her class" is every
+                           class. #}
+                        {% set myBroadsheets = form_teacher_assignments() %}
+                        {% if myBroadsheets|length == 1 and not is_granted('ROLE_ADMIN') %}
+                            {% set mine = myBroadsheets|first %}
+                            {% if mine.classroom and mine.term %}
+                                {{ nav.item(path('app_tenant_report_broadsheet_show', {classroom: mine.classroom.id, term: mine.term.id}),
+                                            'squares-2x2', 'My Broadsheet',
+                                            ('broadsheet' in route or 'form_teacher' in route)) }}
+                            {% endif %}
+                        {% elseif is_granted('ROLE_ADMIN') or myBroadsheets is not empty %}
+                            {{ nav.item(path('app_tenant_report_broadsheet_index'), 'squares-2x2', 'Broadsheets',
+                                        ('broadsheet' in route)) }}
+                        {% endif %}
                         {% if is_granted('ROLE_ADMIN') or has_approval_assignment() %}
                             {{ nav.item(path('tenant_approval_hub'), 'check-circle', 'Result Approvals',
                                         ('approval' in route)) }}

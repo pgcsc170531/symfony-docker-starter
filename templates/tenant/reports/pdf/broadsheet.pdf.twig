@@ -1,0 +1,185 @@
+{#
+   Class broadsheet on paper — A4 LANDSCAPE.
+
+   This is the one landscape document in the product. A broadsheet is a grid of
+   pupils × subjects × (CA, exam, total); on portrait A4 ten subjects collapse
+   into unreadable 12pt columns, so landscape is the honest shape and
+   `A4PdfRenderer::renderLandscape()` pins the sheet box to 841.89 × 595.28pt.
+
+   No grade column on paper: the letter grade repeats what the total already
+   says for the person reading a class grid, and those 10 columns are worth more
+   spent on the pupil's name, which is the one cell that must never wrap.
+
+   Plain CSS and tables only — no Tailwind, no flex, no grid, no variables.
+   Screen markup and print markup stay separate files.
+#}
+{% set dense = classSubjects|length > 6 %}
+{% set span = showPractical ? 4 : 3 %}
+{% set subjectWidth = classSubjects is empty ? 0 : (59 / classSubjects|length)|round(2) %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Broadsheet — {{ classroom.name }}</title>
+<style>
+    @page { size: A4 landscape; margin: 6mm; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "DejaVu Sans", sans-serif; color: #111827;
+           font-size: {{ dense ? '6.2pt' : '7.2pt' }}; }
+
+    table.head { width: 100%; border-collapse: collapse; border-bottom: 1.6pt solid {{ school and school.primaryColor ? school.primaryColor : '#16223C' }}; }
+    table.head td { padding: 0 0 3pt; vertical-align: middle; }
+    table.head .logo { width: 34pt; }
+    table.head .logo img { max-width: 32pt; max-height: 32pt; }
+    .school { font-family: "DejaVu Serif", serif; font-size: 13pt; font-weight: bold; color: #0F172A; line-height: 1.1; }
+    .meta { font-size: 6.6pt; color: #475569; margin-top: 1pt; }
+    .doc-type { text-align: right; font-size: 6.4pt; text-transform: uppercase; letter-spacing: 0.6pt; color: #64748B; }
+    .doc-type strong { display: block; font-size: 9pt; color: #0F172A; letter-spacing: 0.3pt; }
+
+    table.facts { width: 100%; border-collapse: collapse; margin-top: 3pt; }
+    table.facts td { width: 25%; padding: 2pt 5pt; border-left: 0.5pt solid #E2E8F0; vertical-align: top; }
+    table.facts td:first-child { border-left: 0; padding-left: 0; }
+    .label { display: block; font-size: 5.8pt; text-transform: uppercase; letter-spacing: 0.4pt; color: #64748B; }
+    .value { font-size: 7.6pt; font-weight: bold; color: #0F172A; }
+
+    .legend { margin: 3pt 0 0; font-size: 6pt; color: #64748B; }
+
+    table.grid { width: 100%; border-collapse: collapse; margin-top: 2pt; }
+    table.grid th, table.grid td { border: 0.5pt solid #CBD5E1; padding: 1.2pt 1.4pt; }
+    /* Column widths are shared out explicitly. Left to itself Dompdf gives every
+       one of the 30+ numeric columns an equal slice of the leftover width, which
+       is a few points each — the subject headings then wrap one character per
+       line and 40 pupils run to seven pages. */
+    table.grid .c-pos { width: 3.5%; }
+    table.grid .c-name { width: 25%; }
+    table.grid .c-tot { width: 7%; }
+    table.grid .c-avg { width: 5.5%; }
+    table.grid thead th { background: #F1F5F9; color: #334155; font-size: {{ dense ? '5.4pt' : '6pt' }};
+                          font-weight: bold; text-transform: uppercase; letter-spacing: 0.2pt; text-align: center; }
+    table.grid thead th.subject { color: #0F172A; font-size: {{ dense ? '5.8pt' : '6.4pt' }}; text-transform: none; letter-spacing: 0; }
+    table.grid thead th.subject span.max { display: block; font-size: 5pt; font-weight: normal; color: #64748B; text-transform: none; }
+    table.grid thead th.left, table.grid td.left { text-align: left; }
+    table.grid td { font-size: {{ dense ? '6pt' : '7pt' }}; color: #1E293B; text-align: right; }
+    table.grid td.pos { text-align: center; color: #64748B; }
+    table.grid td.name { text-align: left; color: #0F172A; font-weight: bold; overflow-wrap: anywhere; }
+    table.grid td.total { font-weight: bold; color: #0F172A; }
+    table.grid tbody tr:nth-child(even) td { background: #F8FAFC; }
+    table.grid tfoot td { background: #F1F5F9; font-weight: bold; color: #0F172A; text-align: right; }
+
+    .foot { position: fixed; bottom: 0; left: 0; width: 285mm; padding-top: 2pt;
+            border-top: 0.5pt solid #CBD5E1; font-size: 6pt; color: #64748B; }
+    .foot .right { text-align: right; }
+    .page:after { content: counter(page); }
+</style>
+</head>
+<body>
+
+<table class="head">
+    <tr>
+        <td class="logo">
+            {% if logo %}<img src="{{ logo }}" alt="">{% endif %}
+        </td>
+        <td>
+            <div class="school">{{ school ? school.name : 'School' }}</div>
+            {% if school and school.address %}<div class="meta">{{ school.address }}</div>{% endif %}
+            {% if school and school.phoneNumber %}<div class="meta">{{ school.phoneNumber }}</div>{% endif %}
+        </td>
+        <td class="doc-type">
+            <strong>Class Broadsheet</strong>
+            {{ classroom.name }}{% if term %} · {{ term.name }}{% endif %}
+        </td>
+    </tr>
+</table>
+
+<table class="facts">
+    <tr>
+        <td>
+            <span class="label">Class</span>
+            <span class="value">{{ classroom.name }}</span>
+        </td>
+        <td>
+            <span class="label">Session</span>
+            <span class="value">{{ term and term.session ? term.session.name : '—' }}</span>
+        </td>
+        <td>
+            <span class="label">Term</span>
+            <span class="value">{{ term ? term.name : '—' }}</span>
+        </td>
+        <td>
+            <span class="label">{{ rows|length }} pupil{{ rows|length == 1 ? '' : 's' }} · subjects</span>
+            <span class="value">{{ classSubjects|length }}</span>
+        </td>
+    </tr>
+</table>
+
+<p class="legend">CA = continuous assessment total · Ex = examination · Tot = CA + examination{% if showPractical %} · Prac = practical{% endif %} · Total and Avg are the pupil's whole-class figures</p>
+
+<table class="grid">
+    <thead>
+        <tr>
+            <th rowspan="2" class="c-pos">Pos</th>
+            <th rowspan="2" class="left c-name">Pupil</th>
+            {% for cs in classSubjects %}
+                <th colspan="{{ span }}" class="subject" style="width: {{ subjectWidth }}%;">
+                    {{ cs.subject.name }}
+                    <span class="max">out of {{ maxima[cs.id]|round }}</span>
+                </th>
+            {% endfor %}
+            <th rowspan="2" class="c-tot">Total</th>
+            <th rowspan="2" class="c-avg">Avg</th>
+        </tr>
+        <tr>
+            {% for cs in classSubjects %}
+                <th>CA</th>
+                <th>Ex</th>
+                {% if showPractical %}<th>Prac</th>{% endif %}
+                <th>Tot</th>
+            {% endfor %}
+        </tr>
+    </thead>
+    <tbody>
+        {% for row in rows %}
+            <tr>
+                <td class="pos">{{ row.position ?? '—' }}</td>
+                <td class="name">
+                    {{ row.student.fullName }}
+                    {% if row.student.admissionNumber %}<div class="meta">{{ row.student.admissionNumber }}</div>{% endif %}
+                </td>
+                {% for cs in classSubjects %}
+                    {% set cell = row.subjects[cs.id]|default(null) %}
+                    <td>{{ cell and cell.ca_total is not null ? cell.ca_total : '—' }}</td>
+                    <td>{{ cell and cell.exam is not null ? cell.exam : '—' }}</td>
+                    {% if showPractical %}<td>{{ cell and cell.practical is not null ? cell.practical : '—' }}</td>{% endif %}
+                    <td class="total">{{ cell ? cell.total : '—' }}</td>
+                {% endfor %}
+                <td class="total">{{ row.obtained }}/{{ row.obtainable }}</td>
+                <td class="total">{{ row.average is null ? '—' : row.average ~ '%' }}</td>
+            </tr>
+        {% else %}
+            <tr>
+                <td colspan="{{ classSubjects|length * span + 4 }}" class="left">No pupils or subjects are set up for this class yet.</td>
+            </tr>
+        {% endfor %}
+    </tbody>
+    {% if rows|length > 1 %}
+        <tfoot>
+            <tr>
+                <td colspan="2" class="left">Class average</td>
+                <td colspan="{{ classSubjects|length * span + 1 }}">
+                    {{ classAverage is null ? '—' : classAverage ~ '%' }}
+                </td>
+                <td class="total">{{ classAverage is null ? '—' : classAverage ~ '%' }}</td>
+            </tr>
+        </tfoot>
+    {% endif %}
+</table>
+
+{# Staff working document, not a certificate: no public verification QR here.
+   Those belong on documents that leave the school in a parent's hands. #}
+<div class="foot">
+    <span>{{ school ? school.name : 'School' }} · Class broadsheet · {{ classroom.name }}{% if term %} · {{ term.name }}{% endif %}</span>
+    <span class="right">Generated {{ generated_at|date('j M Y H:i') }} · page <span class="page"></span></span>
+</div>
+
+</body>
+</html>

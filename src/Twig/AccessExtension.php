@@ -32,9 +32,46 @@ class AccessExtension extends AbstractExtension
     {
         return [
             new TwigFunction('has_approval_assignment', [$this, 'hasApprovalAssignment']),
+            new TwigFunction('form_teacher_assignments', [$this, 'formTeacherAssignments']),
             new TwigFunction('tenant_school', [$this, 'tenantSchool']),
             new TwigFunction('school_logo_url', [$this, 'schoolLogoUrl']),
         ];
+    }
+
+    /**
+     * The logged-in teacher's form teacher assignments.
+     *
+     * The menu needs these to link *straight* at her own class broadsheet
+     * instead of a list of one. An assignment is (staff, classroom, term), so
+     * an empty array is the honest answer for everybody else — including
+     * head teachers and parents, whose Staff profile either has no assignment
+     * or does not exist.
+     *
+     * @return list<FormTeacher>
+     */
+    public function formTeacherAssignments(): array
+    {
+        $token = $this->tokenStorage->getToken();
+        if (!$token) {
+            return [];
+        }
+
+        $user = $token->getUser();
+        if (!is_object($user) || !method_exists($user, 'getStaff')) {
+            return [];
+        }
+
+        $staff = $user->getStaff();
+        if (!$staff) {
+            return [];
+        }
+
+        try {
+            return $this->em->getRepository(FormTeacher::class)->findBy(['staff' => $staff]);
+        } catch (\Throwable) {
+            // Landlord hosts have no tenant schema to query.
+            return [];
+        }
     }
 
     /**
