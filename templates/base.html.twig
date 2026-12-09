@@ -679,6 +679,9 @@
                                     (route in ['app_tenant_subject_index', 'app_tenant_subject_edit', 'app_tenant_subject_delete'])) }}
                         {{ nav.item(path('app_tenant_grading_scale_index'), 'chart-bar', 'Grading Scale',
                                     ('grading_scale' in route)) }}
+                        {# The offline path: completed cards printed for pupils to take home. #}
+                        {{ nav.item(path('app_tenant_result_printing_index'), 'printer', 'Result Printing',
+                                    ('result_printing' in route)) }}
                         {{ nav.item(path('app_tenant_behaviour_trait_index'), 'check-badge', 'Behaviour Traits',
                                     ('behaviour_trait' in route)) }}
                         {{ nav.item(path('app_tenant_class_subject_index'), 'clipboard-list', 'Class Subjects',

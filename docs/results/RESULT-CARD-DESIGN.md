@@ -465,6 +465,65 @@ Remaining gates before code: the seven open questions in
 
 ---
 
+## 12. Presentation settings (built 6 Dec 2026)
+
+Decision 2 above ("a school toggle") and decision 10 ("primary variant") now have a
+concrete implementation. The card's **mark content** is fixed by evidence; its
+**presentation** is the school's.
+
+**Where:** Reports ▸ Marking scheme (`/results/settings`) carries a second,
+independent form — *Report card presentation*. Marking is per term; the card's look
+is per school, so each form only reacts to its own POST.
+
+| Setting | Column | Values |
+|---|---|---|
+| Position in class | `school_settings.report_position_mode` | `always` (default) · `hide_nursery` · `hide_nursery_primary` · `never` |
+| Printed layout | `school_settings.report_layout` | `classic` (full CA grid) · `compact` (subject / total / grade / remark) |
+| Logo watermark | `school_settings.report_logo_watermark` | off (default) · on — logo centred at 7% opacity on every page |
+
+**How it is resolved.** `App\Service\Results\ReportCardPresentation` answers for one
+classroom and puts the result on the sheet:
+
+```php
+'presentation' => ['show_position' => bool, 'level' => 'nursery|primary|secondary|',
+                   'layout' => 'classic|compact', 'watermark' => bool, 'position_mode' => string]
+```
+
+Every consumer reads that one array — `_document.html.twig` (screen + share page),
+`card.html.twig` (the WhatsApp message text), `card.pdf.twig` (classic) and
+`card.compact.pdf.twig`. Nothing hides a rank in one place and prints it in another.
+
+**Level detection is a heuristic, on purpose.** The stage is read from
+`year_group.level`, then the year-group name, then the class name:
+`nursery|pre-school|creche|kindergarten|early years|playgroup|prep`;
+`secondary|senior|junior|high school|jss|sss|ss1-3|basic 7-9`;
+`primary|pry|elementary|basic 1-6`. An **unrecognised class never hides a rank** —
+the hide modes are opt-in and must match something, because a school that wanted a
+rank hidden can name the class.
+
+**Layouts.** Both print templates share the masthead, A4 paper and the QR
+verification footer; only the body differs. Compact drops the CA columns, the
+per-subject class average and the session-trend page — one page, verdict first,
+which is what a Nursery/Primary parent is handed. The screen card stays one
+responsive design (it already adapts to a phone); the layout choice applies to the
+PDF.
+
+**Proof without a PDF viewer.** `/reports/student/pdf?format=html` renders the
+*print* template with the same context (logo data URI, verification code and QR),
+via `ReportPdfRendererInterface::templateFor()` + `context()`. The old route had no
+such branch, so a layout or watermark could only be checked by downloading a PDF.
+
+**Watermark.** `position: fixed` in Dompdf repeats the logo on every page, so a
+two-page classic card does not lose the mark on the back sheet. It is rendered only
+when the school has a raster logo — the SVG mark used by one demo school is not
+embeddable by the image helper.
+
+⚠️ **Twig trap met while building this:** `sheet.presentation.show_position|default(true)`
+never hides anything, because the `default` filter treats `false` as empty. Use the
+null-coalescing operator — `{{ sheet.presentation.show_position ?? true }}`.
+
+---
+
 ## Appendix — sources consulted
 
 - edunile.ng — *Digital report cards* (Nigerian PDF layout, three-stage approval,

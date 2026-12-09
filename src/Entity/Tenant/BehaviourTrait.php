@@ -8,9 +8,9 @@ use Doctrine\ORM\Mapping as ORM;
  * A rateable trait — "Punctuality", "Handwriting", and so on.
  *
  * Seeded with the standard Nigerian affective + psychomotor lists, then owned by the
- * school: rename, reorder, disable, add. A trait is **never deleted**, only hidden,
- * because disabling one must not orphan the ratings already printed on last term's
- * cards. See ATTENDANCE-AND-BEHAVIOUR-DESIGN.md §3.5.
+ * school: rename, reorder, remove. A trait that has never been rated is deleted; one
+ * that already carries ratings is only hidden, because removing it must not orphan
+ * marks printed on a previous term's card. See ATTENDANCE-AND-BEHAVIOUR-DESIGN.md §3.5.
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'behaviour_trait')]

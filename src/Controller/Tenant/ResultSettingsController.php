@@ -7,6 +7,7 @@ use App\Entity\Tenant\School;
 use App\Entity\Tenant\Session;
 use App\Entity\Tenant\Term;
 use App\Form\AssessmentSchemeType;
+use App\Form\ReportCardSettingsType;
 use App\Service\Results\AssessmentSchemeResolver;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -47,6 +48,8 @@ class ResultSettingsController extends AbstractController
             : [];
 
         $repo = $em->getRepository(AssessmentScheme::class);
+
+        $school = $em->getRepository(School::class)->findOneBy([]);
 
         // Whatever the school is using today: its own row if one exists, otherwise
         // the built-in fallback, so the first visit is filled in rather than blank.
@@ -99,7 +102,6 @@ class ResultSettingsController extends AbstractController
             // The general setting is what a blank score sheet and any un-configured
             // class fall back to; leaving them disagreeing is how two screens end up
             // printing different columns for the same subject.
-            $school = $em->getRepository(School::class)->findOneBy([]);
             if ($school instanceof School) {
                 $school->setCaCount((int) $values['caCount']);
             }
@@ -108,6 +110,24 @@ class ResultSettingsController extends AbstractController
 
             $this->addFlash('success', 'Marking scheme saved for this session.');
             return $this->redirectToRoute('app_tenant_result_settings');
+        }
+
+        // ── Report card presentation ───────────────────────────────────
+        // A second, independent form on the same screen: the marking scheme is
+        // per term, the card's look is per school. Each form only reacts to its
+        // own POST, so saving one never touches the other.
+        $cardForm = null;
+        if ($school instanceof School) {
+            $cardForm = $this->createForm(ReportCardSettingsType::class, $school);
+            $cardForm->handleRequest($request);
+
+            if ($cardForm->isSubmitted() && $cardForm->isValid()) {
+                $em->flush();
+
+                $this->addFlash('success', 'Report card presentation saved. New PDFs use it straight away.');
+
+                return $this->redirectToRoute('app_tenant_result_settings');
+            }
         }
 
         // Class- or subject-specific rows win over the school-wide one; say how many
@@ -125,6 +145,8 @@ class ResultSettingsController extends AbstractController
 
         return $this->render('tenant/results/settings.html.twig', [
             'form' => $form->createView(),
+            'cardForm' => $cardForm?->createView(),
+            'school' => $school,
             'session' => $session,
             'terms' => $terms,
             'overrides' => $overrides,

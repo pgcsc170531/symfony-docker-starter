@@ -74,9 +74,12 @@
                 <tr>
                     <th class="p-3">#</th>
                     <th class="p-3">{{ learner.capital }}</th>
-                    {% for component in components %}
-                        <th class="p-3 text-right">{{ component|upper }}</th>
-                        {% if ca_count > 1 and component == 'ca' ~ ca_count %}
+                    {# The shared column labels, not the raw keys: the exam component is
+                       stored as `theory`, but teachers, parents and the report card all
+                       call that column "Exams". One sheet must not invent a second name. #}
+                    {% for column in columns %}
+                        <th class="p-3 text-right whitespace-nowrap">{{ column.label }}<br><span class="text-[10px] font-normal normal-case">({{ column.max }})</span></th>
+                        {% if ca_count > 1 and column.component == 'ca' ~ ca_count %}
                             <th class="p-3 text-right whitespace-nowrap">CA Total<br><span class="text-[10px] font-normal normal-case">({{ ca_total_max|number_format(0) }})</span></th>
                         {% endif %}
                     {% endfor %}
@@ -92,11 +95,11 @@
                             <span class="block break-words">{{ row.student.fullName }}</span>
                             <span class="text-xs text-ink-500">{{ row.student.admissionNumber }}</span>
                         </td>
-                        {% for component in components %}
+                        {% for column in columns %}
                             <td class="p-3 text-right font-mono text-ink-700">
-                                {{ row.scores[component] is defined ? row.scores[component]|number_format(0) : '—' }}
+                                {{ row.scores[column.component] is defined ? row.scores[column.component]|number_format(0) : '—' }}
                             </td>
-                            {% if ca_count > 1 and component == 'ca' ~ ca_count %}
+                            {% if ca_count > 1 and column.component == 'ca' ~ ca_count %}
                                 <td class="p-3 text-right font-mono font-semibold text-ink-800">
                                     {{ row.ca_total is null ? '—' : row.ca_total|number_format(0) }}
                                 </td>

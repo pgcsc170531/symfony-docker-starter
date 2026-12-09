@@ -1,0 +1,152 @@
+<?php
+
+namespace App\Service\Results;
+
+use App\Entity\Tenant\Classroom;
+use App\Entity\Tenant\School;
+
+/**
+ * The school's answers about how a report card looks, resolved per pupil.
+ *
+ * Three questions, three different kinds of answer:
+ *
+ *   • **Position** is a policy that changes by class level — many schools print
+ *     a rank for JSS 2 and refuse to print one for Nursery 1. The school sets a
+ *     mode; this service decides what that mode means for one classroom.
+ *   • **Layout** is a taste, one answer for the whole school.
+ *   • **Watermark** is not a choice at all: a school that has uploaded a logo
+ *     gets that logo behind the marks, generated once as a faint asset.
+ *
+ * Deliberately dependency-free: it reads the School entity and the classroom's
+ * YearGroup, so the report sheet builder, the PDF renderer and the settings
+ * screen cannot disagree about whether a position is allowed.
+ *
+ * ⚠️ Level detection is heuristic on purpose. `year_group.level` is free text
+ * ("Nursery", "Primary", "Secondary") and many schools leave it blank, so the
+ * group name and the class name are read too. An unrecognised class is treated
+ * as *not* nursery/primary — a school that meant to hide a rank must say so,
+ * and a wrong belief that a card is hidden is worse than printing one.
+ */
+final class ReportCardPresentation
+{
+    public const LEVEL_NURSERY = 'nursery';
+    public const LEVEL_PRIMARY = 'primary';
+    public const LEVEL_SECONDARY = 'secondary';
+    public const LEVEL_UNKNOWN = '';
+
+    /** @return array<string, string> choice labels for the settings form */
+    public static function positionModes(): array
+    {
+        return [
+            'Show in every class' => School::REPORT_POSITION_ALWAYS,
+            'Hide for Nursery / Early Years' => School::REPORT_POSITION_HIDE_NURSERY,
+            'Hide for Nursery and Primary' => School::REPORT_POSITION_HIDE_NURSERY_PRIMARY,
+            'Never show' => School::REPORT_POSITION_NEVER,
+        ];
+    }
+
+    /** @return array<string, string> */
+    public static function layouts(): array
+    {
+        return [
+            'Classic — full subject grid with every CA column' => School::REPORT_LAYOUT_CLASSIC,
+            'Compact — subject, total, grade and remark only' => School::REPORT_LAYOUT_COMPACT,
+        ];
+    }
+
+    public function positionMode(?School $school): string
+    {
+        return $school?->getReportPositionMode() ?? School::REPORT_POSITION_ALWAYS;
+    }
+
+    /**
+     * May a class position be printed for this pupil's class?
+     *
+     * An unknown level never hides anything: the "hide" modes are opt-in and
+     * must match a recognisable Nursery/Primary class to take effect.
+     */
+    public function showsPosition(?School $school, ?Classroom $classroom): bool
+    {
+        return match ($this->positionMode($school)) {
+            School::REPORT_POSITION_NEVER => false,
+            School::REPORT_POSITION_HIDE_NURSERY => $this->level($classroom) !== self::LEVEL_NURSERY,
+            School::REPORT_POSITION_HIDE_NURSERY_PRIMARY => !in_array(
+                $this->level($classroom),
+                [self::LEVEL_NURSERY, self::LEVEL_PRIMARY],
+                true
+            ),
+            default => true,
+        };
+    }
+
+    /**
+     * The stage a classroom belongs to, from its year group first and its name
+     * second. Empty string when nothing recognisable is set.
+     */
+    public function level(?Classroom $classroom): string
+    {
+        if ($classroom === null) {
+            return self::LEVEL_UNKNOWN;
+        }
+
+        $group = $classroom->getYearGroup();
+        $haystack = mb_strtolower(trim(implode(' ', array_filter([
+            $group?->getLevel(),
+            $group?->getName(),
+            $classroom->getName(),
+        ]))));
+
+        if ($haystack === '') {
+            return self::LEVEL_UNKNOWN;
+        }
+
+        if (preg_match('/\b(nursery|pre-?school|creche|kindergarten|early years|playgroup|prep)\b/', $haystack)) {
+            return self::LEVEL_NURSERY;
+        }
+
+        // "Basic 7–9" is junior secondary; check before the primary "basic 1–6".
+        if (preg_match('/\bbasic\s*[7-9]\b/', $haystack)
+            || preg_match('/\b(secondary|senior|junior|high school|jss|sss)\b/', $haystack)
+            || preg_match('/\bss[1-3]\b/', $haystack)) {
+            return self::LEVEL_SECONDARY;
+        }
+
+        if (preg_match('/\b(primary|pry|elementary)\b/', $haystack)
+            || preg_match('/\bbasic\s*[1-6]\b/', $haystack)) {
+            return self::LEVEL_PRIMARY;
+        }
+
+        return self::LEVEL_UNKNOWN;
+    }
+
+    public function layout(?School $school): string
+    {
+        return $school?->getReportLayout() ?? School::REPORT_LAYOUT_CLASSIC;
+    }
+
+    /**
+     * A watermark is automatic once the school has a logo. There is no second
+     * switch to forget: uploading the logo is the decision.
+     */
+    public function hasWatermark(?School $school): bool
+    {
+        return $school !== null && $school->getLogoFilename() !== null;
+    }
+
+    /**
+     * Everything a template needs, in one array. Put on the report sheet so the
+     * screen, the share page and the PDF read the same answers.
+     *
+     * @return array{show_position: bool, level: string, layout: string, watermark: bool, position_mode: string}
+     */
+    public function forClassroom(?School $school, ?Classroom $classroom): array
+    {
+        return [
+            'show_position' => $this->showsPosition($school, $classroom),
+            'level' => $this->level($classroom),
+            'layout' => $this->layout($school),
+            'watermark' => $this->hasWatermark($school),
+            'position_mode' => $this->positionMode($school),
+        ];
+    }
+}

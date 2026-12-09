@@ -155,5 +155,79 @@
             </div>
         </aside>
     </div>
+
+    {# ══ Report card presentation ══════════════════════════════════════
+       The marking scheme is per term; how the card looks is per school. One
+       independent form, so saving one never rewrites the other. #}
+    <section class="mt-4 rounded-xl border border-ink-200 bg-white p-4 shadow-card sm:p-6">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="min-w-0">
+                <h2 class="text-lg font-black tracking-tight text-ink-900">Report card presentation</h2>
+                <p class="mt-1 max-w-2xl text-sm leading-relaxed text-ink-600">
+                    What the printed card shows — not the marks themselves. A change applies to the next PDF;
+                    a card already downloaded keeps the shape it was issued with.
+                </p>
+            </div>
+            <a href="{{ path('app_tenant_reports_hub') }}"
+               class="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg border border-ink-300 bg-white px-4 text-sm font-bold text-ink-700 hover:border-accent-400 sm:w-auto">
+                Report tools
+            </a>
+        </div>
+
+        {% if cardForm %}
+            {{ form_start(cardForm, {'attr': {'class': 'mt-5'}}) }}
+
+                <div class="max-w-xl">
+                    {{ form_label(cardForm.reportPositionMode, null, {'label_attr': {'class': 'block text-sm font-semibold text-ink-700'}}) }}
+                    {{ form_widget(cardForm.reportPositionMode, {'attr': {
+                        'class': 'mt-1 block min-h-[44px] w-full rounded-lg border border-ink-300 bg-white px-3 text-base text-ink-900 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500'
+                    }}) }}
+                    {{ form_errors(cardForm.reportPositionMode) }}
+                    <p class="mt-1 text-xs leading-relaxed text-ink-500">{{ cardForm.reportPositionMode.vars.help }}</p>
+                    {% if school and school.reportPositionMode != 'always' %}
+                        <p class="mt-2 text-xs leading-relaxed text-ink-500">
+                            Class level is read from the year group's level or name, then the class name —
+                            a class named “Nursery 2” needs no extra setup.
+                        </p>
+                    {% endif %}
+                </div>
+
+                <div class="mt-5 border-t border-ink-100 pt-5">
+                    <p class="text-[11px] font-black uppercase tracking-wide text-ink-500">{{ cardForm.reportLayout.vars.label }}</p>
+                    <div class="mt-2 grid grid-cols-1 gap-2 sm:max-w-2xl sm:grid-cols-2">
+                        {% for child in cardForm.reportLayout %}
+                            <label class="flex min-h-[44px] items-start gap-3 rounded-lg border border-ink-200 p-3 text-sm leading-relaxed text-ink-800">
+                                {{ form_widget(child, {'attr': {'class': 'mt-0.5 h-4 w-4 shrink-0 accent-accent-600'}}) }}
+                                <span>{{ child.vars.label }}</span>
+                            </label>
+                        {% endfor %}
+                    </div>
+                    {{ form_errors(cardForm.reportLayout) }}
+                    <p class="mt-2 text-xs leading-relaxed text-ink-500">{{ cardForm.reportLayout.vars.help }}</p>
+                </div>
+
+                <div class="mt-5 border-t border-ink-100 pt-5">
+                    <label class="flex items-start gap-3 rounded-lg border border-ink-200 p-3 text-sm font-semibold text-ink-800 sm:max-w-2xl">
+                        {{ form_widget(cardForm.reportLogoWatermark, {'attr': {'class': 'mt-0.5 h-4 w-4 shrink-0 rounded border-ink-300 text-accent-600 focus:ring-accent-500'}}) }}
+                        <span>
+                            {{ cardForm.reportLogoWatermark.vars.label }}
+                            <span class="mt-0.5 block text-xs font-normal leading-relaxed text-ink-500">{{ cardForm.reportLogoWatermark.vars.help }}</span>
+                        </span>
+                    </label>
+                    {{ form_errors(cardForm.reportLogoWatermark) }}
+                </div>
+
+                <button type="submit"
+                        class="mt-5 min-h-[44px] w-full rounded-lg bg-accent-600 px-6 text-sm font-bold text-white shadow-sm hover:bg-accent-700 sm:w-auto">
+                    Save card presentation
+                </button>
+
+            {{ form_end(cardForm) }}
+        {% else %}
+            <p class="mt-4 rounded-lg border border-pending/30 bg-pending/5 px-3 py-2 text-sm text-ink-700">
+                This school has no settings record yet, so the card uses the defaults.
+            </p>
+        {% endif %}
+    </section>
 </div>
 {% endblock %}

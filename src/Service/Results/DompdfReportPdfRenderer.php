@@ -2,8 +2,10 @@
 
 namespace App\Service\Results;
 
+use App\Entity\Tenant\School;
 use App\Entity\Tenant\Student;
 use App\Entity\Tenant\Term;
+use App\Service\Branding\LogoWatermark;
 use App\Service\Pdf\A4PdfRenderer;
 use App\Service\Pdf\QrCodeRenderer;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
@@ -26,20 +28,105 @@ final class DompdfReportPdfRenderer implements ReportPdfRendererInterface
         private ReportVerificationService $verifications,
         private QrCodeRenderer $qr,
         private UrlGeneratorInterface $urls,
+        private LogoWatermark $watermarks,
     ) {
     }
 
     public function render(array $sheet): string
     {
-        $school = $sheet['school'] ?? null;
-        $verification = $this->verification($sheet['student'] ?? null, $sheet['term'] ?? null);
+        return $this->pdf->render($this->templateFor($sheet), $this->context($sheet));
+    }
 
-        return $this->pdf->render('tenant/reports/pdf/card.pdf.twig', [
+    /**
+     * A whole class in one PDF, one card per page. Each page is built from the
+     * same per-pupil context as the single card, so the class set and the copy a
+     * parent receives can never disagree.
+     *
+     * @param list<array<string, mixed>> $sheets
+     */
+    public function renderClass(array $sheets): string
+    {
+        if ($sheets === []) {
+            throw new \InvalidArgumentException('A class PDF needs at least one report card.');
+        }
+
+        return $this->pdf->render($this->classTemplateFor($sheets), $this->classContext($sheets));
+    }
+
+    /**
+     * @param list<array<string, mixed>> $sheets
+     */
+    public function classTemplateFor(array $sheets): string
+    {
+        $first = $sheets[0] ?? null;
+        $layout = is_array($first)
+            ? ($first['presentation']['layout'] ?? School::REPORT_LAYOUT_CLASSIC)
+            : School::REPORT_LAYOUT_CLASSIC;
+
+        return $layout === School::REPORT_LAYOUT_COMPACT
+            ? 'tenant/reports/pdf/class.compact.pdf.twig'
+            : 'tenant/reports/pdf/class.pdf.twig';
+    }
+
+    /**
+     * @param list<array<string, mixed>> $sheets
+     * @return array<string, mixed>
+     */
+    public function classContext(array $sheets): array
+    {
+        $cards = array_map(fn (array $sheet): array => $this->context($sheet), array_values($sheets));
+        $first = $cards[0]['sheet'] ?? null;
+        $school = $first['school'] ?? null;
+
+        return [
+            'cards' => $cards,
+            'school' => $school,
+            'watermark' => $this->watermark($school),
+            'showWatermark' => (bool) ($first['presentation']['watermark'] ?? false),
+        ];
+    }
+
+    /**
+     * The layout is the school's choice, resolved once on the sheet by
+     * ResultSheetBuilder. Both templates share the masthead, the paper size and
+     * the verification footer; only the middle of the page differs.
+     *
+     * @param array<string, mixed> $sheet
+     */
+    public function templateFor(array $sheet): string
+    {
+        $layout = $sheet['presentation']['layout'] ?? School::REPORT_LAYOUT_CLASSIC;
+
+        return $layout === School::REPORT_LAYOUT_COMPACT
+            ? 'tenant/reports/pdf/card.compact.pdf.twig'
+            : 'tenant/reports/pdf/card.pdf.twig';
+    }
+
+    /**
+     * @param array<string, mixed> $sheet
+     * @return array<string, mixed>
+     */
+    public function context(array $sheet): array
+    {
+        $school = $sheet['school'] ?? null;
+
+        return [
             'sheet' => $sheet,
             'term' => $sheet['term'] ?? null,
             'logo' => $this->pdf->uploadedImageDataUri($school?->getLogoFilename()),
-            'verification' => $verification,
-        ]);
+            'watermark' => $this->watermark($school),
+            'verification' => $this->verification($sheet['student'] ?? null, $sheet['term'] ?? null),
+        ];
+    }
+
+    /** The generated faint mark, embedded so the PDF stays self-contained. */
+    private function watermark(?School $school): ?string
+    {
+        $filename = $this->watermarks->filenameFor($school?->getLogoFilename());
+
+        // Dompdf cannot read SVG; the service returns null for one and the card
+        // prints without a watermark rather than silently losing it.
+        return $filename === null ? null : $this->pdf->uploadedImageDataUri($filename);
     }
 
     /**

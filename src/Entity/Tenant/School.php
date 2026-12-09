@@ -126,6 +126,35 @@ class School
     #[ORM\Column(name: 'report_fee_gate_enabled', options: ['default' => false])]
     private ?bool $reportFeeGateEnabled = false;
 
+    // ── Report card presentation (6 Dec 2026) ────────────────────────
+    // A rule on the platform is not a rule in every school: many hide class
+    // position for the youngest pupils, and a card's shape is part of a
+    // school's identity. These three answers are the school's, not ours.
+    public const REPORT_POSITION_ALWAYS = 'always';
+    public const REPORT_POSITION_HIDE_NURSERY = 'hide_nursery';
+    public const REPORT_POSITION_HIDE_NURSERY_PRIMARY = 'hide_nursery_primary';
+    public const REPORT_POSITION_NEVER = 'never';
+
+    public const REPORT_LAYOUT_CLASSIC = 'classic';
+    public const REPORT_LAYOUT_COMPACT = 'compact';
+
+    /**
+     * Where class position may be printed: always, hidden for nursery, hidden
+     * for nursery + primary, or never. Read through
+     * App\Service\Results\ReportCardPresentation, which resolves the class
+     * level — the entity only stores the school's answer.
+     */
+    #[ORM\Column(name: 'report_position_mode', length: 30, options: ['default' => 'always'])]
+    private ?string $reportPositionMode = self::REPORT_POSITION_ALWAYS;
+
+    /** Which card layout the printed PDF uses: classic or compact. */
+    #[ORM\Column(name: 'report_layout', length: 20, options: ['default' => 'classic'])]
+    private ?string $reportLayout = self::REPORT_LAYOUT_CLASSIC;
+
+    /** Centre the school logo behind the card's content, at low opacity. */
+    #[ORM\Column(name: 'report_logo_watermark', options: ['default' => false])]
+    private ?bool $reportLogoWatermark = false;
+
     /**
      * How many continuous-assessment tests a subject carries — 2 or 3.
      *
@@ -593,6 +622,46 @@ class School
 
     public function isReportFeeGateEnabled(): bool { return (bool) $this->reportFeeGateEnabled; }
     public function setReportFeeGateEnabled(bool $enabled): static { $this->reportFeeGateEnabled = $enabled; return $this; }
+
+    /**
+     * A stored value outside the known modes (an old row, a bad import) reads as
+     * "always" rather than silently hiding a school's positions.
+     */
+    public function getReportPositionMode(): string
+    {
+        return in_array($this->reportPositionMode, [
+            self::REPORT_POSITION_ALWAYS,
+            self::REPORT_POSITION_HIDE_NURSERY,
+            self::REPORT_POSITION_HIDE_NURSERY_PRIMARY,
+            self::REPORT_POSITION_NEVER,
+        ], true)
+            ? (string) $this->reportPositionMode
+            : self::REPORT_POSITION_ALWAYS;
+    }
+
+    public function setReportPositionMode(string $mode): static
+    {
+        $this->reportPositionMode = $mode;
+
+        return $this;
+    }
+
+    public function getReportLayout(): string
+    {
+        return in_array($this->reportLayout, [self::REPORT_LAYOUT_CLASSIC, self::REPORT_LAYOUT_COMPACT], true)
+            ? (string) $this->reportLayout
+            : self::REPORT_LAYOUT_CLASSIC;
+    }
+
+    public function setReportLayout(string $layout): static
+    {
+        $this->reportLayout = $layout;
+
+        return $this;
+    }
+
+    public function hasReportLogoWatermark(): bool { return (bool) $this->reportLogoWatermark; }
+    public function setReportLogoWatermark(bool $value): static { $this->reportLogoWatermark = $value; return $this; }
 
     /**
      * Always 2 or 3 — a stored value outside that range (an old row, a bad import)

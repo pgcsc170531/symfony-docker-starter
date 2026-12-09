@@ -97,7 +97,7 @@
         {% if shareUrl %}
             {% set url = shareUrl %}
             {% set waText = 'Dear parent, ' ~ sheet.student.firstName ~ "'s " ~ term.name ~ ' report is ready.'
-                ~ (sheet.summary.position ? ' Position: ' ~ sheet.summary.position ~ ' of ' ~ sheet.summary.of ~ '.')
+                ~ ((sheet.presentation.show_position ?? true) and sheet.summary.position ? ' Position: ' ~ sheet.summary.position ~ ' of ' ~ sheet.summary.of ~ '.' : '')
                 ~ (sheet.summary.percentage is not null ? ' Average: ' ~ sheet.summary.percentage ~ '%.')
                 ~ ' ' ~ url %}
             <div class="mb-4 rounded-xl border border-accent-200 bg-accent-50 p-4">

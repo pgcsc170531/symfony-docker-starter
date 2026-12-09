@@ -6,6 +6,9 @@
    ══════════════════════════════════════════════════════════════════════ #}
 {% set summary = sheet.summary %}
 {% set school = sheet.school %}
+{# Schools may withhold a class rank for their youngest pupils; the marks,
+   average and grade still print. Resolved once in ResultSheetBuilder. #}
+{% set showPosition = sheet.presentation.show_position ?? true %}
 {% set maxCa = 0 %}
 {% for s in sheet.subjects %}{% set maxCa = max(maxCa, s.ca_count) %}{% endfor %}
 {% set hasDual = sheet.subjects|filter(s => s.exam_mode == 'dual')|length > 0 %}
@@ -75,21 +78,23 @@
     </div>
 
     {# ══ Headline numbers ══════════════════════════════════════ #}
-    <div class="grid grid-cols-3 divide-x divide-ink-200 border-b border-ink-200">
+    <div class="grid {{ showPosition ? 'grid-cols-3' : 'grid-cols-2' }} divide-x divide-ink-200 border-b border-ink-200">
         <div class="px-4 py-3 text-center">
             <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Average</p>
             <p class="text-xl font-bold tabular text-ink-900">
                 {{ summary.percentage is null ? '—' : summary.percentage ~ '%' }}
             </p>
         </div>
-        <div class="px-4 py-3 text-center">
-            <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Position</p>
-            <p class="text-xl font-bold tabular text-ink-900">
-                {% if summary.position %}
-                    {{ summary.position }}<span class="text-base font-semibold text-ink-600"> of {{ summary.of }}</span>
-                {% else %}—{% endif %}
-            </p>
-        </div>
+        {% if showPosition %}
+            <div class="px-4 py-3 text-center">
+                <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Position</p>
+                <p class="text-xl font-bold tabular text-ink-900">
+                    {% if summary.position %}
+                        {{ summary.position }}<span class="text-base font-semibold text-ink-600"> of {{ summary.of }}</span>
+                    {% else %}—{% endif %}
+                </p>
+            </div>
+        {% endif %}
         <div class="px-4 py-3 text-center">
             <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Grade</p>
             <p class="text-xl font-bold text-ink-900">{{ summary.grade ?? '—' }}</p>

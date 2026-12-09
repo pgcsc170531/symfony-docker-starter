@@ -1,0 +1,53 @@
+<style>
+    @page { size: A4 portrait; margin: 6mm 8mm 4mm 8mm; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding-bottom: 20mm; font-family: "DejaVu Sans", sans-serif; font-size: 11pt; color: #111827; }
+    .header { width: 100%; border-collapse: collapse; background: {{ school and school.primaryColor ? school.primaryColor : '#16223C' }}; color: #ffffff; }
+    .header td { padding: 3pt 8pt; vertical-align: middle; }
+    .header .logo { width: 42pt; height: 42pt; text-align: center; vertical-align: middle; }
+    .header .logo img { max-width: 40pt; max-height: 40pt; }
+    .header .logo .initial { display: block; font-family: "DejaVu Serif", serif; font-size: 20pt; font-weight: bold; color: #ffffff; line-height: 40pt; }
+    .school-name { font-family: "DejaVu Serif", serif; font-size: 16pt; font-weight: bold; line-height: 1.15; }
+    .school-meta { font-size: 8.6pt; color: #E5E7EB; margin-top: 2pt; }
+    .report-type { text-align: right; font-size: 9pt; text-transform: uppercase; letter-spacing: 0.6pt; color: #E5E7EB; }
+    .report-type strong { display: block; font-size: 12pt; color: #ffffff; letter-spacing: 0.4pt; }
+    .identity { width: 100%; border-collapse: collapse; }
+    .identity td { border: 0.6pt solid #D1D5DB; padding: 2.6pt 5pt; vertical-align: top; }
+    .label { display: block; font-size: 7.2pt; text-transform: uppercase; letter-spacing: 0.4pt; color: #4B5563; }
+    .value { font-size: 10pt; font-weight: bold; color: #111827; }
+    .headline { width: 100%; border-collapse: collapse; margin-top: 8pt; }
+    .headline td { border: 0.6pt solid #D1D5DB; text-align: center; padding: 5pt 3pt; }
+    .headline .big { display: block; font-size: 15pt; font-weight: bold; }
+    h2 { font-size: 9.5pt; font-weight: bold; text-transform: uppercase; letter-spacing: 0.6pt; color: #374151; margin: 0; padding: 9pt 0 2pt; }
+    table.grid { width: 100%; border-collapse: collapse; }
+    table.grid th { background: transparent; border: 0.5pt solid #CBD5E1; padding: 3pt 4pt; font-size: 8.4pt; font-weight: bold; text-transform: uppercase; letter-spacing: 0.2pt; color: #1F2937; text-align: left; }
+    table.grid td { border: 0.5pt solid #CBD5E1; padding: 2.6pt 4pt; font-size: 10.4pt; }
+    table.grid td.num, table.grid th.num { text-align: right; white-space: nowrap; }
+    table.grid td.subject { font-weight: bold; }
+    .muted { color: #4B5563; }
+    .summary { width: 100%; border-collapse: collapse; margin-top: 6pt; }
+    .summary td { border: 0.6pt solid #D1D5DB; padding: 2.6pt 5pt; }
+    table.plain { width: 100%; border-collapse: collapse; }
+    table.plain td { padding: 1pt 0; font-size: 9.8pt; vertical-align: middle; }
+    table.plain td.dots { text-align: right; white-space: nowrap; letter-spacing: 1.2pt; }
+    .dot-on { color: #2563EB; }
+    .dot-off { color: #D1D5DB; }
+    .remark { border: 0.6pt solid #D1D5DB; padding: 2pt 6pt; margin-top: 1pt; }
+    .remark-text { font-size: 9.4pt; line-height: 1.25; }
+    .sign-line { border-top: 0.5pt solid #9CA3AF; width: 55%; padding-top: 1.4pt; font-size: 8.4pt; color: #374151; margin-top: 10pt; }
+    .warning { border: 0.7pt solid #D97706; background: #FFFBEB; color: #92400E; padding: 3pt 6pt; margin-top: 6pt; font-size: 9.2pt; }
+    .grading { font-size: 8.6pt; color: #374151; border-top: 0.6pt solid #D1D5DB; padding-top: 3pt; margin-top: 8pt; }
+    .footer { position: fixed; bottom: 0; left: 0; width: 194mm; padding: 1.4pt 0 0; font-size: 7pt; color: #64748B; border-top: 0.5pt solid #CBD5E1; background: #ffffff; }
+    .class-pdf { padding-bottom: 0; }
+    .card-sheet { position: relative; height: 287mm; }
+    .card-sheet .footer { position: absolute; bottom: 0; left: 0; width: 194mm; }
+
+    @media screen {
+        html { background: #E2E8F0; }
+        body { position: relative; width: 210mm; min-height: 297mm; margin: 10mm auto; padding: 6mm 8mm 24mm; background: transparent; box-shadow: 0 10px 30px rgba(15,23,42,.15); }
+        body.class-pdf { padding: 6mm 8mm 4mm; }
+        .watermark-layer { position: absolute !important; top: 0 !important; left: 0 !important; width: 100% !important; height: 100% !important; }
+        .footer { position: absolute; bottom: 3mm; left: 8mm; width: 194mm; }
+        .card-sheet .footer { left: 0; bottom: 0; width: 194mm; }
+    }
+</style>

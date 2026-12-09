@@ -1,0 +1,47 @@
+{
+  "schema_version": "1.0",
+  "brand_slug": "edus",
+  "mode": "training",
+  "target_role": "Form Teacher",
+  "title": "How to Review a Class Result Broadsheet",
+  "slug": "review-class-result-broadsheet",
+  "summary": "Show a form teacher how to open the assigned class broadsheet and review subject totals, grades and class averages after teachers enter results.",
+  "scenes": [
+    {
+      "scene_number": 1,
+      "chapter_title": "Open Reports",
+      "narration": "Sign in with the teacher account assigned to the class, then open Reports from the Teaching section.",
+      "ui_action": "Click 'Reports' in the sidebar",
+      "selector": "a[href$='/reports']",
+      "action_type": "click",
+      "input_value": null,
+      "callout_text": "Open the role-specific reports hub",
+      "zoom_target": true,
+      "wait_after_ms": 800
+    },
+    {
+      "scene_number": 2,
+      "chapter_title": "Choose Form Teacher Broadsheet",
+      "narration": "The Reports hub shows Form Teacher Broadsheet when your account has a form-teacher assignment.",
+      "ui_action": "Click 'Form Teacher Broadsheet'",
+      "selector": "a[href*='/reports/form-teacher']",
+      "action_type": "click",
+      "input_value": null,
+      "callout_text": "Open the whole-class result view",
+      "zoom_target": true,
+      "wait_after_ms": 800
+    },
+    {
+      "scene_number": 3,
+      "chapter_title": "Open the assigned class and term",
+      "narration": "Choose the class-and-term assignment you need to review. The broadsheet combines the class roster with each subject's recorded total and grade.",
+      "ui_action": "Click the assigned class and term",
+      "selector": "a[href*='/reports/form-teacher/']",
+      "action_type": "click",
+      "input_value": null,
+      "callout_text": "Open the assigned class broadsheet",
+      "zoom_target": true,
+      "wait_after_ms": 900
+    }
+  ]
+}

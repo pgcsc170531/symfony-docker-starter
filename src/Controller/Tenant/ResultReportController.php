@@ -12,6 +12,7 @@ use App\Entity\Tenant\ReportShareToken;
 use App\Entity\Tenant\ReportArchive;
 use App\Entity\Tenant\ResultApproval;
 use App\Entity\Tenant\ResultComponentScore;
+use App\Entity\Tenant\ResultPrint;
 use App\Entity\Tenant\Session;
 use App\Entity\Tenant\Staff;
 use App\Entity\Tenant\Student;
@@ -26,6 +27,7 @@ use App\Service\Results\ReportAccessGate;
 use App\Service\Results\ReportArchiveService;
 use App\Service\Results\ReportPdfRendererInterface;
 use App\Service\Results\ReportShareService;
+use App\Service\Results\ResultCompletion;
 use App\Service\Results\ResultMailer;
 use App\Service\Results\ResultSheetBuilder;
 use App\Service\Results\TranscriptPdfRenderer;
@@ -55,6 +57,7 @@ class ResultReportController extends AbstractController
         private TermRelease $release,
         private AssessmentSchemeResolver $schemes,
         private PupilSubjects $pupils,
+        private ResultCompletion $completion,
     ) {
     }
 
@@ -450,6 +453,15 @@ class ResultReportController extends AbstractController
             throw $this->createNotFoundException('There is no report card for this pupil and term.');
         }
 
+        // Screen proof of the print document: same template, same context, so a
+        // layout or watermark can be checked without opening a PDF viewer.
+        if ($request->query->get('format') === 'html') {
+            return $this->render(
+                $this->pdfRenderer->templateFor($sheet),
+                $this->pdfRenderer->context($sheet)
+            );
+        }
+
         $pdf = $this->pdfRenderer->render($sheet);
         $this->archives->record($student, $term, ReportArchive::KIND_CARD, $pdf, $this->getUser()?->getUserIdentifier());
 
@@ -668,6 +680,393 @@ class ResultReportController extends AbstractController
             'term' => $term,
             'sheets' => $sheets,
         ]);
+    }
+
+    // ------------------------------------------------------------
+    // 26. Admin — offline result printing
+    // ------------------------------------------------------------
+
+    /**
+     * The printer's desk.
+     *
+     * The admin sees every class in a session and how much of its result entry
+     * is finished. A class at 100% can be printed; an unfinished one says how
+     * many marks are still missing, so the admin knows who to chase.
+     *
+     * This is deliberately separate from the release chain. A printed card goes
+     * home in a pupil's hand; the parent portal still unlocks only through the
+     * year-group approval, so printing never publishes a result online.
+     */
+    #[Route('/printing', name: 'app_tenant_result_printing_index')]
+    #[IsGranted('ROLE_ADMIN')]
+    public function printingIndex(Request $request): Response
+    {
+        $sessions = $this->em->getRepository(Session::class)->findBy([], ['id' => 'DESC']);
+        $sessionId = (int) $request->query->get('session', 0);
+        $session = $sessionId > 0
+            ? $this->em->getRepository(Session::class)->find($sessionId)
+            : ($sessions[0] ?? null);
+        $term = $session ? $this->activeTerm($session) : null;
+
+        $rows = [];
+        $stats = $term ? $this->printStatsByClassroom($term) : [];
+
+        if ($term) {
+            foreach ($this->em->getRepository(Classroom::class)->findBy([], ['name' => 'ASC']) as $classroom) {
+                $completion = $this->completion->forClassroom($classroom, $term);
+                if ($completion['pupils'] === 0) {
+                    continue;
+                }
+
+                $classStats = $stats[(int) $classroom->getId()] ?? ['runs' => 0, 'copies' => 0];
+
+                $rows[] = [
+                    'classroom' => $classroom,
+                    'completion' => $completion,
+                    'runs' => $classStats['runs'],
+                    'copies' => $classStats['copies'],
+                ];
+            }
+        }
+
+        return $this->render('tenant/reports/printing/index.html.twig', [
+            'sessions' => $sessions,
+            'session' => $session,
+            'term' => $term,
+            'rows' => $rows,
+        ]);
+    }
+
+    /**
+     * The printer's desk for one class: the tally and the PDF downloads.
+     *
+     * Only a fully entered class opens it; anything else is sent to a page that
+     * says exactly what is missing.
+     */
+    #[Route('/printing/{classroom}', name: 'app_tenant_result_printing_class', methods: ['GET'])]
+    #[IsGranted('ROLE_ADMIN')]
+    public function printingClass(Classroom $classroom, Request $request): Response
+    {
+        $term = $this->termFromRequest($request);
+        $completion = $this->completion->forClassroom($classroom, $term);
+
+        if (!$completion['complete']) {
+            return $this->renderIncomplete($classroom, $term, $completion);
+        }
+
+        return $this->render('tenant/reports/printing/class.html.twig', [
+            'classroom' => $classroom,
+            'term' => $term,
+            'students' => $this->studentsForClassroom($classroom, $term),
+            'runs' => $this->printRunCount($classroom, $term),
+            'copies' => $this->printCopyCount($classroom, $term),
+            'student_counts' => $this->studentPrintCounts($classroom, $term),
+        ]);
+    }
+
+    /**
+     * The offline copy. One PDF for the whole class, one report card per page,
+     * built from the same print template as the single card — so the page a
+     * parent receives and the page in the class set are the same document.
+     *
+     * Rendering happens before the run is recorded: a failed PDF must not count
+     * as a copy that left the office.
+     */
+    #[Route('/printing/{classroom}/pdf', name: 'app_tenant_result_printing_pdf', methods: ['POST'])]
+    #[IsGranted('ROLE_ADMIN')]
+    public function printingPdf(Classroom $classroom, Request $request): Response
+    {
+        $term = $this->termFromRequest($request);
+        $this->assertPrintToken($request);
+
+        $completion = $this->completion->forClassroom($classroom, $term);
+        if (!$completion['complete']) {
+            $this->addFlash('error', 'Result entry is not complete for this class, so no PDF was generated.');
+
+            return $this->redirectToRoute('app_tenant_result_printing_class', [
+                'classroom' => $classroom->getId(),
+                'term' => $term->getId(),
+            ]);
+        }
+
+        set_time_limit(120);
+        ini_set('memory_limit', '512M');
+
+        $printable = $this->printableFor($classroom, $term);
+        if ($printable['sheets'] === []) {
+            throw $this->createNotFoundException('There are no report cards to print for this class.');
+        }
+
+        $pdf = $this->pdfRenderer->renderClass($printable['sheets']);
+        $this->recordPrintRun($classroom, $term, $printable['students']);
+
+        return $this->pdfResponse($pdf, sprintf(
+            'report-cards-%s-%s.pdf',
+            $this->slugify((string) $classroom->getName()),
+            $this->slugify((string) $term->getName())
+        ));
+    }
+
+    /**
+     * The same HTML Dompdf turns into the class PDF, in a browser tab. This is
+     * the screen proof of the print layout — not a second document.
+     */
+    #[Route('/printing/{classroom}/preview', name: 'app_tenant_result_printing_preview', methods: ['GET'])]
+    #[IsGranted('ROLE_ADMIN')]
+    public function printingPreview(Classroom $classroom, Request $request): Response
+    {
+        $term = $this->termFromRequest($request);
+        $completion = $this->completion->forClassroom($classroom, $term);
+
+        if (!$completion['complete']) {
+            return $this->renderIncomplete($classroom, $term, $completion);
+        }
+
+        // Forty full cards (trend, attendance, behaviour, remarks) is a heavy
+        // build; the same ceiling as the PDF keeps the proof from timing out.
+        set_time_limit(120);
+        ini_set('memory_limit', '512M');
+
+        $printable = $this->printableFor($classroom, $term);
+        if ($printable['sheets'] === []) {
+            throw $this->createNotFoundException('There are no report cards to preview for this class.');
+        }
+
+        // One card is enough to judge the layout, and a single sheet keeps the
+        // proof fast (forty full cards exceed the request timeout).
+        $sheets = [$printable['sheets'][0]];
+
+        return $this->render(
+            $this->pdfRenderer->classTemplateFor($sheets),
+            $this->pdfRenderer->classContext($sheets)
+        );
+    }
+
+    /** One pupil's PDF, for the copy that was lost. */
+    #[Route('/printing/{classroom}/student/{student}/pdf', name: 'app_tenant_result_printing_student_pdf', methods: ['POST'])]
+    #[IsGranted('ROLE_ADMIN')]
+    public function printingStudentPdf(Classroom $classroom, Student $student, Request $request): Response
+    {
+        // Building one sheet still reads the class totals and the session trend,
+        // which can take longer than the default 30 seconds on a large school.
+        set_time_limit(60);
+        ini_set('memory_limit', '512M');
+
+        $term = $this->termFromRequest($request);
+        $this->assertPrintToken($request);
+        $this->assertStudentInClass($classroom, $student, $term);
+
+        $completion = $this->completion->forClassroom($classroom, $term);
+        if (!$completion['complete']) {
+            $this->addFlash('error', 'Result entry is not complete for this class, so no PDF was generated.');
+
+            return $this->redirectToRoute('app_tenant_result_printing_class', [
+                'classroom' => $classroom->getId(),
+                'term' => $term->getId(),
+            ]);
+        }
+
+        $sheet = $this->sheetBuilder->build($student, $term);
+        if ($sheet['empty'] ?? false) {
+            throw $this->createNotFoundException('There is no report card for this pupil and term.');
+        }
+
+        $pdf = $this->pdfRenderer->render($sheet);
+        $this->recordPrintRun($classroom, $term, [$student]);
+
+        return $this->pdfResponse($pdf, sprintf(
+            'report-card-%s-%s.pdf',
+            $this->slugify($student->getFullName()),
+            $this->slugify((string) $term->getName())
+        ));
+    }
+
+    /** @param array<string, mixed> $completion */
+    private function renderIncomplete(Classroom $classroom, Term $term, array $completion): Response
+    {
+        return $this->render('tenant/reports/printing/incomplete.html.twig', [
+            'classroom' => $classroom,
+            'term' => $term,
+            'completion' => $completion,
+            'runs' => $this->printRunCount($classroom, $term),
+            'copies' => $this->printCopyCount($classroom, $term),
+        ]);
+    }
+
+    /**
+     * The pupils and the sheets that will actually print. A pupil with no sheet
+     * is neither on the PDF nor counted as a copy.
+     *
+     * @return array{students: list<Student>, sheets: list<array<string, mixed>>}
+     */
+    private function printableFor(Classroom $classroom, Term $term): array
+    {
+        $students = [];
+        $sheets = [];
+
+        foreach ($this->studentsForClassroom($classroom, $term) as $student) {
+            $sheet = $this->sheetBuilder->build($student, $term);
+            if ($sheet['empty'] ?? false) {
+                continue;
+            }
+
+            $students[] = $student;
+            $sheets[] = $sheet;
+        }
+
+        return ['students' => $students, 'sheets' => $sheets];
+    }
+
+    private function pdfResponse(string $pdf, string $filename): Response
+    {
+        return new Response($pdf, Response::HTTP_OK, [
+            'Content-Type' => 'application/pdf',
+            'Content-Length' => (string) strlen($pdf),
+            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+            'Cache-Control' => 'private, no-cache, must-revalidate',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    private function slugify(string $value): string
+    {
+        $slug = preg_replace('/[^a-z0-9]+/', '-', strtolower($value)) ?? '';
+
+        return trim($slug, '-') ?: 'report';
+    }
+
+    private function termFromRequest(Request $request): Term
+    {
+        $termId = (int) ($request->query->get('term') ?: $request->request->get('term'));
+        $term = $termId > 0
+            ? $this->em->getRepository(Term::class)->find($termId)
+            : $this->em->getRepository(Term::class)->findOneBy(['isActive' => true]);
+
+        if (!$term) {
+            throw $this->createNotFoundException('No academic term is available.');
+        }
+
+        return $term;
+    }
+
+    private function assertPrintToken(Request $request): void
+    {
+        if (!$this->isCsrfTokenValid('result_print', (string) $request->request->get('_token'))) {
+            throw $this->createAccessDeniedException('That print form expired. Reload the page and try again.');
+        }
+    }
+
+    private function assertStudentInClass(Classroom $classroom, Student $student, Term $term): void
+    {
+        foreach ($this->studentsForClassroom($classroom, $term) as $candidate) {
+            if ((int) $candidate->getId() === (int) $student->getId()) {
+                return;
+            }
+        }
+
+        throw $this->createNotFoundException('That pupil is not in this class for the selected term.');
+    }
+
+    /**
+     * One row per card issued. Every pupil on the same action shares the run
+     * reference, which is how "printed 3 times" is counted without a batch table.
+     *
+     * @param list<Student> $students
+     */
+    private function recordPrintRun(Classroom $classroom, Term $term, array $students): void
+    {
+        if ($students === []) {
+            return;
+        }
+
+        $runRef = bin2hex(random_bytes(16));
+        $by = $this->getUser()?->getUserIdentifier();
+        $at = new \DateTimeImmutable();
+
+        foreach ($students as $student) {
+            $print = (new ResultPrint())
+                ->setClassroom($classroom)
+                ->setTerm($term)
+                ->setStudent($student)
+                ->setRunRef($runRef)
+                ->setPrintedBy($by)
+                ->setPrintedAt($at);
+
+            $this->em->persist($print);
+        }
+
+        $this->em->flush();
+    }
+
+    /** @return array<int, array{runs: int, copies: int}> classroom id → totals */
+    private function printStatsByClassroom(Term $term): array
+    {
+        $rows = $this->em->getRepository(ResultPrint::class)
+            ->createQueryBuilder('p')
+            ->select('IDENTITY(p.classroom) AS classroomId', 'COUNT(DISTINCT p.runRef) AS runs', 'COUNT(p.id) AS copies')
+            ->andWhere('p.term = :term')
+            ->setParameter('term', $term)
+            ->groupBy('p.classroom')
+            ->getQuery()
+            ->getArrayResult();
+
+        $stats = [];
+        foreach ($rows as $row) {
+            $stats[(int) $row['classroomId']] = [
+                'runs' => (int) $row['runs'],
+                'copies' => (int) $row['copies'],
+            ];
+        }
+
+        return $stats;
+    }
+
+    /** @return array<int, int> pupil id → copies printed */
+    private function studentPrintCounts(Classroom $classroom, Term $term): array
+    {
+        $rows = $this->em->getRepository(ResultPrint::class)
+            ->createQueryBuilder('p')
+            ->select('IDENTITY(p.student) AS studentId', 'COUNT(p.id) AS copies')
+            ->andWhere('p.classroom = :classroom')
+            ->andWhere('p.term = :term')
+            ->setParameter('classroom', $classroom)
+            ->setParameter('term', $term)
+            ->groupBy('p.student')
+            ->getQuery()
+            ->getArrayResult();
+
+        $counts = [];
+        foreach ($rows as $row) {
+            $counts[(int) $row['studentId']] = (int) $row['copies'];
+        }
+
+        return $counts;
+    }
+
+    private function printRunCount(Classroom $classroom, Term $term): int
+    {
+        return (int) $this->em->getRepository(ResultPrint::class)
+            ->createQueryBuilder('p')
+            ->select('COUNT(DISTINCT p.runRef)')
+            ->andWhere('p.classroom = :classroom')
+            ->andWhere('p.term = :term')
+            ->setParameter('classroom', $classroom)
+            ->setParameter('term', $term)
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
+    private function printCopyCount(Classroom $classroom, Term $term): int
+    {
+        return (int) $this->em->getRepository(ResultPrint::class)
+            ->createQueryBuilder('p')
+            ->select('COUNT(p.id)')
+            ->andWhere('p.classroom = :classroom')
+            ->andWhere('p.term = :term')
+            ->setParameter('classroom', $classroom)
+            ->setParameter('term', $term)
+            ->getQuery()
+            ->getSingleScalarResult();
     }
 
     /** A parent can withdraw a link they have already sent. */

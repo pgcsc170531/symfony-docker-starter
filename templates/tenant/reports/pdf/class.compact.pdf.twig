@@ -1,0 +1,28 @@
+{#
+   The whole class's compact report cards, one pupil per A4 page.
+
+   Same relationship to `card.compact.pdf.twig` as `class.pdf.twig` has to
+   `card.pdf.twig`: one shared body partial, the class file adds page breaks.
+#}
+{% set first = cards|first %}
+{% set school = first ? first.sheet.school : null %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>{{ school ? school.name : 'School' }} — Report cards</title>
+{% include 'tenant/reports/pdf/_card_styles.compact.pdf.twig' with {school: school} only %}
+</head>
+<body class="class-pdf">
+{% include 'tenant/reports/pdf/_watermark.pdf.twig' with {
+    school: school,
+    watermark: watermark,
+    showWatermark: showWatermark
+} only %}
+{% for card in cards %}
+    <div class="card-sheet"{% if not loop.last %} style="page-break-after: always;"{% endif %}>
+        {% include 'tenant/reports/pdf/_card_body.compact.pdf.twig' with card only %}
+    </div>
+{% endfor %}
+</body>
+</html>

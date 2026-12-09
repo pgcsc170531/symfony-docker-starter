@@ -118,6 +118,18 @@
                                 {% if not trait.isActive %}
                                     <span class="rounded bg-ink-100 px-2 py-0.5 text-[11px] font-semibold text-ink-600">Hidden from new ratings</span>
                                 {% endif %}
+
+                                {# A typo should be removable; a rated trait is only hidden. #}
+                                <form method="post" action="{{ path('app_tenant_behaviour_trait_remove', {id: trait.id}) }}"
+                                      onsubmit="return confirm({{ (used > 0
+                                          ? 'This trait has recorded ratings. Hide it from new ratings? Existing ratings are kept.'
+                                          : 'Remove this trait? It has not been rated, so nothing else is affected.')|json_encode|e('html_attr') }});">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('behaviour_trait_remove_' ~ trait.id) }}">
+                                    <button type="submit"
+                                            class="min-h-[44px] rounded-lg border border-failed/40 px-3 text-sm font-semibold text-failed transition hover:bg-failed/5">
+                                        {{ used > 0 ? 'Hide' : 'Remove' }}
+                                    </button>
+                                </form>
                             </div>
                         </li>
                     {% endfor %}

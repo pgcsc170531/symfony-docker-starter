@@ -1,0 +1,33 @@
+{#
+   The whole class's report cards, one pupil per A4 page.
+
+   It is assembled from the same `_card_body` partial as the single-card PDF, so
+   a card in the class set is byte-for-byte the document a parent would be given
+   on its own — same masthead, same verification footer, same layout. The class
+   file only supplies the page breaks.
+
+   `cards` is a list of the renderer's per-pupil contexts: sheet, term, logo and
+   verification. Plain CSS and tables only; Dompdf has no flexbox or grid.
+#}
+{% set first = cards|first %}
+{% set school = first ? first.sheet.school : null %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>{{ school ? school.name : 'School' }} — Report cards</title>
+{% include 'tenant/reports/pdf/_card_styles.pdf.twig' with {school: school} only %}
+</head>
+<body class="class-pdf">
+{% include 'tenant/reports/pdf/_watermark.pdf.twig' with {
+    school: school,
+    watermark: watermark,
+    showWatermark: showWatermark
+} only %}
+{% for card in cards %}
+    <div class="card-sheet"{% if not loop.last %} style="page-break-after: always;"{% endif %}>
+        {% include 'tenant/reports/pdf/_card_body.pdf.twig' with card only %}
+    </div>
+{% endfor %}
+</body>
+</html>

@@ -1,0 +1,59 @@
+{
+  "schema_version": "1.0",
+  "brand_slug": "edus",
+  "mode": "training",
+  "target_role": "Parent",
+  "title": "How to Pay School Fees with a Paystack Dedicated Account",
+  "slug": "pay-school-fees-paystack-transfer-account",
+  "summary": "Walk through a parent's existing invoice and first-time setup of a dedicated account for school-fee transfers, when the school has Paystack transfers enabled. Parents with an active account already see its details instead of the consent form.",
+  "scenes": [
+    {
+      "scene_number": 1,
+      "chapter_title": "Open the child's financial history",
+      "narration": "From your parent dashboard, open the child's financial history to see invoices, payment receipts and available ways to pay.",
+      "ui_action": "Click 'History' for the child with an outstanding invoice",
+      "selector": "a[href*='/parent/student/'][href*='/finance']",
+      "action_type": "click",
+      "input_value": null,
+      "callout_text": "Open the child's financial history",
+      "zoom_target": true,
+      "wait_after_ms": 800
+    },
+    {
+      "scene_number": 2,
+      "chapter_title": "Choose bank transfer",
+      "narration": "On Financial History, find the unpaid invoice and choose Pay by transfer. The screen shows the invoice, school-fee amount, transfer charge and total before you continue.",
+      "ui_action": "Click 'Pay by transfer' beside the unpaid invoice",
+      "selector": "form[action*='/parent/payments/transfer-start/'] button[type='submit']",
+      "action_type": "click",
+      "input_value": null,
+      "callout_text": "Choose Pay by transfer",
+      "zoom_target": true,
+      "wait_after_ms": 900
+    },
+    {
+      "scene_number": 3,
+      "chapter_title": "Give permission for account setup",
+      "narration": "If you do not already have an active transfer account, EDUS asks for your consent before requesting a dedicated account in your name.",
+      "ui_action": "Tick the consent checkbox",
+      "selector": "input[name='consent']",
+      "action_type": "click",
+      "input_value": null,
+      "callout_text": "Consent is required before account creation",
+      "zoom_target": true,
+      "wait_after_ms": 300
+    },
+    {
+      "scene_number": 4,
+      "chapter_title": "Create the dedicated transfer account",
+      "narration": "Choose Create my transfer account. If the bank requires identity details, the page lets you enter them; EDUS does not store the BVN.",
+      "ui_action": "Click 'Create my transfer account'",
+      "selector": "form[action*='/parent/payments/transfer-account'] button[type='submit']",
+      "action_type": "click",
+      "input_value": null,
+      "callout_text": "Create your account after reviewing the consent",
+      "zoom_target": true,
+      "wait_after_ms": 1200
+    }
+  ]
+}

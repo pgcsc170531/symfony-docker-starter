@@ -1,0 +1,102 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ classroom.name }} — Result printing{% endblock %}
+
+{#
+   The printer's desk for one class.
+
+   The result itself is a PDF, not this page: the class download is one A4 report
+   card per page, built by the same renderer and print template as the single
+   card a parent receives. This screen only holds the tally and the controls.
+#}
+{% block body %}
+<div class="px-4 py-4 sm:py-6">
+
+    <a href="{{ path('app_tenant_result_printing_index', term.session ? {session: term.session.id} : {}) }}"
+       class="inline-flex min-h-[44px] items-center text-sm font-bold text-accent-700 hover:text-accent-900">
+        &larr; Back to Result Printing
+    </a>
+
+    <div class="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h1 class="text-xl font-bold text-ink-900 sm:text-2xl">{{ classroom.name }}</h1>
+        <span class="text-sm text-ink-500">{{ term.name }}{% if term.session %} · {{ term.session.name }}{% endif %}</span>
+    </div>
+
+    <dl class="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div class="rounded-xl border border-ink-200 bg-white p-3">
+            <dt class="text-xs font-bold uppercase tracking-wide text-ink-500">{{ learner.pluralCapital }}</dt>
+            <dd class="mt-1 text-xl font-black tabular text-ink-900">{{ students|length }}</dd>
+        </div>
+        <div class="rounded-xl border border-ink-200 bg-white p-3">
+            <dt class="text-xs font-bold uppercase tracking-wide text-ink-500">Print runs</dt>
+            <dd class="mt-1 text-xl font-black tabular text-ink-900">{{ runs }}</dd>
+        </div>
+        <div class="rounded-xl border border-ink-200 bg-white p-3">
+            <dt class="text-xs font-bold uppercase tracking-wide text-ink-500">Copies issued</dt>
+            <dd class="mt-1 text-xl font-black tabular text-ink-900">{{ copies }}</dd>
+        </div>
+    </dl>
+
+    <div class="mt-5 rounded-xl border border-ink-200 bg-white p-4">
+        <p class="text-sm text-ink-600">
+            The class PDF is <strong class="font-semibold text-ink-900">one report card per page</strong>,
+            A4, with the same layout and QR verification footer as the single card.
+            Downloading records a copy for every pupil. It does <strong class="font-semibold text-ink-900">not</strong>
+            release the result to the parent portal — that still happens through Year Group approval.
+        </p>
+        <form method="post" action="{{ path('app_tenant_result_printing_pdf', {classroom: classroom.id}) }}" class="mt-3">
+            <input type="hidden" name="term" value="{{ term.id }}">
+            <input type="hidden" name="_token" value="{{ csrf_token('result_print') }}">
+            <button type="submit"
+                    class="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg bg-accent-600 px-5 text-sm font-bold text-white hover:bg-accent-700 sm:w-auto">
+                ⬇️ Download class PDF &amp; record
+            </button>
+        </form>
+        <a href="{{ path('app_tenant_result_printing_preview', {classroom: classroom.id, term: term.id}) }}"
+           target="_blank" rel="noopener"
+           class="mt-1 inline-flex min-h-[44px] items-center text-xs font-semibold text-ink-500 hover:text-accent-700">
+            Preview the PDF layout (HTML)
+        </a>
+    </div>
+
+    <div class="mt-5 overflow-x-auto rounded-xl border border-ink-200 bg-white">
+        <table class="min-w-[640px] w-full text-sm">
+            <thead class="bg-ink-50 text-left text-xs uppercase tracking-wide text-ink-500">
+                <tr>
+                    <th class="p-3">{{ learner.capital }}</th>
+                    <th class="p-3">Admission no</th>
+                    <th class="p-3">Printed</th>
+                    <th class="p-3 text-right">PDF</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-ink-100">
+                {% for student in students %}
+                    <tr>
+                        <td class="p-3 font-medium text-ink-900">
+                            <span class="block break-words">{{ student.fullName }}</span>
+                        </td>
+                        <td class="p-3 font-mono text-xs text-ink-600">{{ student.admissionNumber ?: '—' }}</td>
+                        <td class="p-3 tabular text-ink-700">
+                            {{ student_counts[student.id]|default(0) }} time{{ student_counts[student.id]|default(0) == 1 ? '' : 's' }}
+                        </td>
+                        <td class="p-3 text-right">
+                            <form method="post"
+                                  action="{{ path('app_tenant_result_printing_student_pdf', {classroom: classroom.id, student: student.id}) }}">
+                                <input type="hidden" name="term" value="{{ term.id }}">
+                                <input type="hidden" name="_token" value="{{ csrf_token('result_print') }}">
+                                <button type="submit"
+                                        class="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-ink-300 px-4 text-sm font-bold text-ink-700 hover:border-accent-400 hover:text-accent-700">
+                                    Download PDF
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                {% else %}
+                    <tr><td colspan="4" class="p-8 text-center text-ink-400">No {{ learner.plural }} in this class.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+

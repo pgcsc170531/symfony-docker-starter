@@ -37,6 +37,7 @@ final class ResultSheetBuilder
         private AssessmentSchemeResolver $schemes,
         private ResultTrendBuilder $trend,
         private PupilSubjects $pupils,
+        private ReportCardPresentation $presentation,
     ) {
     }
 
@@ -47,7 +48,12 @@ final class ResultSheetBuilder
     {
         $classroom = $this->classroomFor($student, $term);
         if (!$classroom) {
-            return ['empty' => true, 'student' => $student, 'term' => $term];
+            return [
+                'empty' => true,
+                'student' => $student,
+                'term' => $term,
+                'presentation' => $this->presentation->forClassroom(null, null),
+            ];
         }
 
         $school = $this->em->getRepository(School::class)->findOneBy([]);
@@ -187,6 +193,10 @@ final class ResultSheetBuilder
             'return_date' => $this->nextTerm($term)['start'] ?? $term->getResumptionDate(),
             'pupil_count' => count($roster),
             'trend' => $this->trend->build($student, $term),
+            // How this school wants its card to look, resolved for this class: a
+            // rank may be printed for JSS 2 and withheld for Nursery 1 in the
+            // same school, from one setting.
+            'presentation' => $this->presentation->forClassroom($school, $classroom),
         ];
     }
 

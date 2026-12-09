@@ -1,0 +1,67 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ classroom.name }} — Result entry incomplete{% endblock %}
+
+{#
+   A half-entered class is not a report card. Printing one would hand a parent a
+   card full of broken totals, so the admin is shown exactly how much is missing
+   and where to finish the work instead of a print button.
+#}
+{% block body %}
+<div class="px-4 py-4 sm:py-6">
+
+    <a href="{{ path('app_tenant_result_printing_index', term.session ? {session: term.session.id} : {}) }}"
+       class="inline-flex min-h-[44px] items-center text-sm font-bold text-accent-700 hover:text-accent-900">
+        &larr; Back to Result Printing
+    </a>
+
+    <div class="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h1 class="text-xl font-bold text-ink-900 sm:text-2xl">{{ classroom.name }}</h1>
+        <span class="text-sm text-ink-500">{{ term.name }}{% if term.session %} · {{ term.session.name }}{% endif %}</span>
+    </div>
+
+    <div class="mt-5 rounded-xl border border-pending/40 bg-pending/5 p-4">
+        <p class="text-base font-bold text-pending">Entry is {{ completion.percent }}% complete</p>
+        <p class="mt-1 text-sm text-ink-700">
+            {{ completion.missing }} mark{{ completion.missing == 1 ? '' : 's' }} still missing.
+            A card can only be printed when every pupil has a mark in every component the scheme counts.
+        </p>
+    </div>
+
+    <dl class="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div class="rounded-xl border border-ink-200 bg-white p-3">
+            <dt class="text-xs font-bold uppercase tracking-wide text-ink-500">{{ learner.pluralCapital }}</dt>
+            <dd class="mt-1 text-xl font-black tabular text-ink-900">{{ completion.pupils }}</dd>
+        </div>
+        <div class="rounded-xl border border-ink-200 bg-white p-3">
+            <dt class="text-xs font-bold uppercase tracking-wide text-ink-500">Subjects</dt>
+            <dd class="mt-1 text-xl font-black tabular text-ink-900">{{ completion.subjects }}</dd>
+        </div>
+        <div class="rounded-xl border border-ink-200 bg-white p-3">
+            <dt class="text-xs font-bold uppercase tracking-wide text-ink-500">Marks entered</dt>
+            <dd class="mt-1 text-xl font-black tabular text-ink-900">{{ completion.entered }} / {{ completion.expected }}</dd>
+        </div>
+        <div class="rounded-xl border border-pending/40 bg-pending/5 p-3">
+            <dt class="text-xs font-bold uppercase tracking-wide text-pending">Still missing</dt>
+            <dd class="mt-1 text-xl font-black tabular text-pending">{{ completion.missing }}</dd>
+        </div>
+    </dl>
+
+    <div class="mt-5 rounded-xl border border-ink-200 bg-white p-4">
+        <p class="text-sm text-ink-600">
+            Finish the remaining subjects in <strong class="font-semibold text-ink-900">Result Entry</strong>,
+            then come back here. Copies already issued for this class:
+            <strong class="font-semibold text-ink-900">{{ copies }}</strong>
+            across {{ runs }} print run{{ runs == 1 ? '' : 's' }}.
+        </p>
+        {% if is_granted('ROLE_TEACHER') %}
+            <a href="{{ path('tenant_result_entry_index') }}"
+               class="mt-3 inline-flex min-h-[44px] w-full items-center justify-center rounded-lg bg-accent-600 px-5 text-sm font-bold text-white hover:bg-accent-700 sm:w-auto">
+                Open Result Entry
+            </a>
+        {% else %}
+            <p class="mt-3 text-xs text-ink-500">Ask the subject teachers to finish the outstanding sheets.</p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

@@ -61,6 +61,7 @@ final class A4PdfRenderer
         $options->setDefaultFont('DejaVu Sans');
         $options->setDefaultPaperSize('A4');
         $options->setDefaultPaperOrientation('portrait');
+        $options->setDefaultMediaType('print');
         $options->setIsRemoteEnabled(false);
         $options->setIsJavascriptEnabled(false);
         $options->setIsHtml5ParserEnabled(true);

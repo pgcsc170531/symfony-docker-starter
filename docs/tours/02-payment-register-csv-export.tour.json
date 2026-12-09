@@ -1,0 +1,47 @@
+{
+  "schema_version": "1.0",
+  "brand_slug": "edus",
+  "mode": "training",
+  "target_role": "Bursar / Administrator",
+  "title": "How to Review the Payment Register and Export CSV",
+  "slug": "review-payment-register-export-csv",
+  "summary": "Walk through the bursar's payment register, optionally apply search and detail filters, and export the register rows. This is a payment report, not a tamper-proof audit log.",
+  "scenes": [
+    {
+      "scene_number": 1,
+      "chapter_title": "Open the Payment Register",
+      "narration": "Open Payment Register from the Finance reports navigation. The report lists payments for its displayed date range.",
+      "ui_action": "Click 'Payment Register' in the sidebar",
+      "selector": "a[href$='/finance/reports/payments']",
+      "action_type": "click",
+      "input_value": null,
+      "callout_text": "Open Payment Register",
+      "zoom_target": true,
+      "wait_after_ms": 800
+    },
+    {
+      "scene_number": 2,
+      "chapter_title": "Narrow the register if needed",
+      "narration": "Search by name, invoice or reference. Open More filters to narrow by date, class or payment method, then apply the filters before exporting.",
+      "ui_action": "Open 'More filters' and optionally choose criteria",
+      "selector": "form[action*='/finance/reports/payments'] details > summary",
+      "action_type": "click",
+      "input_value": null,
+      "callout_text": "Optional: filter the rows before export",
+      "zoom_target": true,
+      "wait_after_ms": 300
+    },
+    {
+      "scene_number": 3,
+      "chapter_title": "Export the payment rows",
+      "narration": "Choose Export CSV to download the payment-register rows with the filters currently shown. This export is not a history of every financial change.",
+      "ui_action": "Click 'Export CSV'",
+      "selector": "a[href*='/finance/reports/payments.csv']",
+      "action_type": "click",
+      "input_value": null,
+      "callout_text": "Export the filtered payment register",
+      "zoom_target": true,
+      "wait_after_ms": 1200
+    }
+  ]
+}

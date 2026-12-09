@@ -1,0 +1,17 @@
+{% set school = sheet.school %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>{{ sheet.student.fullName }} — {{ term.name }} report</title>
+{% include 'tenant/reports/pdf/_card_styles.compact.pdf.twig' with {school: school} only %}
+</head>
+<body>
+{% include 'tenant/reports/pdf/_watermark.pdf.twig' with {
+    school: sheet.school,
+    watermark: watermark,
+    showWatermark: sheet.presentation.watermark ?? false
+} only %}
+{% include 'tenant/reports/pdf/_card_body.compact.pdf.twig' %}
+</body>
+</html>

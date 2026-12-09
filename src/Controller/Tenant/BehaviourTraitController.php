@@ -16,9 +16,9 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  * The school owns the wording of its card.
  *
  * "Attitude to work" versus "Attitude to learning" is an argument we should not be
- * having, so traits are renameable, reorderable and disable-able. A trait is never
- * deleted: disabling hides it from new ratings while every rating already recorded
- * stays intact — which is what keeps last term's cards reproducible.
+ * having, so traits are renameable, reorderable and removable. A trait that has
+ * never been rated is deleted outright; one that already carries ratings is
+ * hidden instead, because last term's cards must stay reproducible.
  */
 #[Route('/settings/behaviour-traits')]
 #[IsGranted('ROLE_ADMIN')]
@@ -114,6 +114,52 @@ final class BehaviourTraitController extends AbstractController
         $this->em->flush();
 
         $this->addFlash('success', 'Trait updated.');
+
+        return $this->redirectToRoute('app_tenant_behaviour_trait_index');
+    }
+
+    /**
+     * Remove a trait the school does not want.
+     *
+     * A trait with no ratings is genuinely deleted — a typo should not become a
+     * permanent monument. A trait that has already been rated is hidden instead:
+     * deleting it would orphan marks that are already on an issued report card.
+     */
+    #[Route('/{id}/remove', name: 'app_tenant_behaviour_trait_remove', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function remove(BehaviourTrait $trait, Request $request): Response
+    {
+        if (!$this->isCsrfTokenValid('behaviour_trait_remove_' . $trait->getId(), (string) $request->request->get('_token'))) {
+            $this->addFlash('error', 'That form expired. Please try again.');
+
+            return $this->redirectToRoute('app_tenant_behaviour_trait_index');
+        }
+
+        $label = $trait->getLabel();
+
+        $used = (int) $this->em->createQueryBuilder()
+            ->select('COUNT(r.id)')
+            ->from(BehaviourRating::class, 'r')
+            ->andWhere('r.trait = :trait')
+            ->setParameter('trait', $trait)
+            ->getQuery()
+            ->getSingleScalarResult();
+
+        if ($used > 0) {
+            $trait->setIsActive(false);
+            $this->em->flush();
+
+            $this->addFlash('success', sprintf(
+                '“%s” hidden. Its %d recorded %s kept — last term’s cards still show it.',
+                $label,
+                $used,
+                $used === 1 ? 'rating is' : 'ratings are'
+            ));
+        } else {
+            $this->em->remove($trait);
+            $this->em->flush();
+
+            $this->addFlash('success', sprintf('“%s” removed.', $label));
+        }
 
         return $this->redirectToRoute('app_tenant_behaviour_trait_index');
     }
