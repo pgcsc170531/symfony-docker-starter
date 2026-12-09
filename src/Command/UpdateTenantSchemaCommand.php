@@ -11,6 +11,7 @@ use Doctrine\ORM\ORMSetup;
 use Doctrine\DBAL\DriverManager;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
@@ -33,19 +34,40 @@ class UpdateTenantSchemaCommand extends Command
         parent::__construct();
     }
 
+    protected function configure(): void
+    {
+        $this->addOption(
+            'dry-run',
+            null,
+            InputOption::VALUE_NONE,
+            'Show the SQL each tenant would receive, and change nothing.'
+        );
+
+        $this->addOption(
+            'allow-destructive',
+            null,
+            InputOption::VALUE_NONE,
+            'Also run DROP/TRUNCATE statements. Off by default: this command runs on every deploy.',
+        );
+    }
+
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
-        $io->title('🚀 Starting Tenant Schema Update...');
+        $dryRun = (bool) $input->getOption('dry-run');
+        $allowDestructive = (bool) $input->getOption('allow-destructive');
+        $io->title('🚀 Starting Tenant Schema Update...' . ($dryRun ? ' (dry run)' : ''));
 
         // 1. Get all Schools
         // The shared message queue lives in the landlord database, so a single
         // worker serves every school. Prepare it before the tenant loop.
-        try {
-            $landlordConnection = $this->landlordEm->getConnection();
-            $this->ensureMessengerTable($landlordConnection, $io);
-        } catch (\Exception $e) {
-            $io->warning('Could not prepare the landlord message queue: ' . $e->getMessage());
+        if (!$dryRun) {
+            try {
+                $landlordConnection = $this->landlordEm->getConnection();
+                $this->ensureMessengerTable($landlordConnection, $io);
+            } catch (\Exception $e) {
+                $io->warning('Could not prepare the landlord message queue: ' . $e->getMessage());
+            }
         }
 
         $schools = $this->landlordEm->getRepository(School::class)->findAll();
@@ -97,8 +119,25 @@ class UpdateTenantSchemaCommand extends Command
                        AND COLUMN_NAME = 'applies_to_all'"
                 ) > 0;
 
-                // true = Execute safely (update only, don't delete data)
-                $schemaTool->updateSchema($metadata, true);
+                // Doctrine's own "do not delete anything" flag is GONE in ORM 3:
+                // updateSchema() no longer accepts a save-mode argument, so the
+                // `true` this command used to pass was silently ignored and the
+                // tool emitted real DROP statements. See applySchemaSql().
+                $schemaSql = $schemaTool->getUpdateSchemaSql($metadata);
+
+                if ($dryRun) {
+                    if ($schemaSql === []) {
+                        $io->text('  ✓ nothing to do.');
+                    }
+                    foreach ($schemaSql as $statement) {
+                        $io->text('  ' . ($this->isDestructive($statement) ? '⚠ ' : '· ') . $this->summarise($statement));
+                    }
+                    $io->text('  ✓ column/table guards skipped in a dry run.');
+                    $connection->close();
+                    continue;
+                }
+
+                $this->applySchemaSql($connection, $schemaSql, $io, $allowDestructive);
 
                 if (!$discountScopeExisted) {
                     $connection->executeStatement(
@@ -230,6 +269,52 @@ class UpdateTenantSchemaCommand extends Command
      * seconds per message), and the doctrine transport will not create its own
      * table here — each school database needs it before the first dispatch.
      */
+    /**
+     * Run the statements Doctrine produced, minus anything that could destroy
+     * data a school already has.
+     *
+     * This command runs unattended on every deploy, against every live school
+     * database. Additive statements are what a release needs (new tables, new
+     * columns); a DROP is never what a release needs, and a dropped column
+     * cannot be deployed back. Anything destructive is reported and skipped
+     * unless `--allow-destructive` is passed by hand.
+     *
+     * In practice the only statement this suppresses today is
+     * `DROP TABLE messenger_messages`, which Doctrine emits because the queue
+     * table is not an entity — and which ensureMessengerTable() would then
+     * recreate empty, wiping any queued job on every deploy.
+     *
+     * @param list<string> $statements
+     */
+    private function applySchemaSql(Connection $connection, array $statements, SymfonyStyle $io, bool $allowDestructive): void
+    {
+        foreach ($statements as $statement) {
+            if (!$allowDestructive && $this->isDestructive($statement)) {
+                $io->warning('  ⚠ skipped (destructive): ' . $this->summarise($statement));
+                continue;
+            }
+
+            $connection->executeStatement($statement);
+            $io->text('  · ' . $this->summarise($statement));
+        }
+    }
+
+    private function isDestructive(string $statement): bool
+    {
+        return (bool) preg_match(
+            '/\b(DROP\s+(TABLE|COLUMN|DATABASE|INDEX|FOREIGN\s+KEY)|TRUNCATE\s+TABLE)\b/i',
+            $statement
+        );
+    }
+
+    /** One line of SQL, short enough to read in a deploy log. */
+    private function summarise(string $statement): string
+    {
+        $flat = trim((string) preg_replace('/\s+/', ' ', $statement));
+
+        return mb_strlen($flat) > 160 ? mb_substr($flat, 0, 157) . '…' : $flat;
+    }
+
     private function ensureMessengerTable(\Doctrine\DBAL\Connection $connection, SymfonyStyle $io): void
     {
         $connection->executeStatement(<<<'SQL'
