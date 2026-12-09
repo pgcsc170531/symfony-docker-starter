@@ -15,7 +15,7 @@
 #}
 {% set dense = classSubjects|length > 6 %}
 {% set span = showPractical ? 4 : 3 %}
-{% set subjectWidth = classSubjects is empty ? 0 : (59 / classSubjects|length)|round(2) %}
+{% set subjectWidth = classSubjects is empty ? 0 : (66 / classSubjects|length)|round(2) %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -51,7 +51,7 @@
        is a few points each — the subject headings then wrap one character per
        line and 40 pupils run to seven pages. */
     table.grid .c-pos { width: 3.5%; }
-    table.grid .c-name { width: 25%; }
+    table.grid .c-name { width: 18%; }
     table.grid .c-tot { width: 7%; }
     table.grid .c-avg { width: 5.5%; }
     table.grid thead th { background: #F1F5F9; color: #334155; font-size: {{ dense ? '5.4pt' : '6pt' }};
