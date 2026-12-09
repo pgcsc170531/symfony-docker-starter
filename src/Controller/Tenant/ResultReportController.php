@@ -137,48 +137,162 @@ class ResultReportController extends AbstractController
             throw $this->createAccessDeniedException();
         }
 
-        $term = $assignment->getTerm();
-        $classSubjects = $this->em->getRepository(ClassSubject::class)->findBy([
-            'classroom' => $assignment->getClassroom(),
-            'session' => $term->getSession(),
+        return $this->renderBroadsheet($assignment->getClassroom(), $assignment->getTerm(), false);
+    }
+
+    // ------------------------------------------------------------
+    // 21b. Class broadsheet for the head teacher
+    // ------------------------------------------------------------
+
+    #[Route('/broadsheets', name: 'app_tenant_report_broadsheet_index')]
+    #[IsGranted('ROLE_ADMIN')]
+    public function broadsheetIndex(Request $request): Response
+    {
+        $sessions = $this->em->getRepository(Session::class)->findBy([], ['id' => 'DESC']);
+        $sessionId = (int) $request->query->get('session', 0);
+        $session = $sessionId > 0
+            ? $this->em->getRepository(Session::class)->find($sessionId)
+            : ($sessions[0] ?? null);
+        $term = $session ? $this->activeTerm($session) : null;
+
+        return $this->render('tenant/reports/broadsheet_index.html.twig', [
+            'sessions' => $sessions,
+            'session' => $session,
+            'term' => $term,
+            'classrooms' => $term
+                ? $this->em->getRepository(Classroom::class)->findBy([], ['name' => 'ASC'])
+                : [],
         ]);
+    }
 
-        $students = $this->em->getRepository(Student::class)->findBy(
-            ['currentClassroom' => $assignment->getClassroom()],
-            ['lastName' => 'ASC', 'firstName' => 'ASC']
-        );
+    #[Route('/broadsheets/{classroom}', name: 'app_tenant_report_broadsheet_show')]
+    #[IsGranted('ROLE_ADMIN')]
+    public function broadsheetShow(Classroom $classroom, Request $request): Response
+    {
+        return $this->renderBroadsheet($classroom, $this->termFromRequest($request), true);
+    }
 
-        $totals = [];
+    private function renderBroadsheet(Classroom $classroom, Term $term, bool $adminView): Response
+    {
+        $data = $this->buildBroadsheet($classroom, $term);
+
+        return $this->render('tenant/reports/form_teacher_show.html.twig', [
+            'classroom' => $classroom,
+            'term' => $term,
+            'classSubjects' => $data['classSubjects'],
+            'rows' => $data['rows'],
+            'maxima' => $data['maxima'],
+            'classAverage' => $data['classAverage'],
+            'adminView' => $adminView,
+        ]);
+    }
+
+    /**
+     * Every pupil against every subject, with a percentage average and a rank.
+     *
+     * The same roster and the same subject totals as the report card: the
+     * enrolment for the term first (studentsForClassroom), the school's scheme
+     * for each subject's maximum, and PupilSubjects to drop exempt/opted-out
+     * learners. A broadsheet that disagrees with the card is worse than none.
+     *
+     * @return array{
+     *     classSubjects: list<ClassSubject>,
+     *     rows: list<array<string, mixed>>,
+     *     maxima: array<int, float>,
+     *     classAverage: int|null
+     * }
+     */
+    private function buildBroadsheet(Classroom $classroom, Term $term): array
+    {
+        $roster = $this->studentsForClassroom($classroom, $term);
+
+        $classSubjects = array_values(array_filter(
+            $this->em->getRepository(ClassSubject::class)->findBy([
+                'classroom' => $classroom,
+                'session' => $term->getSession(),
+            ]),
+            fn (ClassSubject $cs): bool => $this->pupils->takerIds($cs, $roster) !== []
+        ));
+
+        usort($classSubjects, static fn (ClassSubject $a, ClassSubject $b): int => strcasecmp(
+            $a->getSubject()?->getName() ?? '',
+            $b->getSubject()?->getName() ?? ''
+        ));
+
+        $maxima = [];
+        $scores = [];
         foreach ($classSubjects as $cs) {
-            $matrix = $this->scoresByStudent($cs, $term);
-            foreach ($matrix as $sid => $entry) {
-                $totals[$sid][$cs->getId()] = ['total' => $entry['total'], 'grade' => $entry['grade']];
-            }
+            $csId = (int) $cs->getId();
+            $maxima[$csId] = $this->schemes->maximum($this->schemes->resolve($classroom, $cs, $term));
+            $scores[$csId] = $this->scoresByStudent($cs, $term);
         }
 
         $rows = [];
-        foreach ($students as $student) {
-            $subjectTotals = $totals[$student->getId()] ?? [];
-            $sum = 0.0;
-            $count = 0;
-            foreach ($subjectTotals as $cell) {
-                $sum += $cell['total'];
-                $count++;
+        $averages = [];
+        foreach ($roster as $student) {
+            $sid = (int) $student->getId();
+            $subjects = [];
+            $obtained = 0.0;
+            $obtainable = 0.0;
+            $marked = 0;
+
+            foreach ($classSubjects as $cs) {
+                $csId = (int) $cs->getId();
+                $entry = $scores[$csId][$sid] ?? null;
+
+                $subjects[$csId] = $entry === null ? null : [
+                    'total' => (int) round($entry['total']),
+                    'grade' => $entry['grade'],
+                ];
+
+                if ($entry !== null) {
+                    $obtained += $entry['total'];
+                    $obtainable += $maxima[$csId];
+                    $marked++;
+                }
             }
+
+            $average = $obtainable > 0 ? (int) round($obtained / $obtainable * 100) : null;
+            if ($average !== null) {
+                $averages[] = $average;
+            }
+
             $rows[] = [
                 'student' => $student,
-                'subjects' => $subjectTotals,
-                'average' => $count ? (int) round($sum / $count) : null,
+                'subjects' => $subjects,
+                'obtained' => (int) round($obtained),
+                'obtainable' => (int) round($obtainable),
+                'marked' => $marked,
+                'average' => $average,
+                'position' => null,
             ];
         }
 
-        usort($rows, fn ($a, $b) => ($b['average'] ?? -1) <=> ($a['average'] ?? -1));
+        usort($rows, static fn (array $a, array $b): int => ($b['average'] ?? -1) <=> ($a['average'] ?? -1)
+            ?: ($b['obtained'] ?? 0) <=> ($a['obtained'] ?? 0)
+            ?: strcasecmp($a['student']->getFullName(), $b['student']->getFullName()));
 
-        return $this->render('tenant/reports/form_teacher_show.html.twig', [
-            'assignment' => $assignment,
+        // Competition ranking: 1, 2, 2, 4 — a tie shares the place.
+        $position = 0;
+        $last = null;
+        foreach ($rows as $i => &$row) {
+            if ($row['average'] === null) {
+                continue;
+            }
+            if ($row['average'] !== $last) {
+                $position = $i + 1;
+                $last = $row['average'];
+            }
+            $row['position'] = $position;
+        }
+        unset($row);
+
+        return [
             'classSubjects' => $classSubjects,
             'rows' => $rows,
-        ]);
+            'maxima' => $maxima,
+            'classAverage' => $averages === [] ? null : (int) round(array_sum($averages) / count($averages)),
+        ];
     }
 
     // ------------------------------------------------------------

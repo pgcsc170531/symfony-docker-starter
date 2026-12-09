@@ -1,48 +1,111 @@
 {% extends 'base.html.twig' %}
 
-{% block title %}Broadsheet — {{ assignment.classroom.name }}{% endblock %}
+{% block title %}Broadsheet — {{ classroom.name }}{% endblock %}
 
+{#
+   The class broadsheet: every pupil against every subject they sit, with the
+   subject total, grade, overall total and percentage rank.
+
+   Form teachers see their own class; the head teacher (ROLE_ADMIN) sees any
+   class. Both use this template so the two views cannot drift.
+#}
 {% block body %}
-<div class="px-4">
-    <h1 class="text-2xl font-bold mb-1">Broadsheet — {{ assignment.classroom.name }}</h1>
-    <p class="text-gray-600 mb-6">{{ assignment.term.name }} ({{ assignment.term.session.name }})</p>
+<div class="px-4 py-4 sm:py-6">
 
-    <div class="overflow-x-auto bg-white rounded-lg shadow">
-        <table class="w-full text-sm">
-            <thead class="bg-gray-100 text-left">
+    {% if adminView %}
+        <a href="{{ path('app_tenant_report_broadsheet_index', term.session ? {session: term.session.id} : {}) }}"
+           class="inline-flex min-h-[44px] items-center text-sm font-bold text-accent-700 hover:text-accent-900">
+            &larr; All class broadsheets
+        </a>
+    {% else %}
+        <a href="{{ path('app_tenant_report_form_teacher_index') }}"
+           class="inline-flex min-h-[44px] items-center text-sm font-bold text-accent-700 hover:text-accent-900">
+            &larr; My broadsheets
+        </a>
+    {% endif %}
+
+    <div class="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h1 class="text-xl font-bold text-ink-900 sm:text-2xl">Broadsheet — {{ classroom.name }}</h1>
+        <span class="text-sm text-ink-500">
+            {{ term.name }}{% if term.session %} · {{ term.session.name }}{% endif %}
+        </span>
+    </div>
+
+    <dl class="mt-5 grid grid-cols-3 gap-3">
+        <div class="rounded-xl border border-ink-200 bg-white p-3">
+            <dt class="text-xs font-bold uppercase tracking-wide text-ink-500">{{ learner.pluralCapital }}</dt>
+            <dd class="mt-1 text-xl font-black tabular text-ink-900">{{ rows|length }}</dd>
+        </div>
+        <div class="rounded-xl border border-ink-200 bg-white p-3">
+            <dt class="text-xs font-bold uppercase tracking-wide text-ink-500">Subjects</dt>
+            <dd class="mt-1 text-xl font-black tabular text-ink-900">{{ classSubjects|length }}</dd>
+        </div>
+        <div class="rounded-xl border border-ink-200 bg-white p-3">
+            <dt class="text-xs font-bold uppercase tracking-wide text-ink-500">Class average</dt>
+            <dd class="mt-1 text-xl font-black tabular text-ink-900">{{ classAverage is null ? '—' : classAverage ~ '%' }}</dd>
+        </div>
+    </dl>
+
+    <div class="mt-5 overflow-x-auto rounded-xl border border-ink-200 bg-white">
+        <table class="w-full text-sm" style="min-width: {{ 300 + classSubjects|length * 108 }}px">
+            <thead class="bg-ink-50 text-left text-xs uppercase tracking-wide text-ink-500">
                 <tr>
-                    <th class="p-3">#</th>
+                    <th class="p-3">Pos</th>
                     <th class="p-3">{{ learner.capital }}</th>
                     {% for cs in classSubjects %}
-                        <th class="p-3">{{ cs.subject.name }}</th>
+                        <th class="p-3 text-right">
+                            <span class="block break-words normal-case font-semibold text-ink-700">{{ cs.subject.name }}</span>
+                            <span class="block text-[10px] font-normal normal-case text-ink-400">out of {{ maxima[cs.id]|round }}</span>
+                        </th>
                     {% endfor %}
-                    <th class="p-3">Average</th>
+                    <th class="p-3 text-right whitespace-nowrap">Total</th>
+                    <th class="p-3 text-right">Average</th>
                 </tr>
             </thead>
-            <tbody>
-                {% set pos = 0 %}
+            <tbody class="divide-y divide-ink-100">
                 {% for row in rows %}
-                    {% set pos = pos + 1 %}
-                    <tr class="border-t">
-                        <td class="p-3">{{ pos }}</td>
-                        <td class="p-3">{{ row.student.fullName }}</td>
+                    <tr class="align-top">
+                        <td class="p-3 tabular text-ink-500">{{ row.position ?? '—' }}</td>
+                        <td class="p-3">
+                            <span class="block break-words font-medium text-ink-900">{{ row.student.fullName }}</span>
+                            <span class="block text-xs text-ink-500">{{ row.student.admissionNumber ?: '—' }}</span>
+                        </td>
                         {% for cs in classSubjects %}
-                            <td class="p-3">
-                                {% set cell = row.subjects[cs.id]|default(null) %}
+                            {% set cell = row.subjects[cs.id]|default(null) %}
+                            <td class="p-3 text-right tabular">
                                 {% if cell %}
-                                    {{ cell.total }} <span class="text-gray-400">({{ cell.grade }})</span>
+                                    <span class="font-semibold text-ink-900">{{ cell.total }}</span>
+                                    <span class="block text-[11px] font-bold {{ cell.grade starts with 'F' ? 'text-failed' : (cell.grade in ['D7', 'E8'] ? 'text-pending' : 'text-paid') }}">
+                                        {{ cell.grade }}
+                                    </span>
                                 {% else %}
-                                    —
+                                    <span class="text-ink-300">—</span>
                                 {% endif %}
                             </td>
                         {% endfor %}
-                        <td class="p-3 font-semibold">{{ row.average ?? '—' }}</td>
+                        <td class="p-3 text-right tabular text-ink-700">
+                            {{ row.obtained }}<span class="text-ink-400">/{{ row.obtainable }}</span>
+                        </td>
+                        <td class="p-3 text-right font-bold tabular text-ink-900">
+                            {{ row.average is null ? '—' : row.average ~ '%' }}
+                        </td>
                     </tr>
                 {% else %}
-                    <tr class="border-t"><td class="p-3 text-gray-500" colspan="{{ classSubjects|length + 3 }}">No students in this class.</td></tr>
+                    <tr>
+                        <td colspan="{{ classSubjects|length + 4 }}" class="p-8 text-center text-ink-400">
+                            No {{ learner.plural }} or subjects are set up for this class yet.
+                        </td>
+                    </tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
+
+    <p class="mt-2 text-xs text-ink-500">
+        Each subject cell is the pupil's total and grade. Average is the percentage of the marks
+        obtainable in the subjects entered; unentered subjects do not count against a pupil.
+        The rank is ordered by that average.
+    </p>
 </div>
 {% endblock %}
+
