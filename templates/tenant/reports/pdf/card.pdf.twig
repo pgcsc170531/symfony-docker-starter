@@ -8,10 +8,7 @@
 </head>
 <body>
 {% include 'tenant/reports/pdf/_watermark.pdf.twig' with {
-    school: sheet.school,
-    watermark: watermark,
-    centreWatermark: centreWatermark,
-    showWatermark: sheet.presentation.watermark ?? false
+    centreWatermark: centreWatermark
 } only %}
 {% include 'tenant/reports/pdf/_card_body.pdf.twig' %}
 </body>

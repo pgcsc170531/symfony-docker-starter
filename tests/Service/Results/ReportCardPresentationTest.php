@@ -113,25 +113,42 @@ final class ReportCardPresentationTest extends TestCase
         self::assertTrue($this->presentation->showsPosition($school, $this->classroom('Nursery 1')));
     }
 
-    public function testLayoutAndWatermarkComeFromTheSchool(): void
+    public function testLayoutComesFromTheSchool(): void
     {
         $compact = $this->school(School::REPORT_POSITION_HIDE_NURSERY_PRIMARY, School::REPORT_LAYOUT_COMPACT, 'school-logo.png');
 
         self::assertSame(School::REPORT_LAYOUT_COMPACT, $this->presentation->layout($compact));
-        self::assertTrue($this->presentation->hasWatermark($compact));
 
         $sheet = $this->presentation->forClassroom($compact, $this->classroom('Primary 2'));
         self::assertFalse($sheet['show_position']);
         self::assertSame(School::REPORT_LAYOUT_COMPACT, $sheet['layout']);
-        self::assertTrue($sheet['watermark']);
         self::assertSame(ReportCardPresentation::LEVEL_PRIMARY, $sheet['level']);
     }
 
-    public function testNoLogoMeansNoWatermark(): void
+    /**
+     * A logo is a letterhead mark, not a watermark. The card tiles nothing behind
+     * its marks any more — the only thing that can appear there is a picture the
+     * school uploaded for the purpose (9 Dec 2026).
+     */
+    public function testALogoAloneDoesNotWatermarkTheCard(): void
     {
-        $school = $this->school(School::REPORT_POSITION_ALWAYS);
+        $school = $this->school(School::REPORT_POSITION_ALWAYS, School::REPORT_LAYOUT_CLASSIC, 'school-logo.png');
 
         self::assertFalse($this->presentation->hasWatermark($school));
+        self::assertFalse($this->presentation->forClassroom($school, $this->classroom('JSS 1'))['watermark']);
+    }
+
+    public function testAnUploadedPictureDoesWatermarkTheCard(): void
+    {
+        $school = $this->school(School::REPORT_POSITION_ALWAYS)->setReportWatermarkFilename('wm-abc.png');
+
+        self::assertTrue($this->presentation->hasWatermark($school));
+        self::assertTrue($this->presentation->forClassroom($school, $this->classroom('JSS 1'))['watermark']);
+    }
+
+    public function testNoSchoolMeansNoWatermark(): void
+    {
+        self::assertFalse($this->presentation->hasWatermark(null));
     }
 
     public function testDefaultsWhenThereIsNoSchool(): void

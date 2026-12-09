@@ -146,16 +146,16 @@ final class ReportCardPresentation
     }
 
     /**
-     * A watermark is automatic once the school has a logo or has uploaded one of
-     * its own. There is no second switch to forget: the picture is the decision.
+     * A card is watermark-free unless the school uploaded a picture for it.
+     *
+     * A logo is a letterhead mark, not a watermark: the card used to tile its
+     * outline behind the marks, and that is gone (9 Dec 2026). Nothing else is
+     * drawn behind a card, so `true` here means exactly "there is an uploaded
+     * watermark image on disk".
      */
     public function hasWatermark(?School $school): bool
     {
-        if ($school === null) {
-            return false;
-        }
-
-        return $school->getReportWatermarkFilename() !== null || $school->getLogoFilename() !== null;
+        return $school !== null && $school->getReportWatermarkFilename() !== null;
     }
 
     /**

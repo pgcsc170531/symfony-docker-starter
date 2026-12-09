@@ -20,10 +20,7 @@
 </head>
 <body class="class-pdf">
 {% include 'tenant/reports/pdf/_watermark.pdf.twig' with {
-    school: school,
-    watermark: watermark,
-    centreWatermark: centreWatermark,
-    showWatermark: showWatermark
+    centreWatermark: centreWatermark
 } only %}
 {% for card in cards %}
     <div class="card-sheet"{% if not loop.last %} style="page-break-after: always;"{% endif %}>

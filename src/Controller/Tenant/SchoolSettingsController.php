@@ -5,7 +5,6 @@ namespace App\Controller\Tenant;
 
 use App\Entity\Tenant\School;
 use App\Form\Tenant\SchoolWebsiteType;
-use App\Service\Branding\LogoWatermark;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -18,7 +17,7 @@ class SchoolSettingsController extends AbstractController
 {
     #[Route('/dashboard/settings', name: 'app_tenant_school_settings', methods: ['GET', 'POST'])]
     #[IsGranted('ROLE_ADMIN')]
-    public function index(Request $request, EntityManagerInterface $em, LogoWatermark $watermarks): Response
+    public function index(Request $request, EntityManagerInterface $em): Response
     {
         $school = $em->getRepository(School::class)->findOneBy([]);
 
@@ -43,11 +42,6 @@ class SchoolSettingsController extends AbstractController
                 $filename = 'logo-' . uniqid() . '.' . $logoFile->guessExtension();
                 $logoFile->move($directory, $filename);
                 $school->setLogoFilename($filename);
-
-                // Generate the report-card watermark at upload time, so the next
-                // printed card does not pay for it (and a broken image is caught
-                // here rather than at the printer).
-                $watermarks->filenameFor($filename);
             }
 
             /** @var UploadedFile|null $heroFile */

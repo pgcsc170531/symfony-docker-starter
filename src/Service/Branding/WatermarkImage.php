@@ -8,25 +8,36 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 /**
  * The school's own watermark image, faded once at upload time.
  *
- * Dompdf's CSS support stops well short of `opacity`, and a full-strength
- * watermark behind printed marks makes a card unreadable — so the fade is baked
- * into the pixels here, once, instead of being asked of the renderer at print
- * time. The file this returns is already the faint version: whatever draws it
- * cannot accidentally draw it dark.
+ * Dompdf's CSS support stops well short of `opacity`, so the fade is baked into
+ * the pixels here, once, instead of being asked of the renderer at print time.
+ * The file this returns is already the faint version: whatever draws it cannot
+ * accidentally draw it dark.
  *
- * Every pixel keeps its original alpha and has its opacity scaled to
- * {@see self::OPACITY}; a transparent PNG therefore stays transparent, and a
- * photo does not become a grey rectangle.
+ * **The paper is knocked out.** A watermark is almost always a picture exported
+ * on a white background (a crest render, a photo, a logo on a card). Fading that
+ * as a whole leaves a faint *rectangle* over the marks — a veil, not a
+ * watermark. So near-white pixels become fully transparent and the subject lands
+ * on the page on its own. The ramp between "still paper" and "still subject" is
+ * soft, so a drop shadow or an anti-aliased edge does not turn into a hard
+ * cut-out. Nothing else is ever drawn behind a card: no uploaded picture means
+ * no watermark at all.
  */
 final class WatermarkImage
 {
     public const DIRECTORY = 'uploads/watermarks';
 
-    /** How much of the original image survives the fade. */
-    private const OPACITY = 0.14;
+    /** How much of the original image survives the fade — the requested 45%. */
+    private const OPACITY = 0.45;
 
     /** Bigger than the sheet needs, small enough to embed in every PDF. */
     private const MAX_WIDTH = 1600;
+
+    /** GD alpha: 127 is fully transparent. */
+    private const CLEAR = 127;
+
+    /** At or above this lightness a pixel is paper; at or below it, subject. */
+    private const PAPER_MIN = 250;
+    private const PAPER_MAX = 236;
 
     public function __construct(
         #[Autowire('%kernel.project_dir%')] private string $projectDir,
@@ -71,11 +82,27 @@ final class WatermarkImage
         for ($y = 0; $y < $targetHeight; $y++) {
             for ($x = 0; $x < $targetWidth; $x++) {
                 $rgba = imagecolorat($faded, $x, $y);
-                $alpha = ($rgba >> 24) & 0x7F;
-                $scaled = 127 - (int) round((127 - $alpha) * self::OPACITY);
-                if ($scaled !== $alpha) {
-                    imagesetpixel($faded, $x, $y, ($rgba & 0xFFFFFF) | (max(0, min(127, $scaled)) << 24));
+                $current = ($rgba >> 24) & 0x7F;
+
+                // Already transparent (a cut-out, a soft edge): leave it alone
+                // rather than painting over someone's own transparency.
+                if ($current >= self::CLEAR - 4) {
+                    continue;
                 }
+
+                $lightness = min(($rgba >> 16) & 0xFF, ($rgba >> 8) & 0xFF, $rgba & 0xFF);
+                $subject = self::CLEAR - (int) round(self::CLEAR * self::OPACITY);
+
+                if ($lightness >= self::PAPER_MIN) {
+                    $target = self::CLEAR;
+                } elseif ($lightness <= self::PAPER_MAX) {
+                    $target = $subject;
+                } else {
+                    $t = ($lightness - self::PAPER_MAX) / (self::PAPER_MIN - self::PAPER_MAX);
+                    $target = (int) round($subject + $t * (self::CLEAR - $subject));
+                }
+
+                imagesetpixel($faded, $x, $y, ($rgba & 0xFFFFFF) | (max(0, min(127, $target)) << 24));
             }
         }
 
@@ -85,7 +112,6 @@ final class WatermarkImage
 
             return null;
         }
-
         $filename = 'wm-'.bin2hex(random_bytes(8)).'.png';
         $written = imagepng($faded, $directory.'/'.$filename);
         imagedestroy($faded);
