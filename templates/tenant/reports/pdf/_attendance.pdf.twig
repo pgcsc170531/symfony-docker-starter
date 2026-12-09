@@ -1,0 +1,52 @@
+{#
+   The attendance block, shared by the classic and compact cards so the two
+   layouts cannot disagree about what the school asked for.
+
+   `report_attendance_mode` has three answers and they are genuinely different
+   numbers, so the card never shows both:
+
+     register     — days a register was actually taken, present, absent, rate
+                    (AttendanceSummary `opened`: recorded attendance, never the
+                    length of the term)
+     school_days  — weekdays from the term's first day to its last; the shape of
+                    the term itself, for schools whose registers are behind
+     off          — the block is not printed at all
+
+   `att.opened == 0` is not the same as "off": it means the school asked for the
+   register and has not taken one yet, which the card says plainly.
+#}
+{% set attendanceMode = sheet.presentation.attendance_mode ?? 'register' %}
+
+{% if attendanceMode != 'off' %}
+    {% if attendanceMode == 'school_days' %}
+        <h2>School days</h2>
+        {% if sheet.school_days is null %}
+            <p class="muted">The term has no start and end date, so its length cannot be counted.</p>
+        {% else %}
+            <table class="plain">
+                <tr>
+                    <td class="muted" style="width: 26%; white-space: nowrap;">School days in the term</td>
+                    <td style="width: 8%;"><strong>{{ sheet.school_days }}</strong></td>
+                    <td class="muted" style="padding-left: 12pt;">
+                        Monday to Friday, from {{ term and term.startDate ? term.startDate|date('j M Y') : '—' }}
+                        to {{ term and term.endDate ? term.endDate|date('j M Y') : '—' }}.
+                    </td>
+                </tr>
+            </table>
+        {% endif %}
+    {% else %}
+        <h2>Attendance</h2>
+        {% if att.opened == 0 %}
+            <p class="muted">No register has been recorded for this term.</p>
+        {% else %}
+            <table class="plain">
+                <tr>
+                    <td class="muted" style="width: 14%; white-space: nowrap;">School opened</td><td style="width: 6%;"><strong>{{ att.opened }}</strong></td>
+                    <td class="muted" style="width: 14%; padding-left: 12pt; white-space: nowrap;">Present</td><td style="width: 6%;"><strong>{{ att.present + att.late }}</strong></td>
+                    <td class="muted" style="width: 14%; padding-left: 12pt; white-space: nowrap;">Absent{% if att.excused > 0 %} ({{ att.excused }} excused){% endif %}</td><td style="width: 6%;"><strong>{{ att.absent }}</strong></td>
+                    <td class="muted" style="width: 14%; padding-left: 12pt; white-space: nowrap;">Attendance</td><td style="width: 6%;"><strong>{{ att.rate is null ? '—' : att.rate ~ '%' }}</strong></td>
+                </tr>
+            </table>
+        {% endif %}
+    {% endif %}
+{% endif %}

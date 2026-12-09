@@ -265,34 +265,57 @@
         </div>
     {% endif %}
 
-    {# ══ Attendance ════════════════════════════════════════════ #}
+    {# ══ Attendance ════════════════════════════════════════════
+       Same three answers as the printed card (report_attendance_mode), so a
+       parent reading on a phone sees what the PDF they print says. The two
+       numbers mean different things: `att.opened` is registers taken,
+       `sheet.school_days` is the length of the term. #}
     {% set att = sheet.attendance %}
-    <div class="border-t border-ink-200 px-5 py-4">
-        <h2 class="mb-2 text-xs font-bold uppercase tracking-wide text-ink-500">Attendance</h2>
-        {% if att.opened == 0 %}
-            <p class="text-sm text-ink-500">The school has not recorded a register for this term yet.</p>
-        {% else %}
-            <div class="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-                <span class="whitespace-nowrap">
-                    <span class="text-ink-500">School opened</span>
-                    <strong class="tabular text-ink-900">{{ att.opened }}</strong>
-                </span>
-                <span class="whitespace-nowrap">
-                    <span class="text-ink-500">Present</span>
-                    <strong class="tabular text-ink-900">{{ att.present + att.late }}</strong>
-                </span>
-                <span class="whitespace-nowrap">
-                    <span class="text-ink-500">Absent</span>
-                    <strong class="tabular {{ att.absent > 0 ? 'text-failed' : 'text-ink-900' }}">{{ att.absent }}</strong>
-                    {% if att.excused > 0 %}<span class="text-xs text-ink-500">({{ att.excused }} excused)</span>{% endif %}
-                </span>
-                <span class="whitespace-nowrap">
-                    <span class="text-ink-500">Attendance</span>
-                    <strong class="tabular text-ink-900">{{ att.rate is null ? '—' : att.rate ~ '%' }}</strong>
-                </span>
-            </div>
-        {% endif %}
-    </div>
+    {% set attendanceMode = sheet.presentation.attendance_mode ?? 'register' %}
+    {% if attendanceMode != 'off' %}
+        <div class="border-t border-ink-200 px-5 py-4">
+            {% if attendanceMode == 'school_days' %}
+                <h2 class="mb-2 text-xs font-bold uppercase tracking-wide text-ink-500">School days</h2>
+                {% if sheet.school_days is null %}
+                    <p class="text-sm text-ink-500">The term has no start and end date, so its length cannot be counted.</p>
+                {% else %}
+                    <div class="flex flex-wrap items-baseline gap-x-2 text-sm">
+                        <span class="text-ink-500">School days in the term</span>
+                        <strong class="tabular text-ink-900">{{ sheet.school_days }}</strong>
+                        <span class="text-xs text-ink-500">
+                            (Monday to Friday{% if term and term.startDate and term.endDate %},
+                                {{ term.startDate|date('j M') }} – {{ term.endDate|date('j M Y') }}{% endif %})
+                        </span>
+                    </div>
+                {% endif %}
+            {% else %}
+                <h2 class="mb-2 text-xs font-bold uppercase tracking-wide text-ink-500">Attendance</h2>
+                {% if att.opened == 0 %}
+                    <p class="text-sm text-ink-500">The school has not recorded a register for this term yet.</p>
+                {% else %}
+                    <div class="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                        <span class="whitespace-nowrap">
+                            <span class="text-ink-500">School opened</span>
+                            <strong class="tabular text-ink-900">{{ att.opened }}</strong>
+                        </span>
+                        <span class="whitespace-nowrap">
+                            <span class="text-ink-500">Present</span>
+                            <strong class="tabular text-ink-900">{{ att.present + att.late }}</strong>
+                        </span>
+                        <span class="whitespace-nowrap">
+                            <span class="text-ink-500">Absent</span>
+                            <strong class="tabular {{ att.absent > 0 ? 'text-failed' : 'text-ink-900' }}">{{ att.absent }}</strong>
+                            {% if att.excused > 0 %}<span class="text-xs text-ink-500">({{ att.excused }} excused)</span>{% endif %}
+                        </span>
+                        <span class="whitespace-nowrap">
+                            <span class="text-ink-500">Attendance</span>
+                            <strong class="tabular text-ink-900">{{ att.rate is null ? '—' : att.rate ~ '%' }}</strong>
+                        </span>
+                    </div>
+                {% endif %}
+            {% endif %}
+        </div>
+    {% endif %}
 
     {# ══ Behaviour ════════════════════════════════════════════ #}
     {% set beh = sheet.behaviour %}

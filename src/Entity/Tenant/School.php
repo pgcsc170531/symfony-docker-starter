@@ -156,6 +156,41 @@ class School
     private ?bool $reportLogoWatermark = false;
 
     /**
+     * Whether a class position is printed at all. On by default — a school
+     * expects a rank on its card until it says otherwise. `report_position_mode`
+     * refines *where* a rank may appear (never / not for the youngest classes);
+     * this switch decides whether one appears, so turning it off cannot be
+     * quietly undone by a mode that still reads "always".
+     */
+    #[ORM\Column(name: 'report_show_position', options: ['default' => true])]
+    private ?bool $reportShowPosition = true;
+
+    public const REPORT_ATTENDANCE_REGISTER = 'register';
+    public const REPORT_ATTENDANCE_SCHOOL_DAYS = 'school_days';
+    public const REPORT_ATTENDANCE_OFF = 'off';
+
+    /**
+     * What the card's attendance block says: the term's register (present,
+     * absent, rate), the number of days the school was open in the term, or
+     * nothing at all.
+     *
+     * The two numbers are different on purpose: a register count is how many
+     * times a register was actually taken, a school-days count is how long the
+     * term was. A school that is behind on its registers wants the second.
+     */
+    #[ORM\Column(name: 'report_attendance_mode', length: 20, options: ['default' => 'register'])]
+    private ?string $reportAttendanceMode = self::REPORT_ATTENDANCE_REGISTER;
+
+    /**
+     * An image uploaded purely to sit behind the marks, centred on the sheet.
+     * Kept apart from the logo so the letterhead mark and the watermark can be
+     * different pictures — many schools watermark with a crest they do not print
+     * at the top of the page.
+     */
+    #[ORM\Column(name: 'report_watermark_filename', length: 255, nullable: true)]
+    private ?string $reportWatermarkFilename = null;
+
+    /**
      * How many continuous-assessment tests a subject carries — 2 or 3.
      *
      * This is the school's own answer, not a platform rule: one school runs
@@ -662,6 +697,40 @@ class School
 
     public function hasReportLogoWatermark(): bool { return (bool) $this->reportLogoWatermark; }
     public function setReportLogoWatermark(bool $value): static { $this->reportLogoWatermark = $value; return $this; }
+
+    /**
+     * `isReportShowPosition` — not `showsReportPosition` — because Symfony's
+     * form binder reads a boolean property through is/get/has only. The name
+     * reads oddly in the entity; the alternative is a form that cannot be
+     * bound to it at all.
+     */
+    public function isReportShowPosition(): bool { return $this->reportShowPosition ?? true; }
+    public function setReportShowPosition(bool $show): static { $this->reportShowPosition = $show; return $this; }
+
+    /**
+     * Always one of the three modes — a stored value the renderer does not know
+     * (an older row, a hand-edited database) reads as the register.
+     */
+    public function getReportAttendanceMode(): string
+    {
+        return in_array($this->reportAttendanceMode, [
+            self::REPORT_ATTENDANCE_REGISTER,
+            self::REPORT_ATTENDANCE_SCHOOL_DAYS,
+            self::REPORT_ATTENDANCE_OFF,
+        ], true)
+            ? (string) $this->reportAttendanceMode
+            : self::REPORT_ATTENDANCE_REGISTER;
+    }
+
+    public function setReportAttendanceMode(string $mode): static
+    {
+        $this->reportAttendanceMode = $mode;
+
+        return $this;
+    }
+
+    public function getReportWatermarkFilename(): ?string { return $this->reportWatermarkFilename; }
+    public function setReportWatermarkFilename(?string $filename): static { $this->reportWatermarkFilename = $filename; return $this; }
 
     /**
      * Always 2 or 3 — a stored value outside that range (an old row, a bad import)

@@ -54,6 +54,16 @@ final class ReportCardPresentation
         ];
     }
 
+    /** @return array<string, string> */
+    public static function attendanceModes(): array
+    {
+        return [
+            'Registers — days school opened, present, absent, rate' => School::REPORT_ATTENDANCE_REGISTER,
+            'Days in the term — how many school days the term held' => School::REPORT_ATTENDANCE_SCHOOL_DAYS,
+            'Nothing — leave attendance off the card' => School::REPORT_ATTENDANCE_OFF,
+        ];
+    }
+
     public function positionMode(?School $school): string
     {
         return $school?->getReportPositionMode() ?? School::REPORT_POSITION_ALWAYS;
@@ -62,11 +72,17 @@ final class ReportCardPresentation
     /**
      * May a class position be printed for this pupil's class?
      *
-     * An unknown level never hides anything: the "hide" modes are opt-in and
-     * must match a recognisable Nursery/Primary class to take effect.
+     * Two answers have to agree: the school's master switch (on unless the
+     * admin turned it off) and the level rule. An unknown level never hides
+     * anything: the "hide" modes are opt-in and must match a recognisable
+     * Nursery/Primary class to take effect.
      */
     public function showsPosition(?School $school, ?Classroom $classroom): bool
     {
+        if ($school !== null && !$school->isReportShowPosition()) {
+            return false;
+        }
+
         return match ($this->positionMode($school)) {
             School::REPORT_POSITION_NEVER => false,
             School::REPORT_POSITION_HIDE_NURSERY => $this->level($classroom) !== self::LEVEL_NURSERY,
@@ -124,20 +140,29 @@ final class ReportCardPresentation
         return $school?->getReportLayout() ?? School::REPORT_LAYOUT_CLASSIC;
     }
 
+    public function attendanceMode(?School $school): string
+    {
+        return $school?->getReportAttendanceMode() ?? School::REPORT_ATTENDANCE_REGISTER;
+    }
+
     /**
-     * A watermark is automatic once the school has a logo. There is no second
-     * switch to forget: uploading the logo is the decision.
+     * A watermark is automatic once the school has a logo or has uploaded one of
+     * its own. There is no second switch to forget: the picture is the decision.
      */
     public function hasWatermark(?School $school): bool
     {
-        return $school !== null && $school->getLogoFilename() !== null;
+        if ($school === null) {
+            return false;
+        }
+
+        return $school->getReportWatermarkFilename() !== null || $school->getLogoFilename() !== null;
     }
 
     /**
      * Everything a template needs, in one array. Put on the report sheet so the
      * screen, the share page and the PDF read the same answers.
      *
-     * @return array{show_position: bool, level: string, layout: string, watermark: bool, position_mode: string}
+     * @return array{show_position: bool, level: string, layout: string, watermark: bool, position_mode: string, attendance_mode: string}
      */
     public function forClassroom(?School $school, ?Classroom $classroom): array
     {
@@ -147,6 +172,7 @@ final class ReportCardPresentation
             'layout' => $this->layout($school),
             'watermark' => $this->hasWatermark($school),
             'position_mode' => $this->positionMode($school),
+            'attendance_mode' => $this->attendanceMode($school),
         ];
     }
 }

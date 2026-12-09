@@ -141,5 +141,51 @@ final class ReportCardPresentationTest extends TestCase
         self::assertTrue($sheet['show_position']);
         self::assertSame(School::REPORT_LAYOUT_CLASSIC, $sheet['layout']);
         self::assertFalse($sheet['watermark']);
+        self::assertSame(School::REPORT_ATTENDANCE_REGISTER, $sheet['attendance_mode']);
+    }
+
+    /**
+     * The switch is the admin's answer to "print a rank or not", and it beats a
+     * mode that still says "always" — otherwise turning it off would do nothing
+     * until somebody also changed a dropdown.
+     */
+    public function testTheMasterSwitchHidesTheRankEverywhere(): void
+    {
+        $school = $this->school(School::REPORT_POSITION_ALWAYS)->setReportShowPosition(false);
+
+        self::assertFalse($this->presentation->showsPosition($school, $this->classroom('JSS 2')));
+        self::assertFalse($this->presentation->showsPosition($school, $this->classroom('Primary 4')));
+        self::assertFalse($this->presentation->forClassroom($school, $this->classroom('JSS 2'))['show_position']);
+    }
+
+    public function testPositionIsShownByDefault(): void
+    {
+        $school = (new School())->setReportPositionMode(School::REPORT_POSITION_ALWAYS);
+
+        self::assertTrue($school->isReportShowPosition());
+        self::assertTrue($this->presentation->showsPosition($school, $this->classroom('JSS 1')));
+    }
+
+    public function testAttendanceModeComesFromTheSchoolAndFallsBack(): void
+    {
+        $school = $this->school(School::REPORT_POSITION_ALWAYS);
+        self::assertSame(School::REPORT_ATTENDANCE_REGISTER, $this->presentation->attendanceMode($school));
+
+        $school->setReportAttendanceMode(School::REPORT_ATTENDANCE_SCHOOL_DAYS);
+        self::assertSame(School::REPORT_ATTENDANCE_SCHOOL_DAYS, $this->presentation->attendanceMode($school));
+
+        $school->setReportAttendanceMode(School::REPORT_ATTENDANCE_OFF);
+        self::assertSame('off', $this->presentation->forClassroom($school, $this->classroom('JSS 1'))['attendance_mode']);
+
+        // A value the renderer does not know must not silently hide attendance.
+        $school->setReportAttendanceMode('sometimes');
+        self::assertSame(School::REPORT_ATTENDANCE_REGISTER, $school->getReportAttendanceMode());
+    }
+
+    public function testAnUploadedWatermarkIsAWatermarkWithoutALogo(): void
+    {
+        $school = $this->school(School::REPORT_POSITION_ALWAYS)->setReportWatermarkFilename('wm-abc.png');
+
+        self::assertTrue($this->presentation->hasWatermark($school));
     }
 }

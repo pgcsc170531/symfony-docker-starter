@@ -178,6 +178,17 @@
             {{ form_start(cardForm, {'attr': {'class': 'mt-5'}}) }}
 
                 <div class="max-w-xl">
+                    <label class="flex min-h-[44px] items-start gap-3 rounded-lg border border-ink-200 p-3 text-sm font-semibold text-ink-800">
+                        {{ form_widget(cardForm.reportShowPosition, {'attr': {'class': 'mt-0.5 h-4 w-4 shrink-0 rounded border-ink-300 text-accent-600 focus:ring-accent-500'}}) }}
+                        <span>
+                            {{ cardForm.reportShowPosition.vars.label }}
+                            <span class="mt-0.5 block text-xs font-normal leading-relaxed text-ink-500">{{ cardForm.reportShowPosition.vars.help }}</span>
+                        </span>
+                    </label>
+                    {{ form_errors(cardForm.reportShowPosition) }}
+                </div>
+
+                <div class="mt-4 max-w-xl">
                     {{ form_label(cardForm.reportPositionMode, null, {'label_attr': {'class': 'block text-sm font-semibold text-ink-700'}}) }}
                     {{ form_widget(cardForm.reportPositionMode, {'attr': {
                         'class': 'mt-1 block min-h-[44px] w-full rounded-lg border border-ink-300 bg-white px-3 text-base text-ink-900 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500'
@@ -189,6 +200,46 @@
                             Class level is read from the year group's level or name, then the class name —
                             a class named “Nursery 2” needs no extra setup.
                         </p>
+                    {% endif %}
+                </div>
+
+                <div class="mt-5 max-w-xl border-t border-ink-100 pt-5">
+                    {{ form_label(cardForm.reportAttendanceMode, null, {'label_attr': {'class': 'block text-sm font-semibold text-ink-700'}}) }}
+                    {{ form_widget(cardForm.reportAttendanceMode, {'attr': {
+                        'class': 'mt-1 block min-h-[44px] w-full rounded-lg border border-ink-300 bg-white px-3 text-base text-ink-900 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500'
+                    }}) }}
+                    {{ form_errors(cardForm.reportAttendanceMode) }}
+                    <p class="mt-1 text-xs leading-relaxed text-ink-500">{{ cardForm.reportAttendanceMode.vars.help }}</p>
+                </div>
+
+                <div class="mt-5 border-t border-ink-100 pt-5">
+                    <p class="text-[11px] font-black uppercase tracking-wide text-ink-500">Watermark</p>
+                    <div class="mt-2 flex flex-col gap-3 sm:max-w-2xl sm:flex-row sm:items-start">
+                        <div class="min-w-0 flex-1">
+                            {{ form_label(cardForm.watermarkFile, null, {'label_attr': {'class': 'block text-sm font-semibold text-ink-700'}}) }}
+                            {{ form_widget(cardForm.watermarkFile, {'attr': {
+                                'class': 'mt-1 block w-full text-sm text-ink-700 file:mr-3 file:rounded-lg file:border-0 file:bg-accent-600 file:px-4 file:py-2.5 file:text-sm file:font-bold file:text-white hover:file:bg-accent-700'
+                            }}) }}
+                            {{ form_errors(cardForm.watermarkFile) }}
+                            <p class="mt-1 text-xs leading-relaxed text-ink-500">{{ cardForm.watermarkFile.vars.help }}</p>
+                        </div>
+                        {% if watermarkUrl %}
+                            <div class="shrink-0 rounded-lg border border-ink-200 bg-ink-50 p-2 text-center">
+                                <img src="{{ asset(watermarkUrl) }}" alt="Current watermark"
+                                     class="mx-auto h-16 w-16 object-contain">
+                                <p class="mt-1 text-[11px] font-semibold uppercase tracking-wide text-ink-500">In use</p>
+                            </div>
+                        {% endif %}
+                    </div>
+                    {% if watermarkUrl %}
+                        <label class="mt-3 flex min-h-[44px] items-start gap-3 rounded-lg border border-ink-200 p-3 text-sm font-semibold text-ink-800 sm:max-w-2xl">
+                            {{ form_widget(cardForm.removeWatermark, {'attr': {'class': 'mt-0.5 h-4 w-4 shrink-0 rounded border-ink-300 text-accent-600 focus:ring-accent-500'}}) }}
+                            <span>
+                                {{ cardForm.removeWatermark.vars.label }}
+                                <span class="mt-0.5 block text-xs font-normal leading-relaxed text-ink-500">{{ cardForm.removeWatermark.vars.help }}</span>
+                            </span>
+                        </label>
+                        {{ form_errors(cardForm.removeWatermark) }}
                     {% endif %}
                 </div>
 
@@ -204,17 +255,6 @@
                     </div>
                     {{ form_errors(cardForm.reportLayout) }}
                     <p class="mt-2 text-xs leading-relaxed text-ink-500">{{ cardForm.reportLayout.vars.help }}</p>
-                </div>
-
-                <div class="mt-5 border-t border-ink-100 pt-5">
-                    <label class="flex items-start gap-3 rounded-lg border border-ink-200 p-3 text-sm font-semibold text-ink-800 sm:max-w-2xl">
-                        {{ form_widget(cardForm.reportLogoWatermark, {'attr': {'class': 'mt-0.5 h-4 w-4 shrink-0 rounded border-ink-300 text-accent-600 focus:ring-accent-500'}}) }}
-                        <span>
-                            {{ cardForm.reportLogoWatermark.vars.label }}
-                            <span class="mt-0.5 block text-xs font-normal leading-relaxed text-ink-500">{{ cardForm.reportLogoWatermark.vars.help }}</span>
-                        </span>
-                    </label>
-                    {{ form_errors(cardForm.reportLogoWatermark) }}
                 </div>
 
                 <button type="submit"

@@ -154,19 +154,7 @@
 </table>
 {% endif %}
 
-<h2>Attendance</h2>
-{% if att.opened == 0 %}
-    <p class="muted">No register has been recorded for this term.</p>
-{% else %}
-    <table class="plain">
-        <tr>
-            <td class="muted" style="width: 14%; white-space: nowrap;">School opened</td><td style="width: 6%;"><strong>{{ att.opened }}</strong></td>
-            <td class="muted" style="width: 14%; padding-left: 12pt; white-space: nowrap;">Present</td><td style="width: 6%;"><strong>{{ att.present + att.late }}</strong></td>
-            <td class="muted" style="width: 14%; padding-left: 12pt; white-space: nowrap;">Absent{% if att.excused > 0 %} ({{ att.excused }} excused){% endif %}</td><td style="width: 6%;"><strong>{{ att.absent }}</strong></td>
-            <td class="muted" style="width: 14%; padding-left: 12pt; white-space: nowrap;">Attendance</td><td style="width: 6%;"><strong>{{ att.rate is null ? '—' : att.rate ~ '%' }}</strong></td>
-        </tr>
-    </table>
-{% endif %}
+{% include 'tenant/reports/pdf/_attendance.pdf.twig' %}
 
 <h2>Behaviour</h2>
 {% set affective = sheet.behaviour.AFFECTIVE %}

@@ -6,6 +6,7 @@ use App\Entity\Tenant\School;
 use App\Entity\Tenant\Student;
 use App\Entity\Tenant\Term;
 use App\Service\Branding\LogoWatermark;
+use App\Service\Branding\WatermarkImage;
 use App\Service\Pdf\A4PdfRenderer;
 use App\Service\Pdf\QrCodeRenderer;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
@@ -29,6 +30,7 @@ final class DompdfReportPdfRenderer implements ReportPdfRendererInterface
         private QrCodeRenderer $qr,
         private UrlGeneratorInterface $urls,
         private LogoWatermark $watermarks,
+        private WatermarkImage $uploadedWatermarks,
     ) {
     }
 
@@ -82,6 +84,7 @@ final class DompdfReportPdfRenderer implements ReportPdfRendererInterface
             'cards' => $cards,
             'school' => $school,
             'watermark' => $this->watermark($school),
+            'centreWatermark' => $this->centreWatermark($school),
             'showWatermark' => (bool) ($first['presentation']['watermark'] ?? false),
         ];
     }
@@ -115,8 +118,25 @@ final class DompdfReportPdfRenderer implements ReportPdfRendererInterface
             'term' => $sheet['term'] ?? null,
             'logo' => $this->pdf->uploadedImageDataUri($school?->getLogoFilename()),
             'watermark' => $this->watermark($school),
+            'centreWatermark' => $this->centreWatermark($school),
             'verification' => $this->verification($sheet['student'] ?? null, $sheet['term'] ?? null),
         ];
+    }
+
+    /**
+     * The school's own watermark picture, faded once at upload time
+     * (App\Service\Branding\WatermarkImage) and embedded so the PDF stays
+     * self-contained.
+     */
+    private function centreWatermark(?School $school): ?string
+    {
+        $filename = $school?->getReportWatermarkFilename();
+
+        if ($filename === null || $this->uploadedWatermarks->path($filename) === null) {
+            return null;
+        }
+
+        return $this->pdf->uploadedImageDataUri($filename, WatermarkImage::DIRECTORY);
     }
 
     /** The generated faint mark, embedded so the PDF stays self-contained. */

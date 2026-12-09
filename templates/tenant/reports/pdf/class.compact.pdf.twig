@@ -17,6 +17,7 @@
 {% include 'tenant/reports/pdf/_watermark.pdf.twig' with {
     school: school,
     watermark: watermark,
+    centreWatermark: centreWatermark,
     showWatermark: showWatermark
 } only %}
 {% for card in cards %}

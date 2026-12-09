@@ -38,6 +38,7 @@ final class ResultSheetBuilder
         private ResultTrendBuilder $trend,
         private PupilSubjects $pupils,
         private ReportCardPresentation $presentation,
+        private SchoolDays $schoolDays,
     ) {
     }
 
@@ -180,6 +181,9 @@ final class ResultSheetBuilder
             ],
             'grading' => $grading,
             'attendance' => $this->attendance->forStudent($student, $term, $classroom),
+            // How long the term was, in weekdays — shown instead of the register
+            // when the school asks for day counts (report_attendance_mode).
+            'school_days' => $this->schoolDays->inTerm($term),
             'behaviour' => $this->behaviourFor($student, $term),
             'remark' => $this->remarkFor($student, $term),
             'form_teacher' => $this->formTeacherFor($classroom, $term),

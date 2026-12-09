@@ -8,9 +8,11 @@ use App\Entity\Tenant\Session;
 use App\Entity\Tenant\Term;
 use App\Form\AssessmentSchemeType;
 use App\Form\ReportCardSettingsType;
+use App\Service\Branding\WatermarkImage;
 use App\Service\Results\AssessmentSchemeResolver;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -41,6 +43,7 @@ class ResultSettingsController extends AbstractController
         Request $request,
         EntityManagerInterface $em,
         AssessmentSchemeResolver $resolver,
+        WatermarkImage $watermarks,
     ): Response {
         $session = $em->getRepository(Session::class)->findOneBy(['isActive' => true]);
         $terms = $session instanceof Session
@@ -122,6 +125,25 @@ class ResultSettingsController extends AbstractController
             $cardForm->handleRequest($request);
 
             if ($cardForm->isSubmitted() && $cardForm->isValid()) {
+                /** @var UploadedFile|null $watermarkFile */
+                $watermarkFile = $cardForm->get('watermarkFile')->getData();
+
+                if ($watermarkFile) {
+                    // Faded and stored at upload time: the PDF never has to ask
+                    // Dompdf for an opacity it cannot do.
+                    $filename = $watermarks->store($watermarkFile);
+
+                    if ($filename === null) {
+                        $this->addFlash('error', 'That image could not be read, so the card keeps the watermark it had.');
+                    } else {
+                        $watermarks->delete($school->getReportWatermarkFilename());
+                        $school->setReportWatermarkFilename($filename);
+                    }
+                } elseif ((bool) $cardForm->get('removeWatermark')->getData()) {
+                    $watermarks->delete($school->getReportWatermarkFilename());
+                    $school->setReportWatermarkFilename(null);
+                }
+
                 $em->flush();
 
                 $this->addFlash('success', 'Report card presentation saved. New PDFs use it straight away.');
@@ -151,6 +173,9 @@ class ResultSettingsController extends AbstractController
             'terms' => $terms,
             'overrides' => $overrides,
             'saved' => $existing instanceof AssessmentScheme,
+            'watermarkUrl' => $school instanceof School
+                ? ($watermarks->path($school->getReportWatermarkFilename()) !== null ? '/uploads/watermarks/'.$school->getReportWatermarkFilename() : null)
+                : null,
         ]);
     }
 }

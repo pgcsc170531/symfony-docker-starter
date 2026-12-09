@@ -10,6 +10,7 @@
 {% include 'tenant/reports/pdf/_watermark.pdf.twig' with {
     school: sheet.school,
     watermark: watermark,
+    centreWatermark: centreWatermark,
     showWatermark: sheet.presentation.watermark ?? false
 } only %}
 {% include 'tenant/reports/pdf/_card_body.compact.pdf.twig' %}

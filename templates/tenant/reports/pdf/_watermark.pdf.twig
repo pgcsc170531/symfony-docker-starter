@@ -1,19 +1,39 @@
 {#
-   The page-level security texture: the school logo's outline tiled at ~25 mm,
-   or the school name typed as the same faint grid when the upload is SVG.
+   The page-level watermark, included ONCE per document, never per card. In a
+   class PDF the body partial runs 40 times; a fixed layer inside it would stack
+   40 times and turn the texture into a dark block.
 
-   Included ONCE per document, never per card. In a class PDF the body partial
-   runs 40 times; a fixed layer inside it would stack 40 times and turn the
-   texture into a dark block.
+   Two sources:
+
+     centreWatermark  the picture the school uploaded for this purpose. Faded to
+                      ~14% at upload time (Dompdf has no usable `opacity`) and
+                      set once in the middle of the sheet, behind the marks.
+     watermark        the generated outline of the school logo, tiled. The
+                      fallback, and what a school that has not uploaded one gets.
+
+   Whichever is used sits at z-index -1 so it can never cover a mark: a watermark
+   that obscures a figure is worse than no watermark.
 #}
 {% if showWatermark %}
-    <div class="watermark-layer" style="position: fixed; top: 0; left: 0; width: 194mm; height: 287mm; z-index: -1; overflow: hidden;
-                {% if watermark %}background-image: url('{{ watermark }}'); background-repeat: repeat; background-position: 0 0;{% endif %}">
-        {% if not watermark and school %}
-            {% set line = school.name ~ '   ·   ' ~ school.name ~ '   ·   ' ~ school.name ~ '   ·   ' ~ school.name %}
-            {% for i in 1..20 %}
-                <div style="white-space: nowrap; font-size: 6.4pt; line-height: 14pt; font-weight: bold; letter-spacing: .8pt; text-transform: uppercase; color: #E8ECF1; {% if i is even %}margin-left: 12mm;{% endif %}">{{ line }}</div>
-            {% endfor %}
-        {% endif %}
-    </div>
+    {% if centreWatermark %}
+        <div class="watermark-layer" style="position: fixed; top: 0; left: 0; width: 194mm; height: 287mm; z-index: -1; overflow: hidden;">
+            <table style="width: 194mm; height: 287mm; border-collapse: collapse;">
+                <tr>
+                    <td style="vertical-align: middle; text-align: center;">
+                        <img src="{{ centreWatermark }}" alt="" style="width: 112mm;">
+                    </td>
+                </tr>
+            </table>
+        </div>
+    {% else %}
+        <div class="watermark-layer" style="position: fixed; top: 0; left: 0; width: 194mm; height: 287mm; z-index: -1; overflow: hidden;
+                    {% if watermark %}background-image: url('{{ watermark }}'); background-repeat: repeat; background-position: 0 0;{% endif %}">
+            {% if not watermark and school %}
+                {% set line = school.name ~ '   ·   ' ~ school.name ~ '   ·   ' ~ school.name ~ '   ·   ' ~ school.name %}
+                {% for i in 1..20 %}
+                    <div style="white-space: nowrap; font-size: 6.4pt; line-height: 14pt; font-weight: bold; letter-spacing: .8pt; text-transform: uppercase; color: #E8ECF1; {% if i is even %}margin-left: 12mm;{% endif %}">{{ line }}</div>
+                {% endfor %}
+            {% endif %}
+        </div>
+    {% endif %}
 {% endif %}
