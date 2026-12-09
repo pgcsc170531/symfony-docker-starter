@@ -69,17 +69,27 @@ final class ReportCardSettingsType extends AbstractType
                         mimeTypesMessage: 'Upload a PNG, JPEG or WebP image.',
                     ),
                 ],
-            ])
-            ->add('removeWatermark', CheckboxType::class, [
+            ]);
+
+        if ($options['watermark_uploaded']) {
+            $builder->add('removeWatermark', CheckboxType::class, [
                 'label' => 'Remove the uploaded watermark',
                 'mapped' => false,
                 'required' => false,
                 'help' => 'The card then falls back to the faint outline of the school logo.',
             ]);
+        }
     }
 
     public function configureOptions(OptionsResolver $resolver): void
     {
-        $resolver->setDefaults(['data_class' => School::class]);
+        $resolver->setDefaults([
+            'data_class' => School::class,
+            // Only add "remove the watermark" when there is one. A field that the
+            // template skips is still rendered by form_end(), and Symfony puts it
+            // *after* the submit button — which is how the checkbox ended up
+            // hanging below "Save card presentation".
+            'watermark_uploaded' => false,
+        ]);
     }
 }

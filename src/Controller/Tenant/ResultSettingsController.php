@@ -121,7 +121,11 @@ class ResultSettingsController extends AbstractController
         // own POST, so saving one never touches the other.
         $cardForm = null;
         if ($school instanceof School) {
-            $cardForm = $this->createForm(ReportCardSettingsType::class, $school);
+            $hasWatermark = $watermarks->path($school->getReportWatermarkFilename()) !== null;
+
+            $cardForm = $this->createForm(ReportCardSettingsType::class, $school, [
+                'watermark_uploaded' => $hasWatermark,
+            ]);
             $cardForm->handleRequest($request);
 
             if ($cardForm->isSubmitted() && $cardForm->isValid()) {
@@ -139,7 +143,7 @@ class ResultSettingsController extends AbstractController
                         $watermarks->delete($school->getReportWatermarkFilename());
                         $school->setReportWatermarkFilename($filename);
                     }
-                } elseif ((bool) $cardForm->get('removeWatermark')->getData()) {
+                } elseif ($cardForm->has('removeWatermark') && (bool) $cardForm->get('removeWatermark')->getData()) {
                     $watermarks->delete($school->getReportWatermarkFilename());
                     $school->setReportWatermarkFilename(null);
                 }
