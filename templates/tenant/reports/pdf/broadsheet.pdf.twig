@@ -63,6 +63,12 @@
     table.grid td.pos { text-align: center; color: #64748B; }
     table.grid td.name { text-align: left; color: #0F172A; font-weight: bold; overflow-wrap: anywhere; }
     table.grid td.total { font-weight: bold; color: #0F172A; }
+    /* The two whole-pupil columns are labels over a figure, not a column of
+       marks to compare line by line — centring them lines the header up with
+       the number underneath it. */
+    table.grid thead th.c-tot, table.grid thead th.c-avg,
+    table.grid td.c-tot, table.grid td.c-avg,
+    table.grid tfoot td.c-avg { text-align: center; }
     table.grid tbody tr:nth-child(even) td { background: #F8FAFC; }
     table.grid tfoot td { background: #F1F5F9; font-weight: bold; color: #0F172A; text-align: right; }
 
@@ -152,8 +158,8 @@
                     {% if showPractical %}<td>{{ cell and cell.practical is not null ? cell.practical : '—' }}</td>{% endif %}
                     <td class="total">{{ cell ? cell.total : '—' }}</td>
                 {% endfor %}
-                <td class="total">{{ row.obtained }}/{{ row.obtainable }}</td>
-                <td class="total">{{ row.average is null ? '—' : row.average ~ '%' }}</td>
+                <td class="total c-tot">{{ row.obtained }}/{{ row.obtainable }}</td>
+                <td class="total c-avg">{{ row.average is null ? '—' : row.average ~ '%' }}</td>
             </tr>
         {% else %}
             <tr>
@@ -168,7 +174,7 @@
                 <td colspan="{{ classSubjects|length * span + 1 }}">
                     {{ classAverage is null ? '—' : classAverage ~ '%' }}
                 </td>
-                <td class="total">{{ classAverage is null ? '—' : classAverage ~ '%' }}</td>
+                <td class="total c-avg">{{ classAverage is null ? '—' : classAverage ~ '%' }}</td>
             </tr>
         </tfoot>
     {% endif %}
