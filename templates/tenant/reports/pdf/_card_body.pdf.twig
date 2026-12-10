@@ -170,25 +170,26 @@
    think a trait was never rated.
 #}
 {% set shownRows = behaviourRows > 6 ? 6 : behaviourRows %}
+{#
+   Percentages, not dots. Five circles ask a parent to count; a number they can
+   read at arm's length, and it lines up with the way the rest of the card talks
+   about performance ("78% average"). Score × 20 = share of the 5-point scale.
+#}
 <table class="plain" style="width: 100%; border-collapse: collapse;">
     {% for i in 0..(shownRows - 1) %}
         {% set a = affective[i]|default(null) %}
         {% set p = psychomotor[i]|default(null) %}
         <tr>
             <td style="width: 38%;">{{ a ? a.label : (i == 0 and affective is empty ? 'Not rated.' : '') }}</td>
-            <td class="dots" style="width: 10%;">
-                {% if a %}{% for n in 1..5 %}<span class="{{ n <= a.score ? 'dot-on' : 'dot-off' }}">{{ n <= a.score ? '●' : '○' }}</span>{% endfor %}{% endif %}
-            </td>
+            <td class="pct" style="width: 10%;">{{ a ? (a.score * 20) ~ '%' : '' }}</td>
             <td style="width: 38%; padding-left: 12pt;">{{ p ? p.label : (i == 0 and psychomotor is empty ? 'Not rated.' : '') }}</td>
-            <td class="dots" style="width: 10%;">
-                {% if p %}{% for n in 1..5 %}<span class="{{ n <= p.score ? 'dot-on' : 'dot-off' }}">{{ n <= p.score ? '●' : '○' }}</span>{% endfor %}{% endif %}
-            </td>
+            <td class="pct" style="width: 10%;">{{ p ? (p.score * 20) ~ '%' : '' }}</td>
         </tr>
     {% endfor %}
 </table>
-{% if behaviourRows > shownRows %}
+{% if behaviourRows > 0 %}
     <div class="grading" style="border-top: 0; padding-top: 0; margin-top: 1pt;">
-        {{ behaviourRows - shownRows }} further trait{{ (behaviourRows - shownRows) == 1 ? '' : 's' }} rated on the school portal.
+        Each percentage is the trait's score out of 5{% if behaviourRows > shownRows %}; {{ behaviourRows - shownRows }} further trait{{ (behaviourRows - shownRows) == 1 ? '' : 's' }} rated on the school portal{% endif %}.
     </div>
 {% endif %}
 
