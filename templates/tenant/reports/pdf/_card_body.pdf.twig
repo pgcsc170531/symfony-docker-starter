@@ -9,7 +9,7 @@
 
 <table class="header">
     <tr>
-        <td style="width: 50pt;">
+        <td class="logo-cell">
             <div class="logo">
                 {% if logo %}<img src="{{ logo }}" alt="">{% else %}<span class="initial">{{ (school ? school.name : 'School')|slice(0, 1)|upper }}</span>{% endif %}
             </div>
@@ -160,8 +160,18 @@
 {% set affective = sheet.behaviour.AFFECTIVE %}
 {% set psychomotor = sheet.behaviour.PSYCHOMOTOR %}
 {% set behaviourRows = max(affective|length, psychomotor|length, 1) %}
+{#
+   A printed card shows six rows — twelve traits — not all eighteen.
+
+   Eighteen traits is a full page on its own once the type is big enough to read,
+   and it pushed every card onto a second sheet (40 pupils printed 80 pages).
+   Six rows fits the sheet with the bigger type. The full list is still on the
+   portal, and the note under the table says so rather than letting a parent
+   think a trait was never rated.
+#}
+{% set shownRows = behaviourRows > 6 ? 6 : behaviourRows %}
 <table class="plain" style="width: 100%; border-collapse: collapse;">
-    {% for i in 0..(behaviourRows - 1) %}
+    {% for i in 0..(shownRows - 1) %}
         {% set a = affective[i]|default(null) %}
         {% set p = psychomotor[i]|default(null) %}
         <tr>
@@ -176,25 +186,66 @@
         </tr>
     {% endfor %}
 </table>
+{% if behaviourRows > shownRows %}
+    <div class="grading" style="border-top: 0; padding-top: 0; margin-top: 1pt;">
+        {{ behaviourRows - shownRows }} further trait{{ (behaviourRows - shownRows) == 1 ? '' : 's' }} rated on the school portal.
+    </div>
+{% endif %}
 
-{# The printed card carries ONE remark only — the form teacher's. HOD and
-   principal remarks are an online-view extension and deliberately excluded
-   from the PDF so the legal document stays one page. #}
-<h2>Form teacher's remark</h2>
-<div class="remark">
-    {% if sheet.remark and sheet.remark.text %}
-        {# Two lines maximum. Older remarks may predate the 180-character limit,
-           so the print is the last line of defence. #}
-        <div class="remark-text">{{ sheet.remark.text|length > 180 ? sheet.remark.text|slice(0, 177) ~ '…' : sheet.remark.text }}</div>
-    {% else %}
-        <div class="remark-text muted">No remark recorded for this term.</div>
-    {% endif %}
-</div>
-<div class="sign-line">
-    <strong>{{ sheet.form_teacher ? sheet.form_teacher.name : 'Form Teacher' }}</strong>
-    {% if sheet.form_teacher and sheet.form_teacher.title %}, <span class="muted">{{ sheet.form_teacher.title }}</span>{% endif %}
-    · <span class="muted">{{ sheet.remark and sheet.remark.updated_at ? sheet.remark.updated_at|date('j F Y') : (term.endDate ? term.endDate|date('j F Y') : '') }}</span>
-</div>
+{#
+   Two remarks, side by side with their names.
+
+   The name sits on the same line as the remark rather than on its own signature
+   line underneath: two remarks plus two signature rows is what used to push a
+   card onto a second sheet, and a parent reads "who said it" next to what was
+   said anyway. The head of section's uploaded signature (Settings → school
+   profile) is printed under their name; the form teacher signs by name.
+#}
+<h2>Remarks</h2>
+<table class="remarks">
+    <tr>
+        <td class="who">
+            <span class="remark-role">Form teacher{% if sheet.remark and sheet.remark.updated_at %} · {{ sheet.remark.updated_at|date('j M Y') }}{% endif %}</span>
+            <span class="remark-name">{{ sheet.form_teacher ? sheet.form_teacher.name : 'Form teacher' }}</span>
+        </td>
+        <td class="what">
+            <div class="remark-text">
+                {%- if sheet.remark and sheet.remark.text -%}
+                    {# Older remarks may predate the 180-character limit, so the print is the last line of defence. #}
+                    {{ sheet.remark.text|length > 180 ? sheet.remark.text|slice(0, 177) ~ '…' : sheet.remark.text }}
+                {%- else -%}
+                    <span class="muted">No remark recorded for this term.</span>
+                {%- endif -%}
+            </div>
+        </td>
+    </tr>
+    <tr>
+        <td class="who">
+            <span class="remark-role">{{ school and school.principalTitle ? school.principalTitle : 'Head of section' }}</span>
+            {% set signer = school and school.principalName ? school.principalName : (sheet.remark and sheet.remark.principal.author ? sheet.remark.principal.author : null) %}
+            {# Name and signature share one line: an image on its own line under the
+               name costs a row, and that row is what tips the card onto a second page. #}
+            <table class="sigline">
+                <tr>
+                    {% if signer %}<td><span class="remark-name">{{ signer }}</span></td>{% endif %}
+                    {% if signature %}
+                        <td class="sig"><img src="{{ signature.data }}"
+                             style="width: {{ signature.width }}pt; height: {{ signature.height }}pt;" alt=""></td>
+                    {% endif %}
+                </tr>
+            </table>
+        </td>
+        <td class="what">
+            <div class="remark-text">
+                {%- if sheet.remark and sheet.remark.principal.text -%}
+                    {{ sheet.remark.principal.text|length > 240 ? sheet.remark.principal.text|slice(0, 237) ~ '…' : sheet.remark.principal.text }}
+                {%- else -%}
+                    <span class="muted">No remark recorded for this term.</span>
+                {%- endif -%}
+            </div>
+        </td>
+    </tr>
+</table>
 
 {% if sheet.grading is not empty %}
     <div class="grading">

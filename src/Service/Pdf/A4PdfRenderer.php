@@ -139,4 +139,35 @@ final class A4PdfRenderer
 
         return $this->assetDataUri(trim($directory, '/') . '/' . $filename);
     }
+
+    /**
+     * The pixel size of an uploaded image, so a template can give Dompdf an
+     * exact width/height.
+     *
+     * ⚠️ Dompdf ignores `max-width`/`max-height` on an `<img>` and draws the
+     * picture at its natural size. A 600x200 signature uploaded straight from a
+     * phone therefore printed 450pt wide — wider than the sheet — and pushed
+     * every report card onto a second page. Pin the size in points instead.
+     *
+     * @return array{width: int, height: int}|null
+     */
+    public function uploadedImageSize(?string $filename, string $directory = 'uploads/logos'): ?array
+    {
+        $filename = $filename === null ? '' : basename(trim($filename));
+        if ($filename === '') {
+            return null;
+        }
+
+        $path = $this->publicDir . '/' . trim($directory, '/') . '/' . $filename;
+        if (!is_file($path) || !is_readable($path)) {
+            return null;
+        }
+
+        $info = @getimagesize($path);
+        if (!is_array($info) || (int) $info[0] < 1 || (int) $info[1] < 1) {
+            return null;
+        }
+
+        return ['width' => (int) $info[0], 'height' => (int) $info[1]];
+    }
 }

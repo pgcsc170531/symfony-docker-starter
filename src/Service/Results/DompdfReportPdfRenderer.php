@@ -113,8 +113,45 @@ final class DompdfReportPdfRenderer implements ReportPdfRendererInterface
             'sheet' => $sheet,
             'term' => $sheet['term'] ?? null,
             'logo' => $this->pdf->uploadedImageDataUri($school?->getLogoFilename()),
+            // The head of section's signature, uploaded on the school profile
+            // (SettingsController writes it to uploads/signatures — not the logo
+            // directory), with the size it should be drawn at: Dompdf ignores
+            // max-width on an image and would print it at its natural pixels.
+            'signature' => $this->signatureBlock($school),
             'centreWatermark' => $this->centreWatermark($school),
             'verification' => $this->verification($sheet['student'] ?? null, $sheet['term'] ?? null),
+        ];
+    }
+
+    /**
+     * The signature picture plus the size to draw it at, fitted to the remark
+     * column (about 30pt tall, never wider than 100pt). Null when the school has
+     * not uploaded one — the card simply signs by name.
+     *
+     * @return array{data: string, width: float, height: float}|null
+     */
+    private function signatureBlock(?School $school): ?array
+    {
+        $filename = $school?->getPrincipalSignatureFilename();
+        if ($filename === null) {
+            return null;
+        }
+
+        $data = $this->pdf->uploadedImageDataUri($filename, 'uploads/signatures');
+        $size = $this->pdf->uploadedImageSize($filename, 'uploads/signatures');
+
+        if ($data === null || $size === null) {
+            return null;
+        }
+
+        $maxWidth = 62.0;
+        $maxHeight = 18.0;
+        $scale = min($maxWidth / $size['width'], $maxHeight / $size['height']);
+
+        return [
+            'data' => $data,
+            'width' => round($size['width'] * $scale, 1),
+            'height' => round($size['height'] * $scale, 1),
         ];
     }
 
