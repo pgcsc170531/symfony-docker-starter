@@ -125,11 +125,16 @@ class SchoolSettingsType extends AbstractType
                 'label' => 'Principal Signature (PNG/JPG)',
                 'mapped' => false,
                 'required' => false,
-                'help' => 'Optional. A scanned signature is placed above the printed name.',
+                // ⚠️ 2 MB and WebP as well as JPG/PNG: a phone camera scan is
+                // routinely over 1 MB, and the whole form was silently refused
+                // (no error printed for this field) when it was rejected.
+                'help' => 'Optional. PNG, JPG or WebP up to 2 MB. A scanned signature is printed beside the name.',
                 'constraints' => [
                     new File([
-                        'maxSize' => '1M',
-                        'mimeTypes' => ['image/jpeg', 'image/png'],
+                        'maxSize' => '2M',
+                        'mimeTypes' => ['image/jpeg', 'image/png', 'image/webp'],
+                        'mimeTypesMessage' => 'Upload the signature as a PNG, JPG or WebP image.',
+                        'maxSizeMessage' => 'That picture is {{ size }} — the limit is {{ limit }}. Send a smaller scan.',
                     ])
                 ],
             ])

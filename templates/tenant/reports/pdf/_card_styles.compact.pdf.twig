@@ -35,6 +35,21 @@
     .remark { border: 0.6pt solid #D1D5DB; padding: 2pt 6pt; margin-top: 1pt; }
     .remark-text { font-size: 9.4pt; line-height: 1.25; }
     .sign-line { border-top: 0.5pt solid #9CA3AF; width: 55%; padding-top: 1.4pt; font-size: 8.4pt; color: #374151; margin-top: 10pt; }
+    /* Two remarks side by side with who signed each — the same block the classic
+       card prints, so a school that picks "Compact" keeps its principal's name,
+       title, remark and uploaded signature. */
+    table.remarks { width: 100%; border-collapse: collapse; margin-top: 1pt; }
+    table.remarks td { vertical-align: top; padding: 2.6pt 6pt; border: 0.6pt solid #D1D5DB; }
+    table.remarks td.who { width: 34%; }
+    .remark-role { display: block; font-size: 7.2pt; font-weight: bold; text-transform: uppercase; letter-spacing: 0.4pt; color: #4B5563; }
+    .remark-name { display: block; font-size: 10pt; font-weight: bold; color: #111827; line-height: 1.15; }
+    .remark-date { display: block; font-size: 7.6pt; color: #4B5563; }
+    /* Name and signature on one line: an image on its own row is what pushes a
+       card onto a second sheet. Declared AFTER table.remarks so the nested
+       table's cells lose the border the outer rule would give them. */
+    table.sigline { width: 100%; border-collapse: collapse; margin: 0; }
+    table.sigline td { padding: 0; vertical-align: middle; border: 0; }
+    table.sigline td.sig { text-align: right; }
     .warning { border: 0.7pt solid #D97706; background: #FFFBEB; color: #92400E; padding: 3pt 6pt; margin-top: 6pt; font-size: 9.2pt; }
     .grading { font-size: 8.6pt; color: #374151; border-top: 0.6pt solid #D1D5DB; padding-top: 3pt; margin-top: 8pt; }
     .footer { position: fixed; bottom: 0; left: 0; width: 194mm; padding: 1.4pt 0 0; font-size: 7pt; color: #64748B; border-top: 0.5pt solid #CBD5E1; background: #ffffff; }

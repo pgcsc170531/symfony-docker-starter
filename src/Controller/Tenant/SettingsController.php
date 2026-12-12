@@ -60,6 +60,14 @@ class SettingsController extends AbstractController
 
         $form->handleRequest($request);
 
+        // A rejected upload used to fail in silence: the signature field printed
+        // no error, so the school typed a principal name, picked a 1.4 MB phone
+        // scan, pressed Save, saw the page come back unchanged and concluded the
+        // report card "does not read the settings". Say so instead.
+        if ($form->isSubmitted() && !$form->isValid()) {
+            $this->addFlash('error', 'Nothing was saved — check the fields marked below. The signature must be a PNG, JPG or WebP picture under 2 MB.');
+        }
+
         if ($form->isSubmitted() && $form->isValid()) {
             $logoFile = $form->get('logoFile')->getData();
 
@@ -121,10 +129,22 @@ class SettingsController extends AbstractController
         
         $realPrice = $priceSetting ? $priceSetting->getSettingValue() : '15.00';
 
+        // A filename in the database is not a signature on the paper: the file
+        // has to still be on disk (a redeploy or a wiped volume can leave the
+        // column pointing at nothing, and Dompdf then prints the name alone —
+        // exactly the "signature does not appear" report). Tell the school.
+        $signatureFilename = $tenant->getPrincipalSignatureFilename();
+        $signatureOnDisk = $signatureFilename !== null
+            && is_file(
+                $this->getParameter('kernel.project_dir')
+                . '/public/uploads/signatures/' . basename($signatureFilename)
+            );
+
         return $this->render('tenant/settings/general.html.twig', [
             'form' => $form->createView(),
             'tenant' => $tenant,
             'smsPrice' => $realPrice,
+            'signatureOnDisk' => $signatureOnDisk,
             // So a school is not left wondering why its own "Online" setting
             // does nothing when the platform has switched collection off.
             'platformOnlinePayments' => $platformSwitch->isEnabled(),

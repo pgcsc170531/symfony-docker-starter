@@ -140,8 +140,15 @@
 {% if affective is not empty or psychomotor is not empty %}
     <h2>Behaviour</h2>
     {% set behaviourRows = max(affective|length, psychomotor|length, 1) %}
+    {#
+       Six rows, like the classic card: eighteen traits is a page on its own and
+       pushed every card — including this one, once the principal's remark and
+       signature were added — onto a second sheet. The full list stays on the
+       portal and the note below says so.
+    #}
+    {% set shownRows = behaviourRows > 6 ? 6 : behaviourRows %}
     <table class="plain" style="width: 100%; border-collapse: collapse;">
-        {% for i in 0..(behaviourRows - 1) %}
+        {% for i in 0..(shownRows - 1) %}
             {% set a = affective[i]|default(null) %}
             {% set p = psychomotor[i]|default(null) %}
             <tr>
@@ -156,21 +163,70 @@
             </tr>
         {% endfor %}
     </table>
+    {% if behaviourRows > shownRows %}
+        <div class="grading" style="border-top: 0; padding-top: 0; margin-top: 1pt;">
+            {{ behaviourRows - shownRows }} further trait{{ (behaviourRows - shownRows) == 1 ? '' : 's' }} rated on the school portal.
+        </div>
+    {% endif %}
 {% endif %}
 
-<h2>Form teacher's remark</h2>
-<div class="remark">
-    {% if sheet.remark and sheet.remark.text %}
-        <div class="remark-text">{{ sheet.remark.text|length > 180 ? sheet.remark.text|slice(0, 177) ~ '…' : sheet.remark.text }}</div>
-    {% else %}
-        <div class="remark-text muted">No remark recorded for this term.</div>
-    {% endif %}
-</div>
-<div class="sign-line">
-    <strong>{{ sheet.form_teacher ? sheet.form_teacher.name : 'Form Teacher' }}</strong>
-    {% if sheet.form_teacher and sheet.form_teacher.title %}, <span class="muted">{{ sheet.form_teacher.title }}</span>{% endif %}
-    · <span class="muted">{{ sheet.remark and sheet.remark.updated_at ? sheet.remark.updated_at|date('j F Y') : (term.endDate ? term.endDate|date('j F Y') : '') }}</span>
-</div>
+{#
+   Two remarks, with the person who signed each one.
+
+   The compact layout used to print the form teacher's remark only, which meant
+   a school that chose "Compact" lost the principal's remark, the principal's
+   name and the uploaded signature — the Settings ▸ Report Cards answers were
+   saved and then never printed. Both cards now sign the same two people; only
+   the subject table differs between the layouts.
+
+   The signature is sized in points by DompdfReportPdfRenderer (Dompdf ignores
+   max-width and would draw a phone photo at its natural pixel width).
+#}
+<h2>Remarks</h2>
+<table class="remarks">
+    <tr>
+        <td class="who">
+            <span class="remark-role">Form teacher{% if sheet.remark and sheet.remark.updated_at %} · {{ sheet.remark.updated_at|date('j M Y') }}{% endif %}</span>
+            <span class="remark-name">{{ sheet.form_teacher ? sheet.form_teacher.name : 'Form teacher' }}</span>
+        </td>
+        <td class="what">
+            <div class="remark-text">
+                {%- if sheet.remark and sheet.remark.text -%}
+                    {{ sheet.remark.text|length > 180 ? sheet.remark.text|slice(0, 177) ~ '…' : sheet.remark.text }}
+                {%- else -%}
+                    <span class="muted">No remark recorded for this term.</span>
+                {%- endif -%}
+            </div>
+        </td>
+    </tr>
+    <tr>
+        <td class="who">
+            <span class="remark-role">{{ school and school.principalTitle ? school.principalTitle : 'Head of section' }}</span>
+            {# Settings ▸ General overrides the name the school signs with; the
+               remark's author is only the fallback. #}
+            {% set signer = school and school.principalName ? school.principalName : (sheet.remark and sheet.remark.principal.author ? sheet.remark.principal.author : null) %}
+            <table class="sigline">
+                <tr>
+                    {% if signer %}<td><span class="remark-name">{{ signer }}</span></td>{% endif %}
+                    {% if signature %}
+                        <td class="sig"><img src="{{ signature.data }}"
+                             style="width: {{ signature.width }}pt; height: {{ signature.height }}pt;" alt=""></td>
+                    {% endif %}
+                </tr>
+            </table>
+            {% if sheet.remark and sheet.remark.principal.updated_at %}<span class="remark-date">{{ sheet.remark.principal.updated_at|date('j M Y') }}</span>{% endif %}
+        </td>
+        <td class="what">
+            <div class="remark-text">
+                {%- if sheet.remark and sheet.remark.principal.text -%}
+                    {{ sheet.remark.principal.text|length > 240 ? sheet.remark.principal.text|slice(0, 237) ~ '…' : sheet.remark.principal.text }}
+                {%- else -%}
+                    <span class="muted">No remark recorded for this term.</span>
+                {%- endif -%}
+            </div>
+        </td>
+    </tr>
+</table>
 
 {% if sheet.grading is not empty %}
     <div class="grading">
