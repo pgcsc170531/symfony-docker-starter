@@ -52,6 +52,50 @@
         </div>
     </dl>
 
+    {# ── Entries completed ────────────────────────────────────────────────
+       The average above is only as good as the marks under it. This block says
+       how many marks of how many exist, and names every subject that is short —
+       an average built on a missing exam looks exactly like an average built on
+       a full one, which is how a half-entered class reaches a parent. #}
+    <section class="mt-4 rounded-xl border {{ completion.complete ? 'border-paid/40 bg-paid/5' : 'border-pending/50 bg-pending/5' }} p-4">
+        <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <h2 class="text-sm font-black uppercase tracking-wide {{ completion.complete ? 'text-paid' : 'text-pending' }}">
+                {{ completion.complete ? '✓ Every mark entered' : '⚠ Entries not complete' }}
+            </h2>
+            <p class="text-sm font-bold tabular text-ink-900">
+                {{ completion.entered }} of {{ completion.expected }} marks entered
+                <span class="text-ink-500">({{ completion.percent }}%)</span>
+            </p>
+        </div>
+
+        <div class="mt-2 h-2 w-full overflow-hidden rounded-full bg-white" role="progressbar"
+             aria-valuenow="{{ completion.percent }}" aria-valuemin="0" aria-valuemax="100"
+             aria-label="Marks entered">
+            <div class="h-full rounded-full {{ completion.complete ? 'bg-paid' : 'bg-pending' }}" style="width: {{ completion.percent }}%"></div>
+        </div>
+
+        {% if completion.incomplete is not empty %}
+            <ul class="mt-3 space-y-1.5">
+                {% for subject in completion.incomplete %}
+                    <li class="flex flex-wrap items-baseline gap-x-2 text-sm text-ink-800">
+                        <span class="font-bold">{{ subject.name }}</span>
+                        <span class="tabular text-ink-600">{{ subject.entered }}/{{ subject.expected }} ({{ subject.percent }}%)</span>
+                        <span class="text-ink-600">
+                            — missing
+                            {% for label, count in subject.missing %}
+                                {{ count }} {{ label }}{% if not loop.last %}, {% endif %}
+                            {% endfor %}
+                        </span>
+                    </li>
+                {% endfor %}
+            </ul>
+            <p class="mt-2 text-xs leading-relaxed text-ink-600">
+                A subject is complete when every pupil in the class has a mark in every column the
+                marking scheme prints. Ask the subject teacher to finish the sheet before results are released.
+            </p>
+        {% endif %}
+    </section>
+
     <div class="mt-5 overflow-x-auto rounded-xl border border-ink-200 bg-white">
         <table class="w-full text-sm" style="min-width: {{ 260 + classSubjects|length * (showPractical ? 190 : 155) }}px">
             <thead class="bg-ink-50 text-left text-xs uppercase tracking-wide text-ink-500">

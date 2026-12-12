@@ -43,6 +43,8 @@
     .value { font-size: 7.6pt; font-weight: bold; color: #0F172A; }
 
     .legend { margin: 3pt 0 0; font-size: 6pt; color: #64748B; }
+    .alert { margin-top: 3pt; border: 0.7pt solid #F59E0B; background: #FFFBEB; color: #92400E; padding: 2.4pt 5pt; font-size: 6.6pt; line-height: 1.3; }
+    .alert .ok { border-color: #16A34A; background: #F0FDF4; color: #166534; }
 
     table.grid { width: 100%; border-collapse: collapse; margin-top: 2pt; }
     table.grid th, table.grid td { border: 0.5pt solid #CBD5E1; padding: 1.2pt 1.4pt; }
@@ -119,6 +121,27 @@
 </table>
 
 <p class="legend">CA = continuous assessment total · Ex = examination · Tot = CA + examination{% if showPractical %} · Prac = practical{% endif %} · Total and Avg are the pupil's whole-class figures</p>
+
+{# What the sheet is built on. A broadsheet averaged from a half-marked class
+   looks exactly like a finished one once it is printed, so the paper says how
+   many marks of how many it stands on — and which subject is short. #}
+{% if completion is defined and completion is not null %}
+    <div class="alert"{% if completion.complete %} style="border-color: #16A34A; background: #F0FDF4; color: #166534;"{% endif %}>
+        <strong>
+            {% if completion.complete %}✓ Every mark entered{% else %}⚠ Entries incomplete{% endif %} —
+            {{ completion.entered }} of {{ completion.expected }} marks ({{ completion.percent }}%)
+        </strong>
+        {% if completion.incomplete is not empty %}
+            <br>
+            {% for subject in completion.incomplete %}
+                {{ subject.name }} {{ subject.entered }}/{{ subject.expected }} ({{ subject.percent }}%)
+                — missing
+                {% for label, count in subject.missing %}{{ count }} {{ label }}{% if not loop.last %}, {% endif %}{% endfor %}
+                {% if not loop.last %} · {% endif %}
+            {% endfor %}
+        {% endif %}
+    </div>
+{% endif %}
 
 <table class="grid">
     <thead>

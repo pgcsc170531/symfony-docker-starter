@@ -127,7 +127,56 @@ class ResultEntryController extends AbstractController
         // Only the components this school's scheme counts. A row posted with a
         // component that is no longer reported (a stale tab open from before the
         // school moved from three CAs to two) is ignored rather than stored.
-        $allowed = $this->resolveComponents($this->resolveScheme($assignment));
+        $scheme = $this->resolveScheme($assignment);
+        $allowed = $this->resolveComponents($scheme);
+
+        // ── Nothing above the maximum gets stored ──────────────────────────
+        // 45 in a CA out of 20 used to save happily and then print as a 45 on a
+        // card whose total was out of 120. Validate the whole sheet first and
+        // refuse it as one unit: a half-saved sheet is worse than a rejected one,
+        // because the teacher cannot tell which rows were written.
+        $maxima = $this->componentMaxima($scheme);
+        $rejected = [];
+
+        foreach ($data['scores'] ?? [] as $row) {
+            $student = $this->em->getRepository(Student::class)->find($row['student_id'] ?? null);
+            if (!$student || !isset($roster[(int) $student->getId()])) {
+                continue;
+            }
+
+            foreach ($row as $component => $score) {
+                if (!in_array($component, $allowed, true) || $score === '' || $score === null) {
+                    continue;
+                }
+
+                $value = $this->cleanMark((string) $score);
+                $max = $maxima[$component] ?? null;
+
+                if ($value === null) {
+                    $rejected[] = sprintf('%s: %s is not a number.', $student->getFullName(), $this->labelFor($scheme, $component));
+                    continue;
+                }
+
+                if ($max !== null && $value > $max) {
+                    $rejected[] = sprintf(
+                        '%s: %s is %d, but the maximum is %d.',
+                        $student->getFullName(),
+                        $this->labelFor($scheme, $component),
+                        $value,
+                        $max
+                    );
+                }
+            }
+        }
+
+        if ($rejected !== []) {
+            return $this->json([
+                'success' => false,
+                'error' => 'Nothing was saved. ' . implode(' ', array_slice($rejected, 0, 3))
+                    . (count($rejected) > 3 ? sprintf(' (+%d more)', count($rejected) - 3) : ''),
+                'errors' => $rejected,
+            ], 422);
+        }
 
         foreach ($data['scores'] ?? [] as $row) {
             $student = $this->em->getRepository(Student::class)->find($row['student_id'] ?? null);
@@ -173,6 +222,61 @@ class ResultEntryController extends AbstractController
 
         if (!$scores) {
             return $this->json(['success' => false, 'error' => 'No scores entered to submit.'], 400);
+        }
+
+        // ── Every pupil, every column ───────────────────────────────────────
+        // Submitting tells the HOD "this sheet is finished". It is not finished
+        // when a pupil still has an empty Exam box — the report card would print
+        // a total that is missing a component and nobody would know. So the sheet
+        // is checked before it leaves the teacher's hands.
+        $scheme = $this->resolveScheme($assignment);
+        $expected = $this->resolveComponents($scheme);
+        $labels = $this->labelsFor($scheme);
+
+        $entered = [];
+        foreach ($scores as $score) {
+            $sid = (int) $score->getStudent()?->getId();
+            $value = trim((string) $score->getScore());
+            if ($sid > 0 && $value !== '') {
+                $entered[$sid][$score->getComponent()] = true;
+            }
+        }
+
+        $missing = [];
+        $incompletePupils = 0;
+
+        foreach ($this->resolveStudents($classSubject) as $student) {
+            $sid = (int) $student->getId();
+            $pupilMissing = false;
+
+            foreach ($expected as $component) {
+                if (!isset($entered[$sid][$component])) {
+                    $missing[$component] = ($missing[$component] ?? 0) + 1;
+                    $pupilMissing = true;
+                }
+            }
+
+            if ($pupilMissing) {
+                $incompletePupils++;
+            }
+        }
+
+        if ($missing !== []) {
+            $parts = [];
+            foreach ($missing as $component => $count) {
+                $parts[] = sprintf('%d without %s', $count, $labels[$component] ?? $component);
+            }
+
+            return $this->json([
+                'success' => false,
+                'error' => sprintf(
+                    'Cannot submit yet: %d pupil%s still missing marks (%s).',
+                    $incompletePupils,
+                    $incompletePupils === 1 ? '' : 's',
+                    implode(', ', $parts)
+                ),
+                'missing' => $missing,
+            ], 400);
         }
 
         foreach ($scores as $score) {
@@ -692,7 +796,7 @@ class ResultEntryController extends AbstractController
             $existing->setCreatedAt(new \DateTimeImmutable());
         }
 
-        $existing->setScore((string) max(0, (int) round((float) $score)));
+        $existing->setScore((string) $this->cleanMark($score) ?? '0');
         $existing->setEnteredBy($this->getStaff());
         $existing->setUpdatedAt(new \DateTimeImmutable());
         $this->em->persist($existing);
@@ -701,6 +805,53 @@ class ResultEntryController extends AbstractController
     private function resolveComponents(array $scheme): array
     {
         return $this->schemes->components($scheme);
+    }
+
+    /**
+     * Component key → maximum for this subject, from the same scheme the entry
+     * screen prints. The sheet and the validation therefore cannot disagree.
+     *
+     * @return array<string, int>
+     */
+    private function componentMaxima(array $scheme): array
+    {
+        $maxima = [];
+        foreach ($this->schemes->columns($scheme) as $column) {
+            $maxima[$column['component']] = (int) $column['max'];
+        }
+
+        return $maxima;
+    }
+
+    /** @return array<string, string> component key → label ("CA 2", "Exams") */
+    private function labelsFor(array $scheme): array
+    {
+        $labels = [];
+        foreach ($this->schemes->columns($scheme) as $column) {
+            $labels[$column['component']] = $column['label'];
+        }
+
+        return $labels;
+    }
+
+    private function labelFor(array $scheme, string $component): string
+    {
+        return $this->labelsFor($scheme)[$component] ?? $component;
+    }
+
+    /**
+     * A mark as a whole number, or null when the value is not a number at all.
+     * Marks are integers across the platform (see the whole-number rule in
+     * docs/results): a teacher typing 45.5 gets 46.
+     */
+    private function cleanMark(string $score): ?int
+    {
+        $score = trim($score);
+        if ($score === '' || !is_numeric($score)) {
+            return null;
+        }
+
+        return max(0, (int) round((float) $score));
     }
 
     private function studentsToJson(array $students): array

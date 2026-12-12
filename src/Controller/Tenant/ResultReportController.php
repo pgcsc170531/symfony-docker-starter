@@ -255,6 +255,7 @@ class ResultReportController extends AbstractController
             'rows' => $data['rows'],
             'maxima' => $data['maxima'],
             'classAverage' => $data['classAverage'],
+            'completion' => $data['completion'],
             'school' => $school,
             'logo' => $this->pdf->uploadedImageDataUri($school?->getLogoFilename()),
             'generated_at' => new \DateTimeImmutable(),
@@ -304,6 +305,7 @@ class ResultReportController extends AbstractController
             'rows' => $data['rows'],
             'maxima' => $data['maxima'],
             'classAverage' => $data['classAverage'],
+            'completion' => $data['completion'],
             'adminView' => $adminView,
         ]);
     }
@@ -344,12 +346,14 @@ class ResultReportController extends AbstractController
         $maxima = [];
         $columns = [];
         $scores = [];
+        $takers = [];
         foreach ($classSubjects as $cs) {
             $csId = (int) $cs->getId();
             $scheme = $this->schemes->resolve($classroom, $cs, $term);
             $maxima[$csId] = $this->schemes->maximum($scheme);
             $columns[$csId] = $this->schemes->columns($scheme);
             $scores[$csId] = $this->scoresByStudent($cs, $term);
+            $takers[$csId] = $this->pupils->takerIds($cs, $roster);
         }
 
         $rows = [];
@@ -362,6 +366,61 @@ class ResultReportController extends AbstractController
                 }
             }
         }
+
+        // ── How much of the sheet has actually been entered ─────────────────
+        // A broadsheet that silently averages a half-marked class is worse than
+        // no broadsheet: the average looks authoritative and is built on a
+        // missing exam. Count expected marks (takers × the columns this school's
+        // scheme prints) against the marks that exist, per subject, so the head
+        // teacher can see exactly which subject is short and of what.
+        $completion = ['expected' => 0, 'entered' => 0, 'subjects' => []];
+
+        foreach ($classSubjects as $cs) {
+            $csId = (int) $cs->getId();
+            $takerIds = $takers[$csId];
+            $expectedForSubject = count($takerIds) * count($columns[$csId]);
+            $entered = 0;
+            $missing = [];
+
+            foreach (array_keys($takerIds) as $sid) {
+                $entry = $scores[$csId][(int) $sid] ?? null;
+
+                foreach ($columns[$csId] as $column) {
+                    $value = $entry['components'][$column['component']] ?? null;
+
+                    if ($value === null || $value === '') {
+                        $missing[$column['label']] = ($missing[$column['label']] ?? 0) + 1;
+                        continue;
+                    }
+
+                    $entered++;
+                }
+            }
+
+            $completion['expected'] += $expectedForSubject;
+            $completion['entered'] += $entered;
+            $completion['subjects'][] = [
+                'name' => $cs->getSubject()?->getName() ?? 'Subject',
+                'expected' => $expectedForSubject,
+                'entered' => $entered,
+                // Floored, never rounded up: 1595 of 1600 is 99%, and a page that
+                // says (100%) beside "entries not complete" reads as a bug.
+                'percent' => $missing === []
+                    ? 100
+                    : ($expectedForSubject > 0 ? (int) floor($entered / $expectedForSubject * 100) : 100),
+                'missing' => $missing,
+                'complete' => $missing === [],
+            ];
+        }
+
+        $completion['percent'] = $completion['expected'] > 0
+            ? (int) floor($completion['entered'] / $completion['expected'] * 100)
+            : 100;
+
+        // Worst first: the subject a teacher forgot is the one to act on.
+        $completion['incomplete'] = array_values(array_filter($completion['subjects'], static fn (array $s): bool => !$s['complete']));
+        usort($completion['incomplete'], static fn (array $a, array $b): int => $a['percent'] <=> $b['percent']);
+        $completion['complete'] = $completion['incomplete'] === [];
 
         foreach ($roster as $student) {
             $sid = (int) $student->getId();
@@ -445,6 +504,7 @@ class ResultReportController extends AbstractController
             'showPractical' => $showPractical,
             'rows' => $rows,
             'maxima' => $maxima,
+            'completion' => $completion,
             'classAverage' => $averages === [] ? null : (int) round(array_sum($averages) / count($averages)),
         ];
     }

@@ -87,7 +87,9 @@
                         <td class="p-3" x-text="s.name"></td>
                         <template x-for="n in scheme.ca_count" :key="'ca'+n">
                             <td class="p-3">
-                                <input type="number" class="w-16 border rounded p-1 text-center text-base"
+                                <input type="number" class="w-16 rounded p-1 text-center text-base border"
+                                       :class="overMax('ca'+n, s) ? 'border-failed bg-failed/5 text-failed' : 'border-ink-300'"
+                                       min="0" :max="scheme.ca_max"
                                        x-model.number="s['ca'+n]"
                                        :disabled="locked"
                                        @click.stop
@@ -98,7 +100,9 @@
                             <td class="p-3 font-semibold whitespace-nowrap" x-text="caTotal(s)"></td>
                         </template>
                         <td class="p-3">
-                            <input type="number" class="w-16 border rounded p-1 text-center text-base"
+                            <input type="number" class="w-16 rounded p-1 text-center text-base border"
+                                   :class="overMax('theory', s) ? 'border-failed bg-failed/5 text-failed' : 'border-ink-300'"
+                                   min="0" :max="scheme.theory_max"
                                    x-model.number="s.theory"
                                    :disabled="locked"
                                    @click.stop
@@ -106,7 +110,9 @@
                         </td>
                         <template x-if="scheme.exam_mode === 'dual'">
                             <td class="p-3">
-                                <input type="number" class="w-16 border rounded p-1 text-center text-base"
+                                <input type="number" class="w-16 rounded p-1 text-center text-base border"
+                                       :class="overMax('practical', s) ? 'border-failed bg-failed/5 text-failed' : 'border-ink-300'"
+                                       min="0" :max="scheme.practical_max"
                                        x-model.number="s.practical"
                                        :disabled="locked"
                                        @click.stop
@@ -124,13 +130,29 @@
         </table>
     </div>
 
-    <div class="flex items-center gap-3 mt-4">
-        <button @click="saveAll()" :disabled="locked" class="bg-green-600 text-white px-6 py-2 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed">
+    {# What is standing between this sheet and Submit, in words. A disabled button
+       with no explanation is a dead end; this says which column is short and for
+       how many pupils. #}
+    <div x-show="!locked && (overMaxCount > 0 || !complete)" x-cloak
+         class="mt-4 rounded-xl border border-pending/40 bg-pending/5 px-4 py-3 text-sm text-ink-800">
+        <p x-show="overMaxCount > 0" class="font-bold text-failed">
+            <span x-text="overMaxCount"></span> mark<span x-text="overMaxCount === 1 ? '' : 's'"></span>
+            above the maximum — correct the highlighted box<span x-text="overMaxCount === 1 ? '' : 'es'"></span> before saving.
+        </p>
+        <p x-show="!complete" class="mt-1" x-text="completionMessage"></p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-3 mt-4">
+        <button @click="saveAll()" :disabled="locked || overMaxCount > 0"
+                class="bg-green-600 text-white px-6 py-2.5 rounded-lg font-bold disabled:opacity-50 disabled:cursor-not-allowed">
             Save All Scores
         </button>
-        <button @click="submit()" :disabled="locked" class="bg-indigo-600 text-white px-6 py-2 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed">
+        <button @click="submit()" :disabled="locked || !canSubmit"
+                :title="canSubmit ? 'Send the sheet for approval' : 'Every pupil needs every mark first'"
+                class="bg-indigo-600 text-white px-6 py-2.5 rounded-lg font-bold disabled:opacity-50 disabled:cursor-not-allowed">
             Submit for Approval
         </button>
+        <span class="text-sm text-ink-600" x-text="enteredCount + ' of ' + students.length + ' ' + (students.length === 1 ? 'pupil' : 'pupils') + ' complete'"></span>
     </div>
 
     {# Focus modal — Save & Next #}
@@ -207,6 +229,75 @@ function resultEntry() {
             return parts.some(v => v !== '' && v !== null && v !== undefined);
         },
 
+        /** The columns this scheme counts, with their maxima and labels. */
+        get expectedColumns() {
+            const columns = [];
+            for (let i = 1; i <= this.scheme.ca_count; i++) {
+                columns.push({ key: 'ca' + i, label: 'CA ' + i, max: Number(this.scheme.ca_max) });
+            }
+            columns.push({ key: 'theory', label: 'Exams', max: Number(this.scheme.theory_max) });
+            if (this.scheme.exam_mode === 'dual') {
+                columns.push({ key: 'practical', label: 'Practical', max: Number(this.scheme.practical_max) });
+            }
+            return columns;
+        },
+
+        isBlank(value) {
+            return value === '' || value === null || value === undefined;
+        },
+
+        /** True when this box holds a mark above what the column is out of. */
+        overMax(key, s) {
+            const column = this.expectedColumns.find(c => c.key === key);
+            if (!column || this.isBlank(s[key])) {
+                return false;
+            }
+            const value = Number(s[key]);
+            return !isNaN(value) && value > column.max;
+        },
+
+        get overMaxCount() {
+            let count = 0;
+            for (const s of this.students) {
+                for (const column of this.expectedColumns) {
+                    if (this.overMax(column.key, s)) {
+                        count++;
+                    }
+                }
+            }
+            return count;
+        },
+
+        /** Pupils with every column filled — the number the teacher can trust. */
+        get enteredCount() {
+            return this.students.filter(s => this.expectedColumns.every(c => !this.isBlank(s[c.key]))).length;
+        },
+
+        get complete() {
+            return this.students.length > 0 && this.enteredCount === this.students.length && this.overMaxCount === 0;
+        },
+
+        get canSubmit() {
+            return this.complete && !this.locked;
+        },
+
+        /** "32 of 40 pupils complete · 8 without Exams, 5 without CA 2". */
+        get completionMessage() {
+            const missing = {};
+            for (const s of this.students) {
+                for (const column of this.expectedColumns) {
+                    if (this.isBlank(s[column.key])) {
+                        missing[column.label] = (missing[column.label] || 0) + 1;
+                    }
+                }
+            }
+            const parts = Object.entries(missing).map(([label, n]) => `${n} without ${label}`);
+
+            return `${this.enteredCount} of ${this.students.length} pupils complete`
+                + (parts.length ? ` · ${parts.join(', ')}` : '')
+                + '. Submit unlocks when every pupil has every mark.';
+        },
+
         calcTotal(s) {
             let total = 0;
             for (let i = 1; i <= this.scheme.ca_count; i++) {
@@ -264,6 +355,9 @@ function resultEntry() {
 
         async saveAll() {
             try {
+                if (this.overMaxCount > 0) {
+                    throw new Error('Fix the highlighted marks first — a mark above the maximum cannot be saved.');
+                }
                 await this.persist();
                 alert('Scores saved.');
             } catch (e) {
@@ -273,6 +367,12 @@ function resultEntry() {
 
         async submit() {
             try {
+                if (!this.complete) {
+                    throw new Error(this.completionMessage);
+                }
+                if (this.overMaxCount > 0) {
+                    throw new Error('Fix the highlighted marks first — a mark above the maximum cannot be submitted.');
+                }
                 await this.persist();
                 const res = await fetch(this.$root.dataset.submitUrl, {
                     method: 'POST',
@@ -321,8 +421,12 @@ function resultEntry() {
             });
 
             if (!res.ok) {
-                const detail = await res.text();
-                throw new Error(`Could not save scores (HTTP ${res.status}). ${detail.slice(0, 120)}`);
+                const detail = await res.json().catch(() => null);
+                if (detail && detail.error) {
+                    throw new Error(detail.error);
+                }
+                const text = detail ? '' : (await res.text()).slice(0, 120);
+                throw new Error(`Could not save scores (HTTP ${res.status}). ${text}`);
             }
         },
 
