@@ -1519,29 +1519,16 @@ class ResultReportController extends AbstractController
     }
 
     /**
+     * The class roster is the pupil's **current class** — the same roster the
+     * class score sheet and result entry use (PupilSubjects::roster()). Reading
+     * enrolments first put a pupil moved out of the arm back on its broadsheet
+     * whenever an old enrolment row still pointed at it.
+     *
      * @return list<Student>
      */
     private function studentsForClassroom(Classroom $classroom, Term $term): array
     {
-        $session = $term->getSession();
-        $students = [];
-
-        if ($session) {
-            foreach ($this->em->getRepository(\App\Entity\Tenant\Enrollment::class)->findBy([
-                'classroom' => $classroom,
-                'session' => $session,
-            ]) as $enrollment) {
-                if ($enrollment->getStudent()) {
-                    $students[(int) $enrollment->getStudent()->getId()] = $enrollment->getStudent();
-                }
-            }
-        }
-
-        if ($students === []) {
-            foreach ($this->em->getRepository(Student::class)->findBy(['currentClassroom' => $classroom]) as $student) {
-                $students[(int) $student->getId()] = $student;
-            }
-        }
+        $students = $this->pupils->roster($classroom);
 
         uasort($students, static fn (Student $a, Student $b) => strcasecmp(
             ($a->getLastName() ?? '') . ' ' . ($a->getFirstName() ?? ''),

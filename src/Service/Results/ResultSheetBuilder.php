@@ -62,7 +62,7 @@ final class ResultSheetBuilder
 
         $classSubjects = $this->pupils->subjectsFor($student, $classroom);
 
-        $roster = $this->rosterIds($classroom, $term);
+        $roster = $this->rosterIds($classroom);
         $totalsBySubject = $this->totalsForClassroom($classroom, $term);
 
         // ── Subject rows ────────────────────────────────────────────────
@@ -209,15 +209,21 @@ final class ResultSheetBuilder
     // ──────────────────────────────────────────────────────────────────
 
     /**
-     * The class a pupil sat the term in: the enrolment for that session first,
-     * then the class on the pupil record.
+     * The class a pupil sat the term in: the pupil's current class first, and
+     * only an enrolment for the term's session when the pupil carries no class
+     * column at all. This is the same rule every other result screen uses, so a
+     * stale enrolment can never put a moved pupil back in his old arm.
      *
      * Public because the report gate must ask the same question the report does —
-     * otherwise a pupil whose enrolment carries the class is refused a card that
-     * the builder would happily produce.
+     * otherwise a pupil is refused a card that the builder would happily produce.
      */
     public function classroomFor(Student $student, Term $term): ?Classroom
     {
+        $current = $student->getCurrentClass();
+        if ($current !== null) {
+            return $current;
+        }
+
         $session = $term->getSession();
         if ($session) {
             $enrollment = $this->em->getRepository(Enrollment::class)->findOneBy(
@@ -229,30 +235,15 @@ final class ResultSheetBuilder
             }
         }
 
-        return $student->getCurrentClassroom();
+        return null;
     }
 
     /** @return list<int> */
-    private function rosterIds(Classroom $classroom, Term $term): array
+    private function rosterIds(Classroom $classroom): array
     {
-        $session = $term->getSession();
         $ids = [];
-
-        if ($session) {
-            foreach ($this->em->getRepository(Enrollment::class)->findBy([
-                'classroom' => $classroom,
-                'session' => $session,
-            ]) as $enrollment) {
-                if ($enrollment->getStudent()) {
-                    $ids[] = (int) $enrollment->getStudent()->getId();
-                }
-            }
-        }
-
-        if ($ids === []) {
-            foreach ($this->em->getRepository(Student::class)->findBy(['currentClassroom' => $classroom]) as $student) {
-                $ids[] = (int) $student->getId();
-            }
+        foreach ($this->pupils->roster($classroom) as $student) {
+            $ids[] = (int) $student->getId();
         }
 
         return array_values(array_unique($ids));

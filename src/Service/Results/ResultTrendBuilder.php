@@ -174,6 +174,11 @@ final class ResultTrendBuilder
 
     private function classroomFor(Student $student, Term $term): ?Classroom
     {
+        $current = $student->getCurrentClass();
+        if ($current !== null) {
+            return $current;
+        }
+
         $session = $term->getSession();
         if ($session) {
             $enrollment = $this->em->getRepository(Enrollment::class)->findOneBy(
@@ -185,7 +190,7 @@ final class ResultTrendBuilder
             }
         }
 
-        return $student->getCurrentClassroom();
+        return null;
     }
 
     /** @return list<Term> */

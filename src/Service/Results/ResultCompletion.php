@@ -4,7 +4,6 @@ namespace App\Service\Results;
 
 use App\Entity\Tenant\ClassSubject;
 use App\Entity\Tenant\Classroom;
-use App\Entity\Tenant\Enrollment;
 use App\Entity\Tenant\ResultComponentScore;
 use App\Entity\Tenant\Student;
 use App\Entity\Tenant\Term;
@@ -103,32 +102,14 @@ final class ResultCompletion
     }
 
     /**
-     * The pupils whose cards would print — the same roster the report sheet uses:
-     * an enrolment for the term's session first, then the pupil's current class.
+     * The pupils whose cards would print — the same current-class roster the
+     * report sheet and every other result screen use.
      *
      * @return list<Student>
      */
     private function roster(Classroom $classroom, Term $term): array
     {
-        $session = $term->getSession();
-        $students = [];
-
-        if ($session) {
-            foreach ($this->em->getRepository(Enrollment::class)->findBy([
-                'classroom' => $classroom,
-                'session' => $session,
-            ]) as $enrollment) {
-                if ($enrollment->getStudent()) {
-                    $students[(int) $enrollment->getStudent()->getId()] = $enrollment->getStudent();
-                }
-            }
-        }
-
-        if ($students === []) {
-            foreach ($this->em->getRepository(Student::class)->findBy(['currentClassroom' => $classroom]) as $student) {
-                $students[(int) $student->getId()] = $student;
-            }
-        }
+        $students = $this->pupils->roster($classroom);
 
         uasort($students, static fn (Student $a, Student $b) => strcasecmp(
             ($a->getLastName() ?? '') . ' ' . ($a->getFirstName() ?? ''),
