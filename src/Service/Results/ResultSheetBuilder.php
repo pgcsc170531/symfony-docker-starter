@@ -62,7 +62,8 @@ final class ResultSheetBuilder
 
         $classSubjects = $this->pupils->subjectsFor($student, $classroom);
 
-        $roster = $this->rosterIds($classroom);
+        $rosterStudents = $this->pupils->roster($classroom);
+        $roster = array_map(static fn (Student $pupil): int => (int) $pupil->getId(), $rosterStudents);
         $totalsBySubject = $this->totalsForClassroom($classroom, $term);
 
         // ── Subject rows ────────────────────────────────────────────────
@@ -70,6 +71,8 @@ final class ResultSheetBuilder
         $obtained = 0.0;
         $obtainable = 0.0;
         $subjectsWithResults = 0;
+        $classSums = [];
+        $classMaxes = [];
 
         foreach ($classSubjects as $classSubject) {
             /** @var ClassSubject $classSubject */
@@ -85,15 +88,18 @@ final class ResultSheetBuilder
             $total = $mine === null ? null : (int) round($this->schemes->total($scheme, $mine['components']));
 
             $classTotals = [];
-            $exempt = $this->pupils->exemptIdsFor($classSubject);
+            $takers = $this->pupils->takerIds($classSubject, $rosterStudents);
             foreach ($roster as $studentId) {
-                if (isset($exempt[$studentId])) {
+                if (!isset($takers[$studentId])) {
                     continue;
                 }
 
                 $row = $totalsBySubject[$csId][$studentId] ?? null;
                 if ($row !== null) {
-                    $classTotals[$studentId] = (int) round($this->schemes->total($scheme, $row['components']));
+                    $pupilTotal = (int) round($this->schemes->total($scheme, $row['components']));
+                    $classTotals[$studentId] = $pupilTotal;
+                    $classSums[$studentId] = ($classSums[$studentId] ?? 0) + $pupilTotal;
+                    $classMaxes[$studentId] = ($classMaxes[$studentId] ?? 0) + $subjectMax;
                 }
             }
 
@@ -131,26 +137,12 @@ final class ResultSheetBuilder
         $percentage = $obtainable > 0 ? (int) round($obtained / $obtainable * 100) : null;
 
         // ── Class standing across the whole term ────────────────────────
+        // Each pupil is measured on the subjects they actually take, not on the
+        // current pupil's list — electives and exemptions differ pupil by pupil.
         $classPercentages = [];
         foreach ($roster as $studentId) {
-            $sum = 0.0;
-            $max = 0.0;
-            foreach ($classSubjects as $classSubject) {
-                // ⚠️ The maximum is only added for a subject this pupil actually sat.
-                // Adding every subject's maximum while summing only the subjects with
-                // results produced nonsense: a class mid-term average of 0.2%, and a
-                // pupil who had sat one of ten subjects ranked first.
-                $row = $totalsBySubject[(int) $classSubject->getId()][$studentId] ?? null;
-                if ($row === null) {
-                    continue;
-                }
-
-                $scheme = $this->schemes->resolve($classroom, $classSubject, $term);
-                $max += $this->schemes->maximum($scheme);
-                $sum += $this->schemes->total($scheme, $row['components']);
-            }
-            if ($max > 0) {
-                $classPercentages[$studentId] = (int) round($sum / $max * 100);
+            if (($classMaxes[$studentId] ?? 0) > 0) {
+                $classPercentages[$studentId] = (int) round(($classSums[$studentId] ?? 0) / $classMaxes[$studentId] * 100);
             }
         }
 

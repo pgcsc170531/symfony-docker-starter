@@ -92,8 +92,44 @@ final class SchoolCalendar
         return $count;
     }
 
+    /**
+     * Holiday / closure events that overlap a term — shown on the academic page
+     * so a school can see and remove its custom holiday ranges.
+     *
+     * @return list<SchoolEvent>
+     */
+    public function holidaysInTerm(Term $term): array
+    {
+        $start = $term->getStartDate();
+        $end = $term->getEndDate();
+        if (!$start || !$end) {
+            return [];
+        }
+
+        return $this->holidayEvents(
+            \DateTimeImmutable::createFromInterface($start)->setTime(0, 0),
+            \DateTimeImmutable::createFromInterface($end)->setTime(0, 0)
+        );
+    }
+
     /** @return list<array{0: \DateTimeImmutable, 1: \DateTimeImmutable}> */
     private function holidayRanges(\DateTimeImmutable $start, \DateTimeImmutable $end): array
+    {
+        $ranges = [];
+        foreach ($this->holidayEvents($start, $end) as $event) {
+            $from = \DateTimeImmutable::createFromInterface($event->getStartDate())->setTime(0, 0);
+            $to = $event->getEndDate()
+                ? \DateTimeImmutable::createFromInterface($event->getEndDate())->setTime(0, 0)
+                : $from;
+
+            $ranges[] = [$from, $to];
+        }
+
+        return $ranges;
+    }
+
+    /** @return list<SchoolEvent> */
+    private function holidayEvents(\DateTimeImmutable $start, \DateTimeImmutable $end): array
     {
         $events = $this->em->createQueryBuilder()
             ->select('e')
@@ -105,23 +141,16 @@ final class SchoolCalendar
             ->getQuery()
             ->getResult();
 
-        $ranges = [];
+        $holidays = [];
         foreach ($events as $event) {
             /** @var SchoolEvent $event */
             $haystack = ($event->getType() ?? '') . ' ' . ($event->getTitle() ?? '');
-            if (!preg_match(self::HOLIDAY_PATTERN, $haystack)) {
-                continue;
+            if (preg_match(self::HOLIDAY_PATTERN, $haystack)) {
+                $holidays[] = $event;
             }
-
-            $from = \DateTimeImmutable::createFromInterface($event->getStartDate())->setTime(0, 0);
-            $to = $event->getEndDate()
-                ? \DateTimeImmutable::createFromInterface($event->getEndDate())->setTime(0, 0)
-                : $from;
-
-            $ranges[] = [$from, $to];
         }
 
-        return $ranges;
+        return $holidays;
     }
 
     /** @param list<array{0: \DateTimeImmutable, 1: \DateTimeImmutable}> $ranges */

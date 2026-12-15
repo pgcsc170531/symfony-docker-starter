@@ -3,37 +3,33 @@
 namespace App\Service\Results;
 
 use App\Entity\Tenant\Term;
+use App\Service\SchoolLife\SchoolCalendar;
 
 /**
  * How many days the school was open in a term.
  *
- * Some schools do not keep a register they trust, and the number a parent wants
- * to see is simply how long the term was. That figure is arithmetic, not data:
- * every weekday from the first day to the last day of the term, inclusive.
+ * A school day is a weekday inside the term that is not covered by a holiday
+ * or closure on the school calendar (the holidays can be added as custom ranges
+ * on the academic calendar). The count comes from SchoolCalendar so the report
+ * card and the form teacher's attendance screen cannot disagree.
  *
- * Two honest limits, both deliberate:
- *
- *  • **Weekends are excluded, public holidays are not.** The platform has no
- *    holiday calendar a school maintains (SchoolEvent is free text), so
- *    inventing one would make every card disagree with the wall chart in the
- *    staff room. A school that closes for a mid-term break sees that week
- *    counted, which is why the card labels the figure "days school opened in
- *    the term" rather than "days taught".
- *  • **A term without both dates returns null**, and the card says so instead of
- *    printing a zero that looks like a second opinion about the term.
- *
- * This is *not* the register count used by AttendanceSummary: `opened` there is
- * how many registers were taken. The two numbers must never be confused, so the
- * card never shows both.
+ * A term without both dates returns null, and the card says so instead of
+ * printing a zero that looks like a second opinion about the term. This is
+ * *not* the register count used by AttendanceSummary: `opened` there is how
+ * many attendance sessions were recorded.
  */
 final class SchoolDays
 {
     /** @var array<int, int|null> counted terms, keyed by term id */
     private array $cache = [];
 
+    public function __construct(private readonly ?SchoolCalendar $calendar = null)
+    {
+    }
+
     public function inTerm(?Term $term): ?int
     {
-        if ($term === null) {
+        if ($term === null || !$term->getStartDate() || !$term->getEndDate()) {
             return null;
         }
 
@@ -42,7 +38,9 @@ final class SchoolDays
             return $this->cache[$id];
         }
 
-        $count = $this->count($term->getStartDate(), $term->getEndDate());
+        $count = $this->calendar !== null
+            ? count($this->calendar->schoolDays($term))
+            : $this->count($term->getStartDate(), $term->getEndDate());
 
         if ($id > 0) {
             $this->cache[$id] = $count;

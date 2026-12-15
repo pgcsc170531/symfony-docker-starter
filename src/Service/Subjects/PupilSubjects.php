@@ -95,15 +95,11 @@ final class PupilSubjects
      */
     public function takers(ClassSubject $classSubject, array $roster): array
     {
-        $exempt = $this->exemptIdsFor($classSubject);
-
-        if ($exempt === []) {
-            return $roster;
-        }
+        $takerIds = $this->takerIds($classSubject, $roster);
 
         return array_values(array_filter(
             $roster,
-            static fn (Student $student): bool => !isset($exempt[(int) $student->getId()])
+            static fn (Student $student): bool => isset($takerIds[(int) $student->getId()])
         ));
     }
 

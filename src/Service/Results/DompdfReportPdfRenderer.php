@@ -154,7 +154,7 @@ final class DompdfReportPdfRenderer implements ReportPdfRendererInterface
         $data = $this->emboldenSignature($data);
 
         $maxWidth = 62.0;
-        $maxHeight = 18.0;
+        $maxHeight = 15.0;
         $scale = min($maxWidth / $size['width'], $maxHeight / $size['height']);
 
         return $this->signatureCache[$filename] = [

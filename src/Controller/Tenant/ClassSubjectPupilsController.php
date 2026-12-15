@@ -23,11 +23,11 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  * The same screen also feeds the older elective mechanism: an elective class
  * subject is opt-in, so ticking a pupil there is what puts them on the sheet.
  */
-#[Route('/class-subjects/{id}/pupils', name: 'app_tenant_class_subject_pupils', requirements: ['id' => '\d+'])]
+#[Route('/class-subjects/{id}/pupils', name: 'app_tenant_class_subject_', requirements: ['id' => '\d+'])]
 #[IsGranted('ROLE_ADMIN')]
 final class ClassSubjectPupilsController extends AbstractController
 {
-    #[Route('', name: '', methods: ['GET', 'POST'])]
+    #[Route('', name: 'pupils', methods: ['GET', 'POST'])]
     public function pupils(
         ClassSubject $classSubject,
         Request $request,
@@ -119,5 +119,60 @@ final class ClassSubjectPupilsController extends AbstractController
             'state' => $state,
             'takers' => count(array_filter($state)),
         ]);
+    }
+
+    /**
+     * Convert a registered class subject between core and elective.
+     *
+     * A core subject is every pupil unless exempt; an elective is opt-in. When a
+     * core subject becomes elective, every current taker is opted in first so
+     * nobody silently disappears from the sheet. Elective → core needs nothing
+     * more: the category wins and the old opt-in rows are ignored.
+     */
+    #[Route('/category', name: 'category', methods: ['POST'])]
+    public function category(
+        ClassSubject $classSubject,
+        Request $request,
+        PupilSubjects $pupils,
+        EntityManagerInterface $em,
+    ): Response {
+        if (!$this->isCsrfTokenValid('subject_category_' . $classSubject->getId(), (string) $request->request->get('_token'))) {
+            $this->addFlash('error', 'That form expired. Please try again.');
+
+            return $this->redirectToRoute('app_tenant_class_subject_pupils', ['id' => $classSubject->getId()]);
+        }
+
+        $category = $request->request->get('category') === ClassSubject::CATEGORY_ELECTIVE
+            ? ClassSubject::CATEGORY_ELECTIVE
+            : ClassSubject::CATEGORY_CORE;
+
+        if ($category === $classSubject->getCategory()) {
+            $this->addFlash('info', 'That subject already has this category.');
+
+            return $this->redirectToRoute('app_tenant_class_subject_pupils', ['id' => $classSubject->getId()]);
+        }
+
+        if ($category === ClassSubject::CATEGORY_ELECTIVE) {
+            $classroom = $classSubject->getClassroom();
+            $exempt = $pupils->exemptIdsFor($classSubject);
+            foreach ($classroom ? $pupils->roster($classroom) : [] as $student) {
+                if (!isset($exempt[(int) $student->getId()])) {
+                    $pupils->optIn($student, $classSubject);
+                }
+            }
+        }
+
+        $classSubject->setCategory($category);
+        $em->flush();
+
+        $label = sprintf(
+            '%s in %s is now %s.',
+            $classSubject->getSubject()?->getName() ?? 'That subject',
+            $classSubject->getClassroom()?->getName() ?? 'that class',
+            $category
+        );
+        $this->addFlash('success', $label);
+
+        return $this->redirectToRoute('app_tenant_class_subject_pupils', ['id' => $classSubject->getId()]);
     }
 }

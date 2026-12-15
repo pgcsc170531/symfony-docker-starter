@@ -33,17 +33,21 @@
 
 <table class="identity">
     <tr>
-        <td style="width: 40%;">
+        <td style="width: 36%;">
             <span class="label">Name</span>
             <span class="value">{{ sheet.student.fullName }}</span>
         </td>
-        <td style="width: 28%;">
+        <td style="width: 22%;">
             <span class="label">Admission no</span>
             <span class="value">{{ sheet.student.admissionNumber ?? '—' }}</span>
         </td>
-        <td style="width: 32%;">
+        <td style="width: 20%;">
             <span class="label">Class</span>
             <span class="value">{{ sheet.classroom.name }}</span>
+        </td>
+        <td style="width: 22%;">
+            <span class="label">{{ learner.pluralCapital }} in class</span>
+            <span class="value">{{ summary.of }}</span>
         </td>
     </tr>
     <tr>
@@ -56,16 +60,10 @@
             <span class="value">{{ term.name }}</span>
         </td>
         <td>
-            <span class="label">{{ learner.pluralCapital }} in class</span>
-            <span class="value">{{ summary.of }}</span>
-        </td>
-    </tr>
-    <tr>
-        <td>
             <span class="label">Term ends</span>
             <span class="value">{{ term.endDate ? term.endDate|date('j F Y') : '—' }}</span>
         </td>
-        <td colspan="2">
+        <td>
             <span class="label">Next term begins</span>
             <span class="value">{{ sheet.return_date ? sheet.return_date|date('j F Y') : 'To be announced' }}</span>
         </td>
@@ -156,40 +154,32 @@
 
 {% include 'tenant/reports/pdf/_attendance.pdf.twig' %}
 
-<h2>Behaviour</h2>
-{% set affective = sheet.behaviour.AFFECTIVE %}
-{% set psychomotor = sheet.behaviour.PSYCHOMOTOR %}
-{% set behaviourRows = max(affective|length, psychomotor|length, 1) %}
+<h2>Behaviour (score out of 5)</h2>
+{% set traits = [] %}
+{% for t in sheet.behaviour.AFFECTIVE %}{% set traits = traits|merge([{label: t.label, score: t.score}]) %}{% endfor %}
+{% for t in sheet.behaviour.PSYCHOMOTOR %}{% set traits = traits|merge([{label: t.label, score: t.score}]) %}{% endfor %}
 {#
-   A printed card shows six rows — twelve traits — not all eighteen.
-
-   Eighteen traits is a full page on its own once the type is big enough to read,
-   and it pushed every card onto a second sheet (40 pupils printed 80 pages).
-   Six rows fits the sheet with the bigger type. The full list is still on the
-   portal, and the note under the table says so rather than letting a parent
-   think a trait was never rated.
+   Three columns × six rows: all eighteen traits use the same six rows that
+   used to print only twelve, so the full behaviour list costs no extra height.
+   Score × 20 = share of the 5-point scale — a readable number, not five dots.
 #}
-{% set shownRows = behaviourRows > 6 ? 6 : behaviourRows %}
-{#
-   Percentages, not dots. Five circles ask a parent to count; a number they can
-   read at arm's length, and it lines up with the way the rest of the card talks
-   about performance ("78% average"). Score × 20 = share of the 5-point scale.
-#}
-<table class="plain" style="width: 100%; border-collapse: collapse;">
+{% set shownTraits = traits|slice(0, 18) %}
+{% set shownRows = max((shownTraits|length / 3)|round(0, 'ceil'), 1) %}
+{% set extraTraits = traits|length > 18 ? traits|length - 18 : 0 %}
+<table class="plain behaviour-grid" style="width: 100%; border-collapse: collapse;">
     {% for i in 0..(shownRows - 1) %}
-        {% set a = affective[i]|default(null) %}
-        {% set p = psychomotor[i]|default(null) %}
         <tr>
-            <td style="width: 38%;">{{ a ? a.label : (i == 0 and affective is empty ? 'Not rated.' : '') }}</td>
-            <td class="pct" style="width: 10%;">{{ a ? (a.score * 20) ~ '%' : '' }}</td>
-            <td style="width: 38%; padding-left: 12pt;">{{ p ? p.label : (i == 0 and psychomotor is empty ? 'Not rated.' : '') }}</td>
-            <td class="pct" style="width: 10%;">{{ p ? (p.score * 20) ~ '%' : '' }}</td>
+            {% for col in 0..2 %}
+                {% set t = shownTraits[i * 3 + col]|default(null) %}
+                <td style="width: 28%;">{{ t ? t.label : (i == 0 and col == 0 and traits is empty ? 'Not rated.' : '') }}</td>
+                <td class="pct" style="width: 5.33%;{{ col == 2 ? ' padding-right: 0;' : ' padding-right: 10pt;' }}">{{ t ? (t.score * 20) ~ '%' : '' }}</td>
+            {% endfor %}
         </tr>
     {% endfor %}
 </table>
-{% if behaviourRows > 0 %}
+{% if extraTraits > 0 %}
     <div class="grading" style="border-top: 0; padding-top: 0; margin-top: 1pt;">
-        Each percentage is the trait's score out of 5{% if behaviourRows > shownRows %}; {{ behaviourRows - shownRows }} further trait{{ (behaviourRows - shownRows) == 1 ? '' : 's' }} rated on the school portal{% endif %}.
+        {{ extraTraits }} further trait{{ extraTraits == 1 ? '' : 's' }} rated on the school portal.
     </div>
 {% endif %}
 

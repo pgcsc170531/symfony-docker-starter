@@ -14,7 +14,7 @@
         <h1 class="text-2xl font-bold text-ink-900">Term summary</h1>
         <p class="mt-1 text-sm text-ink-500">
             {{ classroom.name }} · {{ term.name }} ·
-            {{ summary.opened }} {{ summary.opened == 1 ? 'register' : 'registers' }} taken
+            {{ summary.opened }} attendance {{ summary.opened == 1 ? 'session' : 'sessions' }} recorded
         </p>
     </div>
 
@@ -64,8 +64,9 @@
         </div>
 
         <p class="mt-3 text-xs text-ink-400">
-            "Opened" counts the registers actually taken, not the length of the term. A {{ learner }} who joined
-            mid-term is measured from their enrolment date, so a late admission is not shown as poor attendance.
+            "Opened" counts the attendance sessions actually recorded — morning and afternoon, so a full-day
+            register counts twice. A {{ learner }} who joined mid-term is measured from their enrolment date,
+            so a late admission is not shown as poor attendance.
         </p>
     {% endif %}
 </div>

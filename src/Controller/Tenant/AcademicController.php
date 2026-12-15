@@ -3,11 +3,13 @@
 namespace App\Controller\Tenant;
 
 use App\Entity\Tenant\FeeStructure;
+use App\Entity\Tenant\SchoolEvent;
 use App\Entity\Tenant\Session;
 use App\Entity\Tenant\Term;
 use App\Form\SessionType;
 use App\Form\TermType;
 use App\Service\Finance\TermRolloverService;
+use App\Service\SchoolLife\SchoolCalendar;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -20,14 +22,22 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 class AcademicController extends AbstractController
 {
     #[Route('/', name: 'app_tenant_academic_index', methods: ['GET'])]
-    public function index(EntityManagerInterface $entityManager, TermRolloverService $rollover): Response
+    public function index(EntityManagerInterface $entityManager, TermRolloverService $rollover, SchoolCalendar $calendar): Response
     {
         $sessions = $entityManager->getRepository(Session::class)->findAll();
         $activeTerm = $entityManager->getRepository(Term::class)->findOneBy(['isActive' => true]);
 
+        $holidaysByTerm = [];
+        foreach ($sessions as $session) {
+            foreach ($session->getTerms() as $term) {
+                $holidaysByTerm[(int) $term->getId()] = $calendar->holidaysInTerm($term);
+            }
+        }
+
         return $this->render('tenant/academic/index.html.twig', [
             'sessions' => $sessions,
             'activeTerm' => $activeTerm,
+            'holidaysByTerm' => $holidaysByTerm,
             'rolloverNotice' => $rollover->notice($activeTerm),
         ]);
     }
@@ -123,6 +133,56 @@ class AcademicController extends AbstractController
             'session' => $term->getSession(),
             'term' => $term,
         ]);
+    }
+
+    /** Add a custom holiday/closure range to the school calendar for a term. */
+    #[Route('/term/{id}/holiday', name: 'app_tenant_term_holiday_add', methods: ['POST'])]
+    public function addHoliday(Term $term, Request $request, EntityManagerInterface $em): Response
+    {
+        if (!$this->isCsrfTokenValid('term_holiday_' . $term->getId(), (string) $request->request->get('_token'))) {
+            $this->addFlash('error', 'That form expired. Please try again.');
+
+            return $this->redirectToRoute('app_tenant_academic_index');
+        }
+
+        $start = $this->parseDate((string) $request->request->get('start_date'));
+        $end = $this->parseDate((string) $request->request->get('end_date')) ?? $start;
+
+        if ($start === null || $end === null || $end < $start) {
+            $this->addFlash('error', 'Give a valid holiday start and end date (end cannot be before start).');
+
+            return $this->redirectToRoute('app_tenant_academic_index');
+        }
+
+        $title = trim((string) $request->request->get('title')) ?: 'Holiday';
+        $event = (new SchoolEvent())
+            ->setTitle($title)
+            ->setType('Holiday')
+            ->setStartDate(\DateTime::createFromImmutable($start))
+            ->setEndDate(\DateTime::createFromImmutable($end));
+
+        $em->persist($event);
+        $em->flush();
+
+        $this->addFlash('success', sprintf('%s added as a holiday (%s to %s).', $title, $start->format('j M Y'), $end->format('j M Y')));
+
+        return $this->redirectToRoute('app_tenant_academic_index');
+    }
+
+    /** Remove a custom holiday/closure from the school calendar. */
+    #[Route('/holiday/{id}/delete', name: 'app_tenant_term_holiday_delete', methods: ['POST'])]
+    public function deleteHoliday(SchoolEvent $event, Request $request, EntityManagerInterface $em): Response
+    {
+        if ($this->isCsrfTokenValid('term_holiday_delete_' . $event->getId(), (string) $request->request->get('_token'))) {
+            $haystack = ($event->getType() ?? '') . ' ' . ($event->getTitle() ?? '');
+            if (preg_match('/holiday|break|vacation|mid[- ]?term|public\s+holiday/i', $haystack)) {
+                $em->remove($event);
+                $em->flush();
+                $this->addFlash('success', 'Holiday removed.');
+            }
+        }
+
+        return $this->redirectToRoute('app_tenant_academic_index');
     }
 
     /**

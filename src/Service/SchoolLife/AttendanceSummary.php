@@ -2,6 +2,7 @@
 
 namespace App\Service\SchoolLife;
 
+use App\Entity\Tenant\AttendanceRegister;
 use App\Entity\Tenant\Classroom;
 use App\Entity\Tenant\Term;
 use Doctrine\ORM\EntityManagerInterface;
@@ -11,10 +12,12 @@ use Doctrine\ORM\EntityManagerInterface;
  *
  * Two deliberate rules, both from ATTENDANCE-AND-BEHAVIOUR-DESIGN.md:
  *
- *  1. **`opened` means registers actually taken**, never the length of the term.
- *     If a form master skipped three days the card says 59, not 62 — we do not
- *     invent attendance nobody recorded, and we do not punish a pupil for the
- *     school's missing paperwork.
+ *  1. **`opened` means attendance sessions actually taken**, never the length of
+ *     the term. Nigerian school practice takes attendance twice a day (morning
+ *     and afternoon), so a FULL-day register counts as two sessions while an
+ *     explicit AM/PM pair counts one each. If a form master skipped three days
+ *     the card says 2 fewer sessions, not 2 more — we never invent attendance
+ *     nobody recorded.
  *
  *  2. **A pupil admitted mid-term is measured from their enrolment date**, so a
  *     child who joined in week six is not shown as 12% attendance.
@@ -42,9 +45,12 @@ final class AttendanceSummary
      */
     public function forClassroomTerm(Classroom $classroom, Term $term, array $roster): array
     {
-        [$registerDates, $entriesByStudent] = $this->load($classroom, $term);
+        [$registers, $entriesByStudent] = $this->load($classroom, $term);
 
-        $openedTotal = count($registerDates);
+        $openedTotal = 0;
+        foreach ($registers as $register) {
+            $openedTotal += $register['weight'];
+        }
         $rows = [];
 
         foreach ($roster as $studentId => $info) {
@@ -53,19 +59,20 @@ final class AttendanceSummary
 
             $present = $late = $absent = $excused = $unmarked = $opened = 0;
 
-            foreach ($registerDates as $dateKey) {
-                if ($dateKey < $from->format('Y-m-d')) {
+            foreach ($registers as $register) {
+                if ($register['date'] < $from->format('Y-m-d')) {
                     continue; // before this pupil joined
                 }
-                $opened++;
+                $weight = $register['weight'];
+                $opened += $weight;
 
-                $status = $entriesByStudent[$studentId][$dateKey] ?? null;
+                $status = $entriesByStudent[$studentId][$register['id']] ?? null;
                 match ($status) {
-                    'P' => $present++,
-                    'L' => $late++,
-                    'A' => $absent++,
-                    'E' => $excused++,
-                    default => $unmarked++,
+                    'P' => $present += $weight,
+                    'L' => $late += $weight,
+                    'A' => $absent += $weight,
+                    'E' => $excused += $weight,
+                    default => $unmarked += $weight,
                 };
             }
 
@@ -104,29 +111,33 @@ final class AttendanceSummary
     }
 
     /**
-     * @return array{0: list<string>, 1: array<int, array<string, string>>}
-     *         [ordered register dates, studentId => dateKey => status]
+     * @return array{0: list<array{id: int, date: string, weight: int}>, 1: array<int, array<int, string>>}
+     *         [ordered registers with session weight, studentId => registerId => status]
      */
     private function load(Classroom $classroom, Term $term): array
     {
         $conn = $this->em->getConnection();
 
         $registerRows = $conn->fetchAllAssociative(
-            'SELECT id, register_date FROM attendance_register
+            'SELECT id, register_date, slot FROM attendance_register
               WHERE classroom_id = :c AND term_id = :t
-              ORDER BY register_date ASC',
+              ORDER BY register_date ASC, slot ASC',
             ['c' => $classroom->getId(), 't' => $term->getId()]
         );
 
-        $dateByRegister = [];
-        $dates = [];
+        $registers = [];
+        $byRegister = [];
         foreach ($registerRows as $row) {
-            $key = substr((string) $row['register_date'], 0, 10);
-            $dateByRegister[(int) $row['id']] = $key;
-            $dates[] = $key;
+            $id = (int) $row['id'];
+            $dateKey = substr((string) $row['register_date'], 0, 10);
+            $slot = strtoupper((string) ($row['slot'] ?? AttendanceRegister::SLOT_FULL));
+            // A full-day register is both sittings; explicit AM/PM registers are one each.
+            $weight = $slot === AttendanceRegister::SLOT_FULL ? 2 : 1;
+            $registers[] = ['id' => $id, 'date' => $dateKey, 'weight' => $weight];
+            $byRegister[$id] = $dateKey;
         }
 
-        if (!$dateByRegister) {
+        if ($registers === []) {
             return [[], []];
         }
 
@@ -140,13 +151,13 @@ final class AttendanceSummary
 
         $byStudent = [];
         foreach ($entryRows as $row) {
-            $dateKey = $dateByRegister[(int) $row['register_id']] ?? null;
-            if ($dateKey === null) {
+            $registerId = (int) $row['register_id'];
+            if (!isset($byRegister[$registerId])) {
                 continue;
             }
-            $byStudent[(int) $row['student_id']][$dateKey] = (string) $row['status'];
+            $byStudent[(int) $row['student_id']][$registerId] = (string) $row['status'];
         }
 
-        return [$dates, $byStudent];
+        return [$registers, $byStudent];
     }
 }

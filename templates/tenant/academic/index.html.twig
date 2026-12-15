@@ -82,6 +82,68 @@
                                 </a>
                             {% endif %}
                         </div>
+
+                        {# Custom holiday ranges: weekdays inside these ranges are not
+                           counted as school days on the report card. #}
+                        {% set termHolidays = holidaysByTerm[term.id]|default([]) %}
+                        <details class="mt-3 rounded-lg border border-ink-200 bg-ink-50">
+                            <summary class="flex min-h-[44px] cursor-pointer items-center justify-between gap-2 px-3 text-xs font-semibold text-ink-700">
+                                <span>Holidays &amp; closures</span>
+                                <span class="text-ink-500">{{ termHolidays|length }}</span>
+                            </summary>
+                            <div class="border-t border-ink-200 p-3">
+                                {% if termHolidays is not empty %}
+                                    <ul class="mb-3 space-y-2">
+                                        {% for holiday in termHolidays %}
+                                            <li class="flex items-start justify-between gap-2 rounded-lg bg-white px-3 py-2">
+                                                <div class="min-w-0">
+                                                    <p class="break-words text-xs font-semibold text-ink-900">{{ holiday.title }}</p>
+                                                    <p class="text-[11px] text-ink-500">
+                                                        {{ holiday.startDate|date('j M Y') }}{% if holiday.endDate and holiday.endDate|date('Y-m-d') != holiday.startDate|date('Y-m-d') %} – {{ holiday.endDate|date('j M Y') }}{% endif %}
+                                                    </p>
+                                                </div>
+                                                <form method="post" action="{{ path('app_tenant_term_holiday_delete', {id: holiday.id}) }}">
+                                                    <input type="hidden" name="_token" value="{{ csrf_token('term_holiday_delete_' ~ holiday.id) }}">
+                                                    <button type="submit"
+                                                            class="min-h-[44px] px-2 text-xs font-semibold text-failed hover:underline"
+                                                            aria-label="Remove {{ holiday.title }}">
+                                                        Remove
+                                                    </button>
+                                                </form>
+                                            </li>
+                                        {% endfor %}
+                                    </ul>
+                                {% endif %}
+
+                                <form method="post" action="{{ path('app_tenant_term_holiday_add', {id: term.id}) }}" class="grid gap-2 sm:grid-cols-2">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('term_holiday_' ~ term.id) }}">
+                                    <div class="sm:col-span-2">
+                                        <label for="holiday-title-{{ term.id }}" class="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-ink-500">Label</label>
+                                        <input id="holiday-title-{{ term.id }}" name="title" type="text" placeholder="e.g. Mid-term break"
+                                               class="min-h-[44px] w-full rounded-lg border border-ink-300 px-3 text-base text-ink-900">
+                                    </div>
+                                    <div>
+                                        <label for="holiday-start-{{ term.id }}" class="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-ink-500">Starts</label>
+                                        <input id="holiday-start-{{ term.id }}" name="start_date" type="date" required
+                                               class="min-h-[44px] w-full rounded-lg border border-ink-300 px-3 text-base text-ink-900">
+                                    </div>
+                                    <div>
+                                        <label for="holiday-end-{{ term.id }}" class="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-ink-500">Ends</label>
+                                        <input id="holiday-end-{{ term.id }}" name="end_date" type="date"
+                                               class="min-h-[44px] w-full rounded-lg border border-ink-300 px-3 text-base text-ink-900">
+                                    </div>
+                                    <div class="sm:col-span-2">
+                                        <button type="submit"
+                                                class="min-h-[44px] w-full rounded-lg bg-accent-600 px-4 text-sm font-semibold text-white hover:bg-accent-700">
+                                            Add holiday
+                                        </button>
+                                    </div>
+                                </form>
+                                <p class="mt-2 text-[11px] text-ink-500">
+                                    Weekends are always skipped. School days in the term also skip any holiday range added here.
+                                </p>
+                            </div>
+                        </details>
                     </div>
                 {% else %}
                     <p class="text-sm italic text-ink-400">No terms added yet.</p>
