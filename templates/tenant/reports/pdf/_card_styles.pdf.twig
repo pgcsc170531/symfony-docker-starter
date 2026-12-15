@@ -4,7 +4,7 @@
     /* One knob. Every size below is in em, so the whole card scales with this
        line: Dompdf has no variables, and hunting twenty absolute pt values to
        win back 10mm is how a card ends up with sizes nobody can reason about. */
-    body { margin: 0; padding-bottom: 20mm; font-family: "DejaVu Sans", sans-serif; font-size: 11pt; color: #111827; }
+    body { margin: 0; padding-bottom: 34mm; font-family: "DejaVu Sans", sans-serif; font-size: 11pt; color: #111827; }
     .header { width: 100%; border-collapse: collapse; background: {{ school and school.primaryColor ? school.primaryColor : '#16223C' }}; color: #ffffff; border-bottom: 2.4pt solid #2563EB; }
     .header td { padding: 2.4pt 7pt; vertical-align: middle; }
     /* The logo owns the header's full height: its own cell carries no padding,
@@ -67,6 +67,13 @@
     .sign-line { border-top: 0.5pt solid #CBD5E1; width: 55%; padding-top: 1pt; font-size: 8.4pt; color: #475569; margin-top: 3pt; }
     .warning { border: 0.7pt solid #F59E0B; background: #FFFBEB; color: #92400E; padding: 2pt 5pt; margin-top: 3pt; font-size: 0.87em; }
     .grading { font-size: 0.8em; color: #475569; border-top: 0.5pt solid #E2E8F0; padding-top: 1.6pt; margin-top: 2pt; }
+    /* Head of section / principal sign-off: pinned bottom-left of the sheet,
+       above the verification footer. */
+    .signoff { position: fixed; bottom: 20mm; left: 0; width: 60%; text-align: left; }
+    .signoff-img { display: block; margin: 0 0 1.4pt; }
+    .signoff-name { font-size: 0.92em; font-weight: bold; color: #0F172A; line-height: 1.15; }
+    .signoff-title { font-size: 0.76em; color: #475569; }
+    .card-sheet .signoff { position: absolute; bottom: 22mm; left: 0; }
     .footer { position: fixed; bottom: 0; left: 0; width: 194mm; padding: 1.6pt 0 0; font-size: 0.72em; color: #64748B; border-top: 0.5pt solid #CBD5E1; background: #ffffff; }
     /* A class PDF: one card per full-height sheet, each with its own footer
        (the QR code is per pupil). Fixed footers would stack on every page. */
@@ -85,5 +92,7 @@
         .watermark-layer { position: absolute !important; top: 0 !important; left: 0 !important; width: 100% !important; height: 100% !important; }
         .footer { position: absolute; bottom: 3mm; left: 8mm; width: 194mm; }
         .card-sheet .footer { left: 0; bottom: 0; width: 194mm; }
+        body .signoff { position: absolute; bottom: 25mm; left: 8mm; }
+        .card-sheet .signoff { position: absolute; bottom: 25mm; left: 8mm; }
     }
 </style>

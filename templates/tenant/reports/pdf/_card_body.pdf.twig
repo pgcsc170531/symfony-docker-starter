@@ -220,32 +220,20 @@
             </div>
         </td>
     </tr>
-    <tr>
-        <td class="who">
-            <span class="remark-role">{{ school and school.principalTitle ? school.principalTitle : 'Head of section' }}</span>
-            {% set signer = school and school.principalName ? school.principalName : (sheet.remark and sheet.remark.principal.author ? sheet.remark.principal.author : null) %}
-            {# Name and signature share one line: an image on its own line under the
-               name costs a row, and that row is what tips the card onto a second page. #}
-            <table class="sigline">
-                <tr>
-                    {% if signer %}<td><span class="remark-name">{{ signer }}</span></td>{% endif %}
-                    {% if signature %}
-                        <td class="sig"><img src="{{ signature.data }}"
-                             style="width: {{ signature.width }}pt; height: {{ signature.height }}pt;" alt=""></td>
-                    {% endif %}
-                </tr>
-            </table>
-        </td>
-        <td class="what">
-            <div class="remark-text">
-                {%- if sheet.remark and sheet.remark.principal.text -%}
+    {# No recorded principal remark means no row at all — a placeholder line is
+       noise a parent should not be handed on a printed card. #}
+    {% if sheet.remark and sheet.remark.principal.text|default('')|trim is not empty %}
+        <tr>
+            <td class="who">
+                <span class="remark-role">{{ school and school.principalTitle ? school.principalTitle : 'Principal' }}</span>
+            </td>
+            <td class="what">
+                <div class="remark-text">
                     {{ sheet.remark.principal.text|length > 240 ? sheet.remark.principal.text|slice(0, 237) ~ '…' : sheet.remark.principal.text }}
-                {%- else -%}
-                    <span class="muted">No remark recorded for this term.</span>
-                {%- endif -%}
-            </div>
-        </td>
-    </tr>
+                </div>
+            </td>
+        </tr>
+    {% endif %}
 </table>
 
 {% if sheet.grading is not empty %}
@@ -254,6 +242,21 @@
         {% for band in sheet.grading %}
             {{ band.grade }} {{ band.min|round }}–{{ band.max|round }}{% if not loop.last %} · {% endif %}
         {% endfor %}
+    </div>
+{% endif %}
+
+{# Head of section / principal sign-off: bottom-left of the sheet, signature
+   picture over the name and title entered in Settings ▸ General. #}
+{% set principalName = school and school.principalName ? school.principalName : (sheet.remark and sheet.remark.principal.author ? sheet.remark.principal.author : null) %}
+{% set principalTitle = school and school.principalTitle ? school.principalTitle : 'Principal' %}
+{% if signature or principalName %}
+    <div class="signoff">
+        {% if signature %}
+            <img class="signoff-img" src="{{ signature.data }}"
+                 style="width: {{ signature.width }}pt; height: {{ signature.height }}pt;" alt="">
+        {% endif %}
+        {% if principalName %}<div class="signoff-name">{{ principalName }}</div>{% endif %}
+        <div class="signoff-title">{{ principalTitle }}</div>
     </div>
 {% endif %}
 

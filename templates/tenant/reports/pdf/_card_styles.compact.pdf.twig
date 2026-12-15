@@ -1,7 +1,7 @@
 <style>
     @page { size: A4 portrait; margin: 6mm 8mm 4mm 8mm; }
     * { box-sizing: border-box; }
-    body { margin: 0; padding-bottom: 20mm; font-family: "DejaVu Sans", sans-serif; font-size: 11pt; color: #111827; }
+    body { margin: 0; padding-bottom: 34mm; font-family: "DejaVu Sans", sans-serif; font-size: 11pt; color: #111827; }
     .header { width: 100%; border-collapse: collapse; background: {{ school and school.primaryColor ? school.primaryColor : '#16223C' }}; color: #ffffff; }
     .header td { padding: 3pt 8pt; vertical-align: middle; }
     .header .logo { width: 42pt; height: 42pt; text-align: center; vertical-align: middle; }
@@ -52,6 +52,13 @@
     table.sigline td.sig { text-align: right; }
     .warning { border: 0.7pt solid #D97706; background: #FFFBEB; color: #92400E; padding: 3pt 6pt; margin-top: 6pt; font-size: 9.2pt; }
     .grading { font-size: 8.6pt; color: #374151; border-top: 0.6pt solid #D1D5DB; padding-top: 3pt; margin-top: 8pt; }
+    /* Head of section / principal sign-off: pinned bottom-left of the sheet,
+       above the verification footer. */
+    .signoff { position: fixed; bottom: 20mm; left: 0; width: 60%; text-align: left; }
+    .signoff-img { display: block; margin: 0 0 1.6pt; }
+    .signoff-name { font-size: 10pt; font-weight: bold; color: #111827; line-height: 1.15; }
+    .signoff-title { font-size: 8.4pt; color: #374151; }
+    .card-sheet .signoff { position: absolute; bottom: 22mm; left: 0; }
     .footer { position: fixed; bottom: 0; left: 0; width: 194mm; padding: 1.4pt 0 0; font-size: 7pt; color: #64748B; border-top: 0.5pt solid #CBD5E1; background: #ffffff; }
     .class-pdf { padding-bottom: 0; }
     .card-sheet { position: relative; height: 287mm; }
@@ -64,5 +71,7 @@
         .watermark-layer { position: absolute !important; top: 0 !important; left: 0 !important; width: 100% !important; height: 100% !important; }
         .footer { position: absolute; bottom: 3mm; left: 8mm; width: 194mm; }
         .card-sheet .footer { left: 0; bottom: 0; width: 194mm; }
+        body .signoff { position: absolute; bottom: 25mm; left: 8mm; }
+        .card-sheet .signoff { position: absolute; bottom: 25mm; left: 8mm; }
     }
 </style>

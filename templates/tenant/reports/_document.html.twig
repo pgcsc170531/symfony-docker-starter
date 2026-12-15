@@ -361,7 +361,8 @@
             author: sheet.remark ? sheet.remark.hod.author : null,
             title: 'Head of Department',
             date: sheet.remark ? sheet.remark.hod.updated_at : null,
-            signature: null
+            signature: null,
+            hideWhenEmpty: true
         },
         {
             label: "Principal's remark",
@@ -369,35 +370,34 @@
             author: school ? school.principalName : null,
             title: school ? school.principalTitle : 'Principal',
             date: sheet.remark ? sheet.remark.principal.updated_at : null,
-            signature: school ? school.principalSignatureFilename : null
+            signature: null,
+            hideWhenEmpty: true
         }
     ] %}
     <div class="border-t border-ink-200 px-5 py-4">
         <h2 class="mb-3 text-sm font-bold uppercase tracking-wide text-ink-600">Remarks</h2>
         <div class="space-y-4">
             {% for block in remarkBlocks %}
-                <div class="border-t border-ink-100 pt-3 first:border-t-0 first:pt-0">
-                    <h3 class="text-sm font-bold text-ink-700">{{ block.label }}</h3>
-                    {% if block.text %}
-                        <p class="mt-1 whitespace-pre-line break-words text-base leading-relaxed text-ink-800">{{ block.text }}</p>
-                    {% else %}
-                        <p class="mt-1 text-base text-ink-500">No remark recorded for this term.</p>
-                    {% endif %}
+                {% if not (block.hideWhenEmpty is defined and block.hideWhenEmpty and block.text|default('')|trim is empty) %}
+                    <div class="border-t border-ink-100 pt-3 first:border-t-0 first:pt-0">
+                        <h3 class="text-sm font-bold text-ink-700">{{ block.label }}</h3>
+                        {% if block.text %}
+                            <p class="mt-1 whitespace-pre-line break-words text-base leading-relaxed text-ink-800">{{ block.text }}</p>
+                        {% else %}
+                            <p class="mt-1 text-base text-ink-500">No remark recorded for this term.</p>
+                        {% endif %}
 
-                    <div class="mt-3 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
-                        <div class="min-w-0">
-                            {% if block.signature %}
-                                <img src="{{ asset('uploads/signatures/' ~ block.signature) }}" alt=""
-                                     class="mb-1 h-8 max-w-[140px] object-contain">
-                            {% endif %}
-                            <p class="break-words text-base font-bold text-ink-900">{{ block.author ?? '—' }}</p>
-                            {% if block.title %}<p class="text-sm text-ink-600">{{ block.title }}</p>{% endif %}
+                        <div class="mt-3 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+                            <div class="min-w-0">
+                                <p class="break-words text-base font-bold text-ink-900">{{ block.author ?? '—' }}</p>
+                                {% if block.title %}<p class="text-sm text-ink-600">{{ block.title }}</p>{% endif %}
+                            </div>
+                            <p class="text-sm text-ink-600">
+                                {{ block.date ? block.date|date('j F Y') : (term.endDate ? term.endDate|date('j F Y') : '') }}
+                            </p>
                         </div>
-                        <p class="text-sm text-ink-600">
-                            {{ block.date ? block.date|date('j F Y') : (term.endDate ? term.endDate|date('j F Y') : '') }}
-                        </p>
                     </div>
-                </div>
+                {% endif %}
             {% endfor %}
         </div>
     </div>
@@ -411,6 +411,25 @@
                     {{ band.grade }} {{ band.min|round }}–{{ band.max|round }}{% if not loop.last %} · {% endif %}
                 {% endfor %}
             </p>
+        </div>
+    {% endif %}
+
+    {# ══ Head of section / principal sign-off — bottom-left of the card ═ #}
+    {% set principalName = school and school.principalName ? school.principalName : (sheet.remark ? sheet.remark.principal.author : null) %}
+    {% set principalTitle = school and school.principalTitle ? school.principalTitle : 'Principal' %}
+    {% set principalSignature = school ? school.principalSignatureFilename : null %}
+    {% if principalSignature or principalName %}
+        <div class="border-t border-ink-200 px-5 py-4">
+            <div class="max-w-[60%]">
+                {% if principalSignature %}
+                    <img src="{{ asset('uploads/signatures/' ~ principalSignature) }}" alt=""
+                         class="mb-1 h-8 max-w-[140px] object-contain">
+                {% endif %}
+                {% if principalName %}
+                    <p class="break-words text-base font-bold text-ink-900">{{ principalName }}</p>
+                {% endif %}
+                <p class="text-sm text-ink-600">{{ principalTitle }}</p>
+            </div>
         </div>
     {% endif %}
 </article>
