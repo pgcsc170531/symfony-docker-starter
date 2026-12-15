@@ -23,6 +23,9 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
  */
 final class DompdfReportPdfRenderer implements ReportPdfRendererInterface
 {
+    /** @var array<string, array{data: string, width: float, height: float}|null> */
+    private array $signatureCache = [];
+
     public function __construct(
         private A4PdfRenderer $pdf,
         private ReportVerificationService $verifications,
@@ -137,22 +140,118 @@ final class DompdfReportPdfRenderer implements ReportPdfRendererInterface
             return null;
         }
 
+        if (array_key_exists($filename, $this->signatureCache)) {
+            return $this->signatureCache[$filename];
+        }
+
         $data = $this->pdf->uploadedImageDataUri($filename, 'uploads/signatures');
         $size = $this->pdf->uploadedImageSize($filename, 'uploads/signatures');
 
         if ($data === null || $size === null) {
-            return null;
+            return $this->signatureCache[$filename] = null;
         }
+
+        $data = $this->emboldenSignature($data);
 
         $maxWidth = 62.0;
         $maxHeight = 18.0;
         $scale = min($maxWidth / $size['width'], $maxHeight / $size['height']);
 
-        return [
+        return $this->signatureCache[$filename] = [
             'data' => $data,
             'width' => round($size['width'] * $scale, 1),
             'height' => round($size['height'] * $scale, 1),
         ];
+    }
+
+    /**
+     * Thicken the strokes of an uploaded signature.
+     *
+     * A scan or phone picture carries a signature a few pixels wide; drawn at
+     * 18pt tall that stroke falls below a printed pixel and lands as a faint
+     * grey hairline. A separable max filter (dilate the dark ink) widens the
+     * stroke before Dompdf downsamples it, and turns the picture into black ink
+     * on a transparent ground so it sits cleanly over the watermark.
+     */
+    private function emboldenSignature(string $dataUri): string
+    {
+        if (
+            !function_exists('imagecreatefromstring')
+            || !preg_match('#^data:image/[^;]+;base64,(.+)$#', $dataUri, $m)
+        ) {
+            return $dataUri;
+        }
+
+        $binary = base64_decode($m[1], true);
+        $src = $binary !== false ? @imagecreatefromstring($binary) : false;
+        if ($src === false) {
+            return $dataUri;
+        }
+
+        $w = imagesx($src);
+        $h = imagesy($src);
+        $mask = [];
+        for ($y = 0; $y < $h; ++$y) {
+            $row = [];
+            for ($x = 0; $x < $w; ++$x) {
+                $c = imagecolorat($src, $x, $y);
+                $alpha = ($c >> 24) & 0x7F;
+                $r = ($c >> 16) & 0xFF;
+                $g = ($c >> 8) & 0xFF;
+                $b = $c & 0xFF;
+                $lum = ($r * 299 + $g * 587 + $b * 114) / 1000;
+                $row[] = $alpha < 80 && $lum < 170;
+            }
+            $mask[] = $row;
+        }
+        imagedestroy($src);
+
+        $radius = max(1, (int) round($w / 200));
+
+        // Horizontal pass: mark every pixel within $radius of ink in its row.
+        $horizontal = [];
+        for ($y = 0; $y < $h; ++$y) {
+            $row = array_fill(0, $w, false);
+            for ($x = 0; $x < $w; ++$x) {
+                if (!$mask[$y][$x]) {
+                    continue;
+                }
+                $x0 = max(0, $x - $radius);
+                $x1 = min($w - 1, $x + $radius);
+                for ($i = $x0; $i <= $x1; ++$i) {
+                    $row[$i] = true;
+                }
+            }
+            $horizontal[] = $row;
+        }
+
+        // Vertical pass: expand those marks into the output mask.
+        $out = imagecreatetruecolor($w, $h);
+        imagealphablending($out, false);
+        imagesavealpha($out, true);
+        $clear = imagecolorallocatealpha($out, 0, 0, 0, 127);
+        $ink = imagecolorallocatealpha($out, 17, 24, 39, 0);
+        imagefill($out, 0, 0, $clear);
+
+        for ($x = 0; $x < $w; ++$x) {
+            for ($y = 0; $y < $h; ++$y) {
+                if (!$horizontal[$y][$x]) {
+                    continue;
+                }
+                $y0 = max(0, $y - $radius);
+                $y1 = min($h - 1, $y + $radius);
+                for ($j = $y0; $j <= $y1; ++$j) {
+                    imagesetpixel($out, $x, $j, $ink);
+                }
+            }
+        }
+
+        ob_start();
+        imagepng($out);
+        $png = (string) ob_get_clean();
+        imagedestroy($out);
+
+        return 'data:image/png;base64,'.base64_encode($png);
     }
 
     /**
