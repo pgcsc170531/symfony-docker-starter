@@ -4,7 +4,8 @@
     /* One knob. Every size below is in em, so the whole card scales with this
        line: Dompdf has no variables, and hunting twenty absolute pt values to
        win back 10mm is how a card ends up with sizes nobody can reason about. */
-    body { margin: 0; padding-bottom: 33mm; font-family: "DejaVu Sans", sans-serif; font-size: 12pt; color: #111827; }
+    {% set signoffPad = signature is defined and signature ? 19 + (signature.height + 21.8) * 0.352778 + 1.5 : 33 %}
+    body { margin: 0; padding-bottom: {{ signoffPad|number_format(1, '.', '') }}mm; font-family: "DejaVu Sans", sans-serif; font-size: 12pt; color: #111827; }
     .header { width: 100%; border-collapse: collapse; background: {{ school and school.primaryColor ? school.primaryColor : '#16223C' }}; color: #ffffff; border-bottom: 2.4pt solid #2563EB; }
     .header td { padding: 2.4pt 7pt; vertical-align: middle; }
     /* The logo owns the header's full height: its own cell carries no padding,

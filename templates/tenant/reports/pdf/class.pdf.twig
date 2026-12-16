@@ -16,7 +16,7 @@
 <head>
 <meta charset="UTF-8">
 <title>{{ school ? school.name : 'School' }} — Report cards</title>
-{% include 'tenant/reports/pdf/_card_styles.pdf.twig' with {school: school} only %}
+{% include 'tenant/reports/pdf/_card_styles.pdf.twig' with {school: school, signature: first.signature|default(null)} only %}
 </head>
 <body class="class-pdf">
 {% include 'tenant/reports/pdf/_watermark.pdf.twig' with {
