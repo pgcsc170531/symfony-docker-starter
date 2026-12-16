@@ -29,8 +29,9 @@
             {% endif %}
             <div class="min-w-0">
                 <p class="truncate text-lg font-bold leading-tight">{{ school ? school.name : 'School' }}</p>
-                {% if school and school.sectionLabel %}<p class="truncate text-xs text-white/80">{{ school.sectionLabel }}</p>{% endif %}
-                {% if school and school.motto %}<p class="truncate text-xs text-white/80">{{ school.motto }}</p>{% endif %}
+                {% if school and (school.sectionLabel or school.motto) %}
+                    <p class="truncate text-xs text-white/80">{{ school.sectionLabel }}{% if school.sectionLabel and school.motto %} · {% endif %}{{ school.motto }}</p>
+                {% endif %}
             </div>
             <p class="ml-auto hidden shrink-0 text-right text-[11px] uppercase tracking-wider text-white/80 sm:block">
                 {{ term.name }}<br>Report Sheet

@@ -22,8 +22,9 @@
         </td>
         <td>
             <div class="school-name">{{ school ? school.name : 'School' }}</div>
-            {% if school and school.sectionLabel %}<div class="school-meta">{{ school.sectionLabel }}</div>{% endif %}
-            {% if school and school.motto %}<div class="school-meta">{{ school.motto }}</div>{% endif %}
+            {% if school and (school.sectionLabel or school.motto) %}
+                <div class="school-meta">{{ school.sectionLabel }}{% if school.sectionLabel and school.motto %} · {% endif %}{{ school.motto }}</div>
+            {% endif %}
             {% if school and (school.address or school.phoneNumber) %}
                 <div class="school-meta">
                     {{ school.address }}{% if school.address and school.phoneNumber %} · {% endif %}{{ school.phoneNumber }}
