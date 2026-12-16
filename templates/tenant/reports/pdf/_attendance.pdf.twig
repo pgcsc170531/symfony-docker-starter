@@ -39,14 +39,14 @@
         <h2>Attendance</h2>
         {% set attMissing = attendanceMode == 'manual' and att.recorded is defined and att.recorded is same as(false) %}
         {% if att.opened == 0 %}
-            <p class="muted">{{ attendanceMode == 'manual' ? 'Total attendance cannot be counted until the term start and end dates are set.' : 'No register has been recorded for this term.' }}</p>
+            <p class="muted">{{ attendanceMode == 'manual' ? 'Number of times school opened cannot be counted until the term start and end dates are set.' : 'No register has been recorded for this term.' }}</p>
         {% else %}
             <table class="plain">
                 <tr>
-                    <td class="muted" style="width: 14%; white-space: nowrap;">Total attendance</td><td style="width: 6%;"><strong>{{ att.opened }}</strong></td>
-                    <td class="muted" style="width: 14%; padding-left: 12pt; white-space: nowrap;">Present</td><td style="width: 6%;"><strong>{{ attMissing ? '—' : att.present + att.late }}</strong></td>
-                    <td class="muted" style="width: 14%; padding-left: 12pt; white-space: nowrap;">Absent{% if not attMissing and att.excused > 0 %} ({{ att.excused }} excused){% endif %}</td><td style="width: 6%;"><strong>{{ attMissing ? '—' : att.absent }}</strong></td>
-                    <td class="muted" style="width: 14%; padding-left: 12pt; white-space: nowrap;">Attendance</td><td style="width: 6%;"><strong>{{ attMissing or att.rate is null ? '—' : att.rate ~ '%' }}</strong></td>
+                    <td class="muted" style="width: 30%; white-space: nowrap;">Number of times school opened</td><td style="width: 6%;"><strong>{{ att.opened }}</strong></td>
+                    <td class="muted" style="width: 11%; padding-left: 6pt; white-space: nowrap;">Present</td><td style="width: 6%;"><strong>{{ attMissing ? '—' : att.present + att.late }}</strong></td>
+                    <td class="muted" style="width: 11%; padding-left: 6pt; white-space: nowrap;">Absent{% if not attMissing and att.excused > 0 %} ({{ att.excused }} excused){% endif %}</td><td style="width: 6%;"><strong>{{ attMissing ? '—' : att.absent }}</strong></td>
+                    <td class="muted" style="width: 12%; padding-left: 6pt; white-space: nowrap;">Attendance</td><td style="width: 6%;"><strong>{{ attMissing or att.rate is null ? '—' : att.rate ~ '%' }}</strong></td>
                 </tr>
             </table>
         {% endif %}

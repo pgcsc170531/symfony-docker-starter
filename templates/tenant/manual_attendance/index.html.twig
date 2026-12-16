@@ -12,7 +12,7 @@
         </p>
         <p class="mt-1 text-xs text-ink-500">
             Enter days present and days absent. Each day counts as 2 attendance sessions
-            (morning + afternoon), so the card shows total attendance of
+            (morning + afternoon), so number of times school opened is
             <strong class="font-semibold text-ink-700">{{ schoolDays }} days × 2 = {{ totalSessions }}</strong>.
             Leave both fields blank to clear a pupil's manual totals.
         </p>
@@ -42,7 +42,7 @@
             <p class="text-lg font-bold tabular text-ink-900">{{ schoolDays }}</p>
         </div>
         <div class="rounded-lg border border-ink-200 bg-white px-3 py-2">
-            <p class="text-[11px] font-semibold uppercase tracking-wide text-ink-500">Total attendance</p>
+            <p class="text-[11px] font-semibold uppercase tracking-wide text-ink-500">Number of times school opened</p>
             <p class="text-lg font-bold tabular text-ink-900">{{ totalSessions }}</p>
         </div>
     </div>

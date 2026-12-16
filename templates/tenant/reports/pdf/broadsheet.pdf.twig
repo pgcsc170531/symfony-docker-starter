@@ -15,7 +15,17 @@
 #}
 {% set dense = classSubjects|length > 6 %}
 {% set span = showPractical ? 4 : 3 %}
-{% set subjectWidth = classSubjects is empty ? 0 : (66 / classSubjects|length)|round(2) %}
+{# Dompdf gives every numeric column its content's minimum width before it
+   honours the percentage widths. With 13 subjects the columns still leave
+   enough room for the pupil names; at 18 (JSS with the full subject list)
+   the 54 CA/Ex/Tot columns eat the whole page and the name column collapses
+   to a few letters per line. Print wide classes in subject blocks, repeating
+   Pos, Pupil, Total and Avg on each block, so every block reads like the
+   smaller primary sheet instead of a squeezed one. #}
+{% set maxPerBlock = showPractical ? 10 : 13 %}
+{% set subjectCount = classSubjects|length %}
+{% set blockCount = subjectCount > 0 ? ((subjectCount / maxPerBlock)|round(0, 'ceil')) : 1 %}
+{% set perBlock = subjectCount > 0 ? ((subjectCount / blockCount)|round(0, 'ceil')) : 0 %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -73,6 +83,10 @@
     table.grid tfoot td.c-avg { text-align: center; }
     table.grid tbody tr:nth-child(even) td { background: #F8FAFC; }
     table.grid tfoot td { background: #F1F5F9; font-weight: bold; color: #0F172A; text-align: right; }
+
+    .block-label { margin: 3pt 0 1pt; font-size: 6.6pt; color: #475569; text-transform: uppercase; letter-spacing: 0.4pt; }
+    .block-label strong { color: #0F172A; }
+    .block-break { page-break-before: always; }
 
     .foot { position: fixed; bottom: 0; left: 0; width: 285mm; padding-top: 2pt;
             border-top: 0.5pt solid #CBD5E1; font-size: 6pt; color: #64748B; }
@@ -143,65 +157,84 @@
     </div>
 {% endif %}
 
-<table class="grid">
-    <thead>
-        <tr>
-            <th rowspan="2" class="c-pos">Pos</th>
-            <th rowspan="2" class="left c-name">Pupil</th>
-            {% for cs in classSubjects %}
-                <th colspan="{{ span }}" class="subject" style="width: {{ subjectWidth }}%;">
-                    {{ cs.subject.name }}
-                    <span class="max">out of {{ maxima[cs.id]|round }}</span>
-                </th>
-            {% endfor %}
-            <th rowspan="2" class="c-tot">Total</th>
-            <th rowspan="2" class="c-avg">Avg</th>
-        </tr>
-        <tr>
-            {% for cs in classSubjects %}
-                <th>CA</th>
-                <th>Ex</th>
-                {% if showPractical %}<th>Prac</th>{% endif %}
-                <th>Tot</th>
-            {% endfor %}
-        </tr>
-    </thead>
-    <tbody>
-        {% for row in rows %}
-            <tr>
-                <td class="pos">{{ row.position ?? '—' }}</td>
-                <td class="name">
-                    {{ row.student.fullName }}
-                    {% if row.student.admissionNumber %}<div class="meta">{{ row.student.admissionNumber }}</div>{% endif %}
-                </td>
-                {% for cs in classSubjects %}
-                    {% set cell = row.subjects[cs.id]|default(null) %}
-                    <td>{{ cell and cell.ca_total is not null ? cell.ca_total : '—' }}</td>
-                    <td>{{ cell and cell.exam is not null ? cell.exam : '—' }}</td>
-                    {% if showPractical %}<td>{{ cell and cell.practical is not null ? cell.practical : '—' }}</td>{% endif %}
-                    <td class="total">{{ cell ? cell.total : '—' }}</td>
-                {% endfor %}
-                <td class="total c-tot">{{ row.obtained }}/{{ row.obtainable }}</td>
-                <td class="total c-avg">{{ row.average is null ? '—' : row.average ~ '%' }}</td>
-            </tr>
-        {% else %}
-            <tr>
-                <td colspan="{{ classSubjects|length * span + 4 }}" class="left">No pupils or subjects are set up for this class yet.</td>
-            </tr>
-        {% endfor %}
-    </tbody>
-    {% if rows|length > 1 %}
-        <tfoot>
-            <tr>
-                <td colspan="2" class="left">Class average</td>
-                <td colspan="{{ classSubjects|length * span + 1 }}">
-                    {{ classAverage is null ? '—' : classAverage ~ '%' }}
-                </td>
-                <td class="total c-avg">{{ classAverage is null ? '—' : classAverage ~ '%' }}</td>
-            </tr>
-        </tfoot>
+{% for b in range(0, blockCount - 1) %}
+    {% set blockSubjects = classSubjects|slice(b * perBlock, perBlock) %}
+    {% set firstSubject = b * perBlock + 1 %}
+    {% set lastSubject = b * perBlock + blockSubjects|length %}
+    {% if b > 0 %}
+        <div class="block-break">
+            <p class="block-label">
+                {{ school ? school.name : 'School' }} · Class broadsheet · {{ classroom.name }}{% if term %} · {{ term.name }}{% endif %}
+                · <strong>Subjects {{ firstSubject }}–{{ lastSubject }} of {{ subjectCount }}</strong>
+            </p>
+        </div>
+    {% elseif blockCount > 1 %}
+        <p class="block-label">
+            <strong>Subjects {{ firstSubject }}–{{ lastSubject }} of {{ subjectCount }}</strong>
+            · totals and average cover the pupil's whole class
+        </p>
     {% endif %}
-</table>
+
+    <table class="grid">
+        <thead>
+            <tr>
+                <th rowspan="2" class="c-pos">Pos</th>
+                <th rowspan="2" class="left c-name">Pupil</th>
+                {% for cs in blockSubjects %}
+                    <th colspan="{{ span }}" class="subject">
+                        {{ cs.subject.name }}
+                        <span class="max">out of {{ maxima[cs.id]|round }}</span>
+                    </th>
+                {% endfor %}
+                <th rowspan="2" class="c-tot">Total</th>
+                <th rowspan="2" class="c-avg">Avg</th>
+            </tr>
+            <tr>
+                {% for cs in blockSubjects %}
+                    <th>CA</th>
+                    <th>Ex</th>
+                    {% if showPractical %}<th>Prac</th>{% endif %}
+                    <th>Tot</th>
+                {% endfor %}
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in rows %}
+                <tr>
+                    <td class="pos c-pos">{{ row.position ?? '—' }}</td>
+                    <td class="name c-name">
+                        {{ row.student.fullName }}
+                        {% if row.student.admissionNumber %}<div class="meta">{{ row.student.admissionNumber }}</div>{% endif %}
+                    </td>
+                    {% for cs in blockSubjects %}
+                        {% set cell = row.subjects[cs.id]|default(null) %}
+                        <td>{{ cell and cell.ca_total is not null ? cell.ca_total : '—' }}</td>
+                        <td>{{ cell and cell.exam is not null ? cell.exam : '—' }}</td>
+                        {% if showPractical %}<td>{{ cell and cell.practical is not null ? cell.practical : '—' }}</td>{% endif %}
+                        <td class="total">{{ cell ? cell.total : '—' }}</td>
+                    {% endfor %}
+                    <td class="total c-tot">{{ row.obtained }}/{{ row.obtainable }}</td>
+                    <td class="total c-avg">{{ row.average is null ? '—' : row.average ~ '%' }}</td>
+                </tr>
+            {% else %}
+                <tr>
+                    <td colspan="{{ blockSubjects|length * span + 4 }}" class="left">No pupils or subjects are set up for this class yet.</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+        {% if rows|length > 1 %}
+            <tfoot>
+                <tr>
+                    <td colspan="2" class="left">Class average</td>
+                    <td colspan="{{ blockSubjects|length * span + 1 }}">
+                        {{ classAverage is null ? '—' : classAverage ~ '%' }}
+                    </td>
+                    <td class="total c-avg">{{ classAverage is null ? '—' : classAverage ~ '%' }}</td>
+                </tr>
+            </tfoot>
+        {% endif %}
+    </table>
+{% endfor %}
 
 {# Staff working document, not a certificate: no public verification QR here.
    Those belong on documents that leave the school in a parent's hands. #}
