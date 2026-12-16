@@ -22,11 +22,11 @@
         {% if sheet.school_days is null %}
             <p class="muted">The term has no start and end date, so its length cannot be counted.</p>
         {% else %}
-            <table class="plain" style="border-top: 0.6pt solid #E2E8F0; margin-top: 1.4pt;">
+            <table class="plain" style="border-top: 0.6pt solid #E2E8F0; margin-top: 4pt; margin-bottom: 2pt;">
                 <tr>
-                    <td class="muted" style="width: 26%; white-space: nowrap; padding-top: 1pt;">School days in the term</td>
-                    <td style="width: 8%; padding-top: 1pt;"><strong>{{ sheet.school_days }}</strong></td>
-                    <td class="muted" style="padding-left: 12pt; padding-top: 1pt;">
+                    <td class="muted" style="width: 26%; white-space: nowrap; padding-top: 2pt;">School days in the term</td>
+                    <td style="width: 8%; padding-top: 2pt;"><strong>{{ sheet.school_days }}</strong></td>
+                    <td class="muted" style="padding-left: 12pt; padding-top: 2pt;">
                         Monday to Friday, from {{ term and term.startDate ? term.startDate|date('j M Y') : '—' }}
                         to {{ term and term.endDate ? term.endDate|date('j M Y') : '—' }}.
                     </td>

@@ -154,7 +154,7 @@
 
 {% include 'tenant/reports/pdf/_attendance.pdf.twig' %}
 
-<h2>Behaviour (score out of 5)</h2>
+<h2>Behaviour</h2>
 {% set traits = [] %}
 {% for t in sheet.behaviour.AFFECTIVE %}{% set traits = traits|merge([{label: t.label, score: t.score}]) %}{% endfor %}
 {% for t in sheet.behaviour.PSYCHOMOTOR %}{% set traits = traits|merge([{label: t.label, score: t.score}]) %}{% endfor %}
