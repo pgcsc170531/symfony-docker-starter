@@ -166,6 +166,7 @@ class School
     private ?bool $reportShowPosition = true;
 
     public const REPORT_ATTENDANCE_REGISTER = 'register';
+    public const REPORT_ATTENDANCE_MANUAL = 'manual';
     public const REPORT_ATTENDANCE_SCHOOL_DAYS = 'school_days';
     public const REPORT_ATTENDANCE_OFF = 'off';
 
@@ -715,6 +716,7 @@ class School
     {
         return in_array($this->reportAttendanceMode, [
             self::REPORT_ATTENDANCE_REGISTER,
+            self::REPORT_ATTENDANCE_MANUAL,
             self::REPORT_ATTENDANCE_SCHOOL_DAYS,
             self::REPORT_ATTENDANCE_OFF,
         ], true)

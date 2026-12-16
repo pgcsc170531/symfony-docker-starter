@@ -44,8 +44,9 @@ final class ReportCardSettingsType extends AbstractType
             ->add('reportAttendanceMode', ChoiceType::class, [
                 'label' => 'Attendance on the card',
                 'choices' => ReportCardPresentation::attendanceModes(),
-                'help' => 'The register count is how many registers were taken. Days in the term is the '
-                    . 'length of the term — weekdays from its first day to its last.',
+                'help' => 'Register counts attendance sessions taken (morning + afternoon). Manual totals '
+                    . 'enables the Manual Attendance menu where a teacher enters days present and absent. '
+                    . 'Days in the term prints the term length instead.',
             ])
             ->add('reportLayout', ChoiceType::class, [
                 'label' => 'Printed layout',

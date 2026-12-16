@@ -59,6 +59,7 @@ final class ReportCardPresentation
     {
         return [
             'Registers — days school opened, present, absent, rate' => School::REPORT_ATTENDANCE_REGISTER,
+            'Manual totals — teacher enters days present and absent (×2 sessions)' => School::REPORT_ATTENDANCE_MANUAL,
             'Days in the term — how many school days the term held' => School::REPORT_ATTENDANCE_SCHOOL_DAYS,
             'Nothing — leave attendance off the card' => School::REPORT_ATTENDANCE_OFF,
         ];

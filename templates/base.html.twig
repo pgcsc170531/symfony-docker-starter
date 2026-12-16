@@ -704,6 +704,10 @@
                         {{ nav.section('Teaching') }}
                         {{ nav.item(path('app_tenant_my_class'), 'identification', 'My Class',
                                     ('my_class' in route)) }}
+                        {% if shell_school and shell_school.reportAttendanceMode == 'manual' %}
+                            {{ nav.item(path('app_tenant_manual_attendance'), 'calendar', 'Manual Attendance',
+                                        ('manual_attendance' in route)) }}
+                        {% endif %}
                         {{ nav.item(path('tenant_result_entry_index'), 'pencil-square', 'Result Entry',
                                     ('result_entry' in route)) }}
                         {# A form teacher owns one class, so her menu item goes straight

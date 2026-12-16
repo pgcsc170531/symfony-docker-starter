@@ -2,12 +2,14 @@
    The attendance block, shared by the classic and compact cards so the two
    layouts cannot disagree about what the school asked for.
 
-   `report_attendance_mode` has three answers and they are genuinely different
+   `report_attendance_mode` has four answers and they are genuinely different
    numbers, so the card never shows both:
 
-     register     — days a register was actually taken, present, absent, rate
+     register     — attendance sessions taken, present, absent, rate
                     (AttendanceSummary `opened`: recorded attendance, never the
                     length of the term)
+     manual       — teacher-entered days present/absent ×2 sessions; total is
+                    the school calendar's days ×2
      school_days  — weekdays from the term's first day to its last; the shape of
                     the term itself, for schools whose registers are behind
      off          — the block is not printed at all
@@ -36,11 +38,11 @@
     {% else %}
         <h2>Attendance</h2>
         {% if att.opened == 0 %}
-            <p class="muted">No register has been recorded for this term.</p>
+            <p class="muted">{{ attendanceMode == 'manual' ? 'No manual attendance totals have been entered for this term.' : 'No register has been recorded for this term.' }}</p>
         {% else %}
             <table class="plain">
                 <tr>
-                    <td class="muted" style="width: 14%; white-space: nowrap;">School opened</td><td style="width: 6%;"><strong>{{ att.opened }}</strong></td>
+                    <td class="muted" style="width: 14%; white-space: nowrap;">Total attendance</td><td style="width: 6%;"><strong>{{ att.opened }}</strong></td>
                     <td class="muted" style="width: 14%; padding-left: 12pt; white-space: nowrap;">Present</td><td style="width: 6%;"><strong>{{ att.present + att.late }}</strong></td>
                     <td class="muted" style="width: 14%; padding-left: 12pt; white-space: nowrap;">Absent{% if att.excused > 0 %} ({{ att.excused }} excused){% endif %}</td><td style="width: 6%;"><strong>{{ att.absent }}</strong></td>
                     <td class="muted" style="width: 14%; padding-left: 12pt; white-space: nowrap;">Attendance</td><td style="width: 6%;"><strong>{{ att.rate is null ? '—' : att.rate ~ '%' }}</strong></td>

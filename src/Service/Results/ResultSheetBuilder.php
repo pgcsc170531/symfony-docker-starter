@@ -13,6 +13,7 @@ use App\Entity\Tenant\Student;
 use App\Entity\Tenant\StudentTermRemark;
 use App\Entity\Tenant\Term;
 use App\Service\SchoolLife\AttendanceSummary;
+use App\Service\SchoolLife\ManualAttendance;
 use App\Service\SchoolLife\TermRelease;
 use App\Service\Subjects\PupilSubjects;
 use Doctrine\ORM\EntityManagerInterface;
@@ -33,6 +34,7 @@ final class ResultSheetBuilder
     public function __construct(
         private EntityManagerInterface $em,
         private AttendanceSummary $attendance,
+        private ManualAttendance $manualAttendance,
         private TermRelease $release,
         private AssessmentSchemeResolver $schemes,
         private ResultTrendBuilder $trend,
@@ -151,6 +153,11 @@ final class ResultSheetBuilder
         $classLowest = $classPercentages === [] ? null : min($classPercentages);
         $position = ($percentage === null || $classPercentages === []) ? null : $this->competitionRank($classPercentages, $percentage);
 
+        $attendanceMode = $this->presentation->attendanceMode($school);
+        $attendance = $attendanceMode === School::REPORT_ATTENDANCE_MANUAL
+            ? ($this->manualAttendance->forStudent($student, $term) ?? $this->attendance->forStudent($student, $term, $classroom))
+            : $this->attendance->forStudent($student, $term, $classroom);
+
         return [
             'empty' => false,
             'student' => $student,
@@ -172,7 +179,7 @@ final class ResultSheetBuilder
                 'subjects_total' => count($classSubjects),
             ],
             'grading' => $grading,
-            'attendance' => $this->attendance->forStudent($student, $term, $classroom),
+            'attendance' => $attendance,
             // How long the term was, in weekdays — shown instead of the register
             // when the school asks for day counts (report_attendance_mode).
             'school_days' => $this->schoolDays->inTerm($term),

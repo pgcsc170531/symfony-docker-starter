@@ -1,0 +1,106 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Manual attendance — {{ classroom.name }}{% endblock %}
+
+{% block body %}
+<div class="px-4 py-4 pb-24 sm:px-6 sm:py-6">
+
+    <div class="mb-4">
+        <h1 class="text-xl font-bold text-ink-900 sm:text-2xl">Manual attendance</h1>
+        <p class="mt-1 text-sm text-ink-600">
+            {{ classroom.name }} · {{ term.name }}
+        </p>
+        <p class="mt-1 text-xs text-ink-500">
+            Enter days present and days absent. Each day counts as 2 attendance sessions
+            (morning + afternoon), so the card shows total attendance of
+            <strong class="font-semibold text-ink-700">{{ schoolDays }} days × 2 = {{ totalSessions }}</strong>.
+            Leave both fields blank to clear a pupil's manual totals.
+        </p>
+    </div>
+
+    {% if classes|length > 1 %}
+        <form method="get" class="mb-4 flex flex-col gap-2 sm:max-w-sm">
+            <label for="manual-class" class="text-xs font-semibold uppercase tracking-wide text-ink-500">Class</label>
+            <select id="manual-class" name="classroom" onchange="this.form.submit()"
+                    class="min-h-[44px] w-full rounded-lg border border-ink-300 bg-white px-3 text-base text-ink-900 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500">
+                {% for c in classes %}
+                    <option value="{{ c.id }}" {{ c.id == classroom.id ? 'selected' : '' }}>{{ c.name }}</option>
+                {% endfor %}
+            </select>
+        </form>
+    {% endif %}
+
+    {% if locked %}
+        <p class="mb-4 rounded-lg border border-paid/30 bg-paid/10 p-3 text-sm text-ink-700">
+            This term is released — attendance totals are read-only.
+        </p>
+    {% endif %}
+
+    <div class="mb-4 grid grid-cols-2 gap-2 sm:max-w-md">
+        <div class="rounded-lg border border-ink-200 bg-white px-3 py-2">
+            <p class="text-[11px] font-semibold uppercase tracking-wide text-ink-500">School days</p>
+            <p class="text-lg font-bold tabular text-ink-900">{{ schoolDays }}</p>
+        </div>
+        <div class="rounded-lg border border-ink-200 bg-white px-3 py-2">
+            <p class="text-[11px] font-semibold uppercase tracking-wide text-ink-500">Total attendance</p>
+            <p class="text-lg font-bold tabular text-ink-900">{{ totalSessions }}</p>
+        </div>
+    </div>
+
+    {% if roster is empty %}
+        <div class="rounded-xl border border-dashed border-ink-300 bg-white px-6 py-12 text-center">
+            <p class="text-lg font-semibold text-ink-700">No {{ learner.plural }} in {{ classroom.name }}</p>
+            <p class="mx-auto mt-1 max-w-md text-sm text-ink-500">
+                Enrol {{ learner.plural }} into this class and they will appear here.
+            </p>
+        </div>
+    {% else %}
+        <form method="post" action="{{ path('app_tenant_manual_attendance', {classroom: classroom.id}) }}">
+            <input type="hidden" name="_token" value="{{ csrf_token('manual_attendance_' ~ classroom.id ~ '_' ~ term.id) }}">
+
+            <ul class="divide-y divide-ink-100 overflow-hidden rounded-xl border border-ink-200 bg-white">
+                {% for student in roster %}
+                    {% set row = existing[student.id]|default(null) %}
+                    <li class="px-3 py-3 sm:px-4">
+                        <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                            <div class="min-w-0">
+                                <p class="break-words text-sm font-semibold text-ink-900">{{ student.fullName }}</p>
+                                <p class="text-xs text-ink-500">{{ student.admissionNumber ?: '—' }}</p>
+                            </div>
+                            <div class="grid grid-cols-2 gap-2 sm:w-72 sm:shrink-0">
+                                <label class="block">
+                                    <span class="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-ink-500">Present days</span>
+                                    <input type="number" name="present[{{ student.id }}]" min="0" max="{{ schoolDays }}"
+                                           inputmode="numeric" {{ locked ? 'disabled' : '' }}
+                                           value="{{ row ? row.presentDays : '' }}"
+                                           class="min-h-[44px] w-full rounded-lg border border-ink-300 px-3 text-base text-ink-900 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500">
+                                </label>
+                                <label class="block">
+                                    <span class="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-ink-500">Absent days</span>
+                                    <input type="number" name="absent[{{ student.id }}]" min="0" max="{{ schoolDays }}"
+                                           inputmode="numeric" {{ locked ? 'disabled' : '' }}
+                                           value="{{ row ? row.absentDays : '' }}"
+                                           class="min-h-[44px] w-full rounded-lg border border-ink-300 px-3 text-base text-ink-900 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500">
+                                </label>
+                            </div>
+                        </div>
+                    </li>
+                {% endfor %}
+            </ul>
+
+            {% if not locked %}
+                <div class="fixed inset-x-0 bottom-0 z-40 border-t border-ink-200 bg-white/95 px-4 py-2 backdrop-blur"
+                     style="padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));">
+                    <div class="mx-auto flex max-w-3xl items-center justify-between gap-3">
+                        <p class="text-xs text-ink-500">Days present + absent ≤ {{ schoolDays }}</p>
+                        <button type="submit"
+                                class="min-h-[44px] rounded-lg bg-accent-600 px-5 text-sm font-semibold text-white hover:bg-accent-700">
+                            Save attendance
+                        </button>
+                    </div>
+                </div>
+            {% endif %}
+        </form>
+    {% endif %}
+</div>
+{% endblock %}

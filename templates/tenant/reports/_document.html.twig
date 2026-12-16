@@ -267,10 +267,10 @@
     {% endif %}
 
     {# ══ Attendance ════════════════════════════════════════════
-       Same three answers as the printed card (report_attendance_mode), so a
+       Same answers as the printed card (report_attendance_mode), so a
        parent reading on a phone sees what the PDF they print says. The two
-       numbers mean different things: `att.opened` is registers taken,
-       `sheet.school_days` is the length of the term. #}
+       numbers mean different things: `att.opened` is attendance sessions
+       recorded (or manual days ×2), `sheet.school_days` is the term length. #}
     {% set att = sheet.attendance %}
     {% set attendanceMode = sheet.presentation.attendance_mode ?? 'register' %}
     {% if attendanceMode != 'off' %}
@@ -292,11 +292,11 @@
             {% else %}
                 <h2 class="mb-2 text-xs font-bold uppercase tracking-wide text-ink-500">Attendance</h2>
                 {% if att.opened == 0 %}
-                    <p class="text-sm text-ink-500">The school has not recorded a register for this term yet.</p>
+                    <p class="text-sm text-ink-500">{{ attendanceMode == 'manual' ? 'No manual attendance totals have been entered for this term.' : 'The school has not recorded a register for this term yet.' }}</p>
                 {% else %}
                     <div class="flex flex-wrap gap-x-4 gap-y-1 text-sm">
                         <span class="whitespace-nowrap">
-                            <span class="text-ink-500">School opened</span>
+                            <span class="text-ink-500">Total attendance</span>
                             <strong class="tabular text-ink-900">{{ att.opened }}</strong>
                         </span>
                         <span class="whitespace-nowrap">
