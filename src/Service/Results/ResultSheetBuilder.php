@@ -155,7 +155,7 @@ final class ResultSheetBuilder
 
         $attendanceMode = $this->presentation->attendanceMode($school);
         $attendance = $attendanceMode === School::REPORT_ATTENDANCE_MANUAL
-            ? ($this->manualAttendance->forStudent($student, $term) ?? $this->attendance->forStudent($student, $term, $classroom))
+            ? $this->manualAttendance->forStudent($student, $term)
             : $this->attendance->forStudent($student, $term, $classroom);
 
         return [

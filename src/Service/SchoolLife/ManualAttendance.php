@@ -53,20 +53,35 @@ final class ManualAttendance
     }
 
     /**
-     * @return array{present: int, late: int, absent: int, excused: int, opened: int, unmarked: int, rate: float|null}|null
+     * @return array{present: int, late: int, absent: int, excused: int, opened: int, unmarked: int, rate: float|null, recorded: bool}
      */
-    public function forStudent(Student $student, Term $term): ?array
+    public function forStudent(Student $student, Term $term): array
     {
+        $schoolDays = count($this->calendar->schoolDays($term));
         $row = $this->find($student, $term);
+
         if ($row === null) {
-            return null;
+            // No manual entry yet: still advertise the term's total attendance
+            // (weekdays minus holidays × 2 sessions) so the card is never blank.
+            $opened = $schoolDays * StudentTermAttendance::SESSIONS_PER_DAY;
+
+            return [
+                'present' => 0,
+                'late' => 0,
+                'absent' => 0,
+                'excused' => 0,
+                'opened' => $opened,
+                'unmarked' => $opened,
+                'rate' => null,
+                'recorded' => false,
+            ];
         }
 
-        return $this->summary($row, count($this->calendar->schoolDays($term)));
+        return $this->summary($row, $schoolDays);
     }
 
     /**
-     * @return array{present: int, late: int, absent: int, excused: int, opened: int, unmarked: int, rate: float|null}
+     * @return array{present: int, late: int, absent: int, excused: int, opened: int, unmarked: int, rate: float|null, recorded: bool}
      */
     public function summary(StudentTermAttendance $row, int $schoolDays): array
     {
@@ -88,6 +103,7 @@ final class ManualAttendance
             'opened' => $opened,
             'unmarked' => $unmarked,
             'rate' => $opened > 0 ? round($present / $opened * 100, 1) : null,
+            'recorded' => true,
         ];
     }
 }

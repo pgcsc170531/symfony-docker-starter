@@ -291,8 +291,9 @@
                 {% endif %}
             {% else %}
                 <h2 class="mb-2 text-xs font-bold uppercase tracking-wide text-ink-500">Attendance</h2>
+                {% set attMissing = attendanceMode == 'manual' and att.recorded is defined and att.recorded is same as(false) %}
                 {% if att.opened == 0 %}
-                    <p class="text-sm text-ink-500">{{ attendanceMode == 'manual' ? 'No manual attendance totals have been entered for this term.' : 'The school has not recorded a register for this term yet.' }}</p>
+                    <p class="text-sm text-ink-500">{{ attendanceMode == 'manual' ? 'Total attendance cannot be counted until the term start and end dates are set.' : 'The school has not recorded a register for this term yet.' }}</p>
                 {% else %}
                     <div class="flex flex-wrap gap-x-4 gap-y-1 text-sm">
                         <span class="whitespace-nowrap">
@@ -301,16 +302,16 @@
                         </span>
                         <span class="whitespace-nowrap">
                             <span class="text-ink-500">Present</span>
-                            <strong class="tabular text-ink-900">{{ att.present + att.late }}</strong>
+                            <strong class="tabular text-ink-900">{{ attMissing ? '—' : att.present + att.late }}</strong>
                         </span>
                         <span class="whitespace-nowrap">
                             <span class="text-ink-500">Absent</span>
-                            <strong class="tabular {{ att.absent > 0 ? 'text-failed' : 'text-ink-900' }}">{{ att.absent }}</strong>
-                            {% if att.excused > 0 %}<span class="text-xs text-ink-500">({{ att.excused }} excused)</span>{% endif %}
+                            <strong class="tabular {{ not attMissing and att.absent > 0 ? 'text-failed' : 'text-ink-900' }}">{{ attMissing ? '—' : att.absent }}</strong>
+                            {% if not attMissing and att.excused > 0 %}<span class="text-xs text-ink-500">({{ att.excused }} excused)</span>{% endif %}
                         </span>
                         <span class="whitespace-nowrap">
                             <span class="text-ink-500">Attendance</span>
-                            <strong class="tabular text-ink-900">{{ att.rate is null ? '—' : att.rate ~ '%' }}</strong>
+                            <strong class="tabular text-ink-900">{{ attMissing or att.rate is null ? '—' : att.rate ~ '%' }}</strong>
                         </span>
                     </div>
                 {% endif %}
