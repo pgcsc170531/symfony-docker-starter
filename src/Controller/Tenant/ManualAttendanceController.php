@@ -58,10 +58,8 @@ final class ManualAttendanceController extends AbstractController
 
         $classroom = $this->resolveClassroom($request, $term);
         $roster = $this->pupils->roster($classroom);
-        usort($roster, static fn (Student $a, Student $b) => strcasecmp(
-            ($a->getLastName() ?? '') . ' ' . ($a->getFirstName() ?? ''),
-            ($b->getLastName() ?? '') . ' ' . ($b->getFirstName() ?? '')
-        ));
+        // Same ordering as the result-entry score sheet: full name A→Z.
+        usort($roster, static fn (Student $a, Student $b) => strcasecmp($a->getFullName(), $b->getFullName()));
 
         $schoolDays = count($this->calendar->schoolDays($term));
         $locked = $this->release->isReleased($classroom, $term);
