@@ -23,6 +23,11 @@ class School
     public const TYPE_COMBINED = 'combined';
     public const TYPE_TERTIARY = 'tertiary';
 
+    /** What the school calls the children on roll. */
+    public const LEARNER_AUTO = 'auto';
+    public const LEARNER_STUDENT = 'student';
+    public const LEARNER_PUPIL = 'pupil';
+
     /** How many teaching periods make up one academic session. */
     public const TERMS_TWO = 2;
     public const TERMS_THREE = 3;
@@ -48,6 +53,15 @@ class School
     // It MUST have the getter and setter methods below.
     #[ORM\Column(name: "institution_type", length: 20, options: ['default' => 'secondary'])]
     private ?string $institutionType = 'secondary'; 
+
+    /**
+     * Explicit override for the word used for children on roll — `auto`
+     * follows the institution type, `student` / `pupil` forces that word even
+     * where the school's own usage differs from its section (e.g. a secondary
+     * school that still calls its learners pupils).
+     */
+    #[ORM\Column(name: 'learner_wording', length: 20, options: ['default' => self::LEARNER_AUTO])]
+    private ?string $learnerWording = self::LEARNER_AUTO;
 
     /**
      * Three terms, or two semesters.
@@ -535,6 +549,22 @@ class School
         return $this; 
     }
 
+    public function getLearnerWording(): string
+    {
+        return \in_array($this->learnerWording, [self::LEARNER_STUDENT, self::LEARNER_PUPIL], true)
+            ? $this->learnerWording
+            : self::LEARNER_AUTO;
+    }
+
+    public function setLearnerWording(?string $learnerWording): static
+    {
+        $this->learnerWording = \in_array($learnerWording, [self::LEARNER_STUDENT, self::LEARNER_PUPIL], true)
+            ? $learnerWording
+            : self::LEARNER_AUTO;
+
+        return $this;
+    }
+
     public function getTermsPerSession(): int
     {
         return \in_array($this->termsPerSession, [self::TERMS_TWO, self::TERMS_THREE], true)
@@ -629,6 +659,13 @@ class School
      */
     public function usesPupilWording(): bool
     {
+        if ($this->getLearnerWording() === self::LEARNER_PUPIL) {
+            return true;
+        }
+        if ($this->getLearnerWording() === self::LEARNER_STUDENT) {
+            return false;
+        }
+
         return \in_array($this->institutionType, [self::TYPE_NURSERY, self::TYPE_PRIMARY], true);
     }
 

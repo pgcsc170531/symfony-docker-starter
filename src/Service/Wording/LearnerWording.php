@@ -4,6 +4,7 @@ namespace App\Service\Wording;
 
 use App\Entity\Tenant\School;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * One word, decided once.
@@ -25,14 +26,33 @@ use Doctrine\ORM\EntityManagerInterface;
  *   {{ learner.capital }}        Pupil   | Student
  *   {{ learner.pluralCapital }}  Pupils  | Students
  */
-final class LearnerWording
+final class LearnerWording implements ResetInterface
 {
     private ?string $institutionType = null;
+
+    private ?string $learnerWording = null;
 
     private bool $resolved = false;
 
     public function __construct(private readonly EntityManagerInterface $em)
     {
+    }
+
+    /**
+     * Forget the cached value between requests.
+     *
+     * Production runs FrankenPHP in worker mode: the Symfony container lives
+     * across requests and serves different schools on different hosts. A
+     * cached institution type from the previous tenant made a secondary school
+     * say "Pupils" (or a nursery say "Students") until the worker restarted.
+     * ResetInterface auto-tags this service as kernel.reset so Symfony clears
+     * it before the next request (and the next tenant's database) is handled.
+     */
+    public function reset(): void
+    {
+        $this->institutionType = null;
+        $this->learnerWording = null;
+        $this->resolved = false;
     }
 
     /**
@@ -43,8 +63,15 @@ final class LearnerWording
      */
     public function institutionType(): string
     {
+        $this->resolve();
+
+        return $this->institutionType;
+    }
+
+    private function resolve(): void
+    {
         if ($this->resolved) {
-            return $this->institutionType;
+            return;
         }
 
         $this->resolved = true;
@@ -52,17 +79,27 @@ final class LearnerWording
         try {
             $school = $this->em->getRepository(School::class)->findOneBy([]);
             $this->institutionType = $school?->getInstitutionType() ?: School::TYPE_SECONDARY;
+            $this->learnerWording = $school?->getLearnerWording() ?? School::LEARNER_AUTO;
         } catch (\Throwable) {
             $this->institutionType = School::TYPE_SECONDARY;
+            $this->learnerWording = School::LEARNER_AUTO;
         }
-
-        return $this->institutionType;
     }
 
     public function isPrimary(): bool
     {
+        $this->resolve();
+
+        // The school's explicit choice wins over the section it sits in.
+        if ($this->learnerWording === School::LEARNER_PUPIL) {
+            return true;
+        }
+        if ($this->learnerWording === School::LEARNER_STUDENT) {
+            return false;
+        }
+
         // Nursery counts: a three-year-old is a pupil, not a student.
-        return \in_array($this->institutionType(), [School::TYPE_NURSERY, School::TYPE_PRIMARY], true);
+        return \in_array($this->institutionType, [School::TYPE_NURSERY, School::TYPE_PRIMARY], true);
     }
 
     /** `{{ learner }}` */

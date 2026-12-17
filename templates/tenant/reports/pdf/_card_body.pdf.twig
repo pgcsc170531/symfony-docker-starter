@@ -3,6 +3,9 @@
 {% set maxCa = 0 %}
 {% for s in sheet.subjects %}{% set maxCa = max(maxCa, s.ca_count) %}{% endfor %}
 {% set hasDual = sheet.subjects|filter(s => s.exam_mode == 'dual')|length > 0 %}
+{# The school-wide marking scheme supplies the maxima printed beside each
+   column: CA1(20), CA2(20), Exams (60) — one or three CAs as configured. #}
+{% set schemeSample = sheet.subjects|first %}
 {% set att = sheet.attendance %}
 {# A rank may be withheld by class level; the marks, average and grade never are. #}
 {% set showPosition = sheet.presentation.show_position ?? true %}
@@ -80,7 +83,7 @@
         {% if showPosition %}
             <td>
                 <span class="label">Position in class</span>
-                <span class="big">{{ summary.position ? summary.position ~ ' of ' ~ summary.of : '—' }}</span>
+                <span class="big">{{ summary.position ? summary.position ~ ' out of ' ~ summary.of : '—' }}</span>
             </td>
         {% endif %}
         <td>
@@ -110,10 +113,10 @@
     <thead>
         <tr>
             <th>Subject</th>
-            {% for n in 1..maxCa %}<th class="num">CA{{ n }}</th>{% endfor %}
-            <th class="num">Exam</th>
-            {% if hasDual %}<th class="num">Prac.</th>{% endif %}
-            <th class="num">Total</th>
+            {% for n in 1..maxCa %}<th class="num">CA{{ n }}{% if schemeSample %}<br>({{ schemeSample.ca_max }}){% endif %}</th>{% endfor %}
+            <th class="num">Exams{% if schemeSample %}<br>({{ schemeSample.theory_max }}){% endif %}</th>
+            {% if hasDual %}<th class="num">Prac.{% if schemeSample %}<br>({{ schemeSample.practical_max }}){% endif %}</th>{% endif %}
+            <th class="num">Total{% if schemeSample %}<br>({{ schemeSample.max|round }}){% endif %}</th>
             <th class="num">High</th>
             <th class="num">Average</th>
             <th class="num">Grade</th>

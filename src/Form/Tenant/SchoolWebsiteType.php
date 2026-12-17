@@ -47,6 +47,16 @@ class SchoolWebsiteType extends AbstractType
                 ],
                 'help' => 'This decides the section printed on the report card and whether children are called “pupils” or “students”.',
             ])
+            ->add('learnerWording', ChoiceType::class, [
+                'label' => 'Word for children on roll',
+                'required' => true,
+                'choices' => [
+                    'Automatic — follow the school type (Nursery/Primary say “pupils”; Secondary/College say “students”)' => School::LEARNER_AUTO,
+                    'Students' => School::LEARNER_STUDENT,
+                    'Pupils' => School::LEARNER_PUPIL,
+                ],
+                'help' => 'Used across the menu, screens and report cards. Override it only if your school calls its learners a different word from what its type suggests.',
+            ])
             ->add('motto', TextType::class, [
                 'label' => 'Motto',
                 'required' => false,

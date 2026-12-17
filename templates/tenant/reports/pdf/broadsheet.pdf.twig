@@ -179,7 +179,7 @@
         <thead>
             <tr>
                 <th rowspan="2" class="c-pos">Pos</th>
-                <th rowspan="2" class="left c-name">Pupil</th>
+                <th rowspan="2" class="left c-name">{{ learner.capital }}</th>
                 {% for cs in blockSubjects %}
                     <th colspan="{{ span }}" class="subject">
                         {{ cs.subject.name }}
@@ -218,7 +218,7 @@
                 </tr>
             {% else %}
                 <tr>
-                    <td colspan="{{ blockSubjects|length * span + 4 }}" class="left">No pupils or subjects are set up for this class yet.</td>
+                    <td colspan="{{ blockSubjects|length * span + 4 }}" class="left">No {{ learner.plural }} or subjects are set up for this class yet.</td>
                 </tr>
             {% endfor %}
         </tbody>

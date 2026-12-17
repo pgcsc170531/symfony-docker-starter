@@ -35,6 +35,15 @@
             </div>
 
             <div class="mb-4">
+                {{ form_label(form.learnerWording, null, {'label_attr': {'class': 'block text-sm font-medium text-gray-700'}}) }}
+                {{ form_widget(form.learnerWording, {'attr': {'class': 'mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500'}}) }}
+                {% if form.learnerWording.vars.help %}
+                    <p class="mt-1 text-xs text-gray-500">{{ form.learnerWording.vars.help }}</p>
+                {% endif %}
+                {{ form_errors(form.learnerWording) }}
+            </div>
+
+            <div class="mb-4">
                 {{ form_label(form.termsPerSession, null, {'label_attr': {'class': 'block text-sm font-medium text-gray-700'}}) }}
                 {{ form_widget(form.termsPerSession, {'attr': {'class': 'mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500'}}) }}
                 {% if form.termsPerSession.vars.help %}

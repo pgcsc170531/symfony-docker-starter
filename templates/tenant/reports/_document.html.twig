@@ -12,6 +12,8 @@
 {% set maxCa = 0 %}
 {% for s in sheet.subjects %}{% set maxCa = max(maxCa, s.ca_count) %}{% endfor %}
 {% set hasDual = sheet.subjects|filter(s => s.exam_mode == 'dual')|length > 0 %}
+{# Maxima beside each column, from the school's marking scheme. #}
+{% set schemeSample = sheet.subjects|first %}
 
 <article class="mb-6 overflow-hidden rounded-xl border border-ink-200 bg-white shadow-card">
 
@@ -91,7 +93,7 @@
                 <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Position</p>
                 <p class="text-xl font-bold tabular text-ink-900">
                     {% if summary.position %}
-                        {{ summary.position }}<span class="text-base font-semibold text-ink-600"> of {{ summary.of }}</span>
+                        {{ summary.position }}<span class="text-base font-semibold text-ink-600"> out of {{ summary.of }}</span>
                     {% else %}—{% endif %}
                 </p>
             </div>
@@ -139,14 +141,14 @@
                         <tr>
                             <th class="px-3 py-2.5 font-bold">Subject</th>
                             {% for n in 1..maxCa %}
-                                <th class="px-2 py-2.5 text-right font-bold">CA{{ n }}</th>
+                                <th class="px-2 py-2.5 text-center font-bold">CA{{ n }}{% if schemeSample %}<br>({{ schemeSample.ca_max }}){% endif %}</th>
                             {% endfor %}
-                            <th class="px-2 py-2.5 text-right font-bold">Exam</th>
-                            {% if hasDual %}<th class="px-2 py-2.5 text-right font-bold">Prac.</th>{% endif %}
-                            <th class="px-2 py-2.5 text-right font-bold">Total</th>
-                            <th class="px-2 py-2.5 text-right font-bold">High</th>
-                            <th class="px-2 py-2.5 text-right font-bold">Average</th>
-                            <th class="px-2 py-2.5 text-right font-bold">Grade</th>
+                            <th class="px-2 py-2.5 text-center font-bold">Exams{% if schemeSample %}<br>({{ schemeSample.theory_max }}){% endif %}</th>
+                            {% if hasDual %}<th class="px-2 py-2.5 text-center font-bold">Prac.{% if schemeSample %}<br>({{ schemeSample.practical_max }}){% endif %}</th>{% endif %}
+                            <th class="px-2 py-2.5 text-center font-bold">Total{% if schemeSample %}<br>({{ schemeSample.max|round }}){% endif %}</th>
+                            <th class="px-2 py-2.5 text-center font-bold">High</th>
+                            <th class="px-2 py-2.5 text-center font-bold">Average</th>
+                            <th class="px-2 py-2.5 text-center font-bold">Grade</th>
                             <th class="px-3 py-2.5 font-bold">Remark</th>
                         </tr>
                     </thead>
@@ -155,18 +157,18 @@
                             <tr>
                                 <td class="px-3 py-2.5 text-ink-900">{{ s.name }}</td>
                                 {% for n in 1..maxCa %}
-                                    <td class="px-2 py-2.5 text-right tabular text-ink-800">
+                                    <td class="px-2 py-2.5 text-center tabular text-ink-800">
                                         {{ n <= s.ca_count ? (s.components['ca' ~ n]|default('—')) : '' }}
                                     </td>
                                 {% endfor %}
-                                <td class="px-2 py-2.5 text-right tabular text-ink-800">{{ s.components.theory|default('—') }}</td>
+                                <td class="px-2 py-2.5 text-center tabular text-ink-800">{{ s.components.theory|default('—') }}</td>
                                 {% if hasDual %}
-                                    <td class="px-2 py-2.5 text-right tabular text-ink-800">{{ s.components.practical|default('—') }}</td>
+                                    <td class="px-2 py-2.5 text-center tabular text-ink-800">{{ s.components.practical|default('—') }}</td>
                                 {% endif %}
-                                <td class="px-2 py-2.5 text-right tabular text-ink-900">{{ s.total is null ? '—' : s.total }}</td>
-                                <td class="px-2 py-2.5 text-right tabular text-ink-800">{{ s.class_highest ?? '—' }}</td>
-                                <td class="px-2 py-2.5 text-right tabular text-ink-800">{{ s.class_average ?? '—' }}</td>
-                                <td class="px-2 py-2.5 text-right text-base text-ink-900">{{ s.grade ?? '—' }}</td>
+                                <td class="px-2 py-2.5 text-center tabular text-ink-900">{{ s.total is null ? '—' : s.total }}</td>
+                                <td class="px-2 py-2.5 text-center tabular text-ink-800">{{ s.class_highest ?? '—' }}</td>
+                                <td class="px-2 py-2.5 text-center tabular text-ink-800">{{ s.class_average ?? '—' }}</td>
+                                <td class="px-2 py-2.5 text-center text-base text-ink-900">{{ s.grade ?? '—' }}</td>
                                 <td class="px-3 py-2.5 text-ink-800">{{ s.remark ?? '' }}</td>
                             </tr>
                         {% endfor %}
