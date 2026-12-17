@@ -4,6 +4,7 @@ namespace App\Form;
 
 use App\Entity\Tenant\AssessmentScheme;
 use App\Entity\Tenant\School; // ✅ CORRECT
+use App\Service\Wording\LearnerWording;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\ColorType;
 use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
@@ -23,6 +24,10 @@ use Symfony\Component\Validator\Constraints\File;
 
 class SchoolSettingsType extends AbstractType
 {
+    public function __construct(private readonly LearnerWording $wording)
+    {
+    }
+
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
         $builder
@@ -50,7 +55,7 @@ class SchoolSettingsType extends AbstractType
                     'Two semesters — First and Second Semester' => School::TERMS_TWO,
                 ],
                 'help' => 'Only names and counts the periods. It does not move anyone: '
-                    . 'a pupil changes class when the SESSION changes and promotion is approved on merit.',
+                    . 'a ' . $this->wording->singular() . ' changes class when the SESSION changes and promotion is approved on merit.',
             ])
             ->add('motto', TextType::class, ['label' => 'School Motto/Slogan', 'required' => false])
             ->add('email', EmailType::class, ['label' => 'Official Email'])
@@ -88,7 +93,7 @@ class SchoolSettingsType extends AbstractType
                 'help' => 'One per line, as “Title: what it means”. These are your words.',
             ])
             ->add('showStudentCount', CheckboxType::class, [
-                'label' => 'Show the number of pupils enrolled on the home page',
+                'label' => 'Show the number of ' . $this->wording->plural() . ' enrolled on the home page',
                 'required' => false,
             ])
             
@@ -179,7 +184,7 @@ class SchoolSettingsType extends AbstractType
             ->add('smsOnEnrollment', CheckboxType::class, [
                 'label' => 'New Enrollment Alerts',
                 'required' => false,
-                'help' => 'Send SMS to parents when a new student is enrolled (₦15.00/unit).'
+                'help' => 'Send SMS to parents when a new ' . $this->wording->singular() . ' is enrolled (₦15.00/unit).'
             ])
             ->add('smsOnFeePayment', CheckboxType::class, [
                 'label' => 'Fee Payment Receipts',

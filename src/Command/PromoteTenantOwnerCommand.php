@@ -155,7 +155,9 @@ class PromoteTenantOwnerCommand extends Command
 
             $roles = json_decode((string) $candidate['roles'], true);
             $roles = is_array($roles) ? $roles : [];
-            $roles[] = self::SUPER_ADMIN;
+            // Same stored roles as the provisioned owner — several services
+            // test the stored roles directly instead of is_granted().
+            $roles = array_merge($roles, [self::SUPER_ADMIN, self::ADMIN, 'ROLE_BURSAR']);
 
             $connection->update(
                 'user',

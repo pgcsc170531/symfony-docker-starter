@@ -5,6 +5,7 @@ namespace App\Controller\Tenant;
 use App\Entity\Tenant\DepartmentHead;
 use App\Entity\Tenant\FormTeacher;
 use App\Entity\Tenant\Guardian;
+use App\Entity\Tenant\School;
 use App\Entity\Tenant\Session;
 use App\Entity\Tenant\Staff;
 use App\Entity\Tenant\Term;
@@ -250,11 +251,9 @@ class StaffController extends AbstractController
                         }
                     }
 
-                    $existing->setRoles(array_values(array_unique(array_filter(
-                        array_merge($existing->getRoles(), [$role, 'ROLE_PARENT']),
-                        static fn (string $r): bool => $r !== 'ROLE_USER'
-                    ))));
+                    $existing->setRoles(User::staffRoles($role, array_merge($existing->getRoles(), ['ROLE_PARENT'])));
                     $existing->setFullName($existing->getFullName() ?: (string) $user->getFullName());
+                    $this->attachSchool($entityManager, $existing);
 
                     $staff = new Staff();
                     $staff->setUser($existing)
@@ -313,6 +312,13 @@ class StaffController extends AbstractController
 
                 $role = current(array_filter($user->getRoles(), static fn (string $r): bool => $r !== 'ROLE_USER'))
                     ?: User::ROLE_TEACHER;
+
+                // A Super Admin added here gets the same stored role set as the
+                // account created with the school — ROLE_ADMIN and ROLE_BURSAR
+                // travel with ROLE_TENANT_SUPER_ADMIN so direct role checks and
+                // existing reports treat both accounts alike.
+                $user->setRoles(User::staffRoles($role, $user->getRoles()));
+                $this->attachSchool($entityManager, $user);
 
                 // Link a Staff profile so the user appears in academic assignments.
                 $staff = new Staff();
@@ -461,6 +467,10 @@ class StaffController extends AbstractController
         $me = $this->getUser();
         $isSelf = $me !== null && $me->getId() === $user->getId();
 
+        // Captured before the form binds: the role dropdown replaces the stored
+        // role array, and ROLE_PARENT / ROLE_HOD must survive that replacement.
+        $existingRoles = $user->getRoles();
+
         $form = $this->createForm(StaffEditType::class, $user, [
             'allow_super_admin' => $this->isGranted('ROLE_TENANT_SUPER_ADMIN'),
             'lock_role' => $isSelf,
@@ -471,6 +481,11 @@ class StaffController extends AbstractController
         if ($form->isSubmitted() && $form->isValid()) {
             $email = mb_strtolower(trim((string) $user->getEmail()));
             $user->setEmail($email);
+
+            $role = current(array_filter($user->getRoles(), static fn (string $r): bool => $r !== 'ROLE_USER'))
+                ?: User::ROLE_TEACHER;
+            $user->setRoles(User::staffRoles($role, $existingRoles));
+            $this->attachSchool($entityManager, $user);
 
             $clash = $this->findExistingLogin($entityManager, $email);
             if ($clash !== null && $clash->getId() !== $user->getId()) {
@@ -675,6 +690,26 @@ class StaffController extends AbstractController
         ))));
 
         return true;
+    }
+
+    /**
+     * Point an account at the tenant's single School row.
+     *
+     * The owner created at sign-up has it set by the provisioner; staff added
+     * later did not, which left a new Super Admin without the school that
+     * settings, subscription and wallet screens read. Never replace one that is
+     * already set.
+     */
+    private function attachSchool(EntityManagerInterface $em, User $user): void
+    {
+        if ($user->getSchool() !== null) {
+            return;
+        }
+
+        $school = $em->getRepository(School::class)->findOneBy([]);
+        if ($school !== null) {
+            $user->setSchool($school);
+        }
     }
 
     /** Blank text from an optional field means "nothing", not an empty string. */

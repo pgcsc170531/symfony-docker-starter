@@ -3,15 +3,38 @@
 {% block title %}Subject Teachers{% endblock %}
 
 {% block body %}
-{% import 'tenant/_list_search.html.twig' as search %}
-<div class="px-4 py-4 sm:px-6 sm:py-6">
+<div class="px-4 py-4 sm:px-6 sm:py-6" x-data="subjectTeacherPage('{{ tab }}')">
     <div class="mb-6">
         <h1 class="text-xl font-bold text-ink-900 sm:text-2xl">Subject Teachers</h1>
         <p class="mt-1 text-sm text-ink-600">Which teacher takes which subjects, in which classes, for which term.</p>
     </div>
 
+    {# Two jobs on one screen: give a teacher a subject, or change what they
+       already have. Tabs keep the list out of the way while assigning and the
+       form out of the way while checking who already teaches what. #}
+    <div class="mb-5 border-b border-ink-200" role="tablist" aria-label="Subject teacher sections">
+        <div class="flex gap-1">
+            <button type="button" role="tab" id="tab-assign" aria-controls="panel-assign"
+                    :aria-selected="tab === 'assign'"
+                    @click="selectTab('assign')"
+                    class="min-h-[44px] flex-1 rounded-t-lg border-b-2 px-3 text-sm font-semibold transition-colors sm:flex-none"
+                    :class="tab === 'assign' ? 'border-accent-600 text-accent-700' : 'border-transparent text-ink-500 hover:text-ink-800'">
+                Assign a teacher
+            </button>
+            <button type="button" role="tab" id="tab-assigned" aria-controls="panel-assigned"
+                    :aria-selected="tab === 'assigned'"
+                    @click="selectTab('assigned')"
+                    class="min-h-[44px] flex-1 rounded-t-lg border-b-2 px-3 text-sm font-semibold transition-colors sm:flex-none"
+                    :class="tab === 'assigned' ? 'border-accent-600 text-accent-700' : 'border-transparent text-ink-500 hover:text-ink-800'">
+                Assigned teachers
+                <span class="badge-neutral ml-1">{{ assignmentCount }}</span>
+            </button>
+        </div>
+    </div>
+
     {# ── Assign: one teacher, any subjects, any classes ────────────────────── #}
-    <section class="mb-6 rounded-lg bg-white p-4 shadow-card sm:p-6">
+    <section x-show="tab === 'assign'" x-cloak id="panel-assign" role="tabpanel" aria-labelledby="tab-assign"
+             class="mb-6 rounded-lg bg-white p-4 shadow-card sm:p-6">
         <h2 class="font-semibold text-ink-900">Assign a teacher</h2>
         <p class="mt-1 text-sm text-ink-600">
             Choose the teacher and the term, tick every subject they take, then tick every class they take
@@ -157,13 +180,33 @@
     </section>
 
     {# ── Assigned: one card per teacher per subject per term ──────────────── #}
-    {{ search.form(q, 'Search teacher, subject, class or term') }}
+    <section x-show="tab === 'assigned'" x-cloak id="panel-assigned" role="tabpanel" aria-labelledby="tab-assigned">
+
+    <form method="get" action="{{ path('app_tenant_subject_teacher') }}" class="mb-4 flex flex-wrap items-center gap-2">
+        <input type="hidden" name="tab" value="assigned">
+        <div class="min-w-0 flex-1 basis-56">
+            <label class="sr-only" for="list-search">Search teacher, subject, class or term</label>
+            <input id="list-search" name="q" type="search" value="{{ q }}"
+                   placeholder="Search teacher, subject, class or term" autocomplete="off"
+                   class="min-h-[44px] w-full rounded-lg border border-ink-200 bg-white px-3 text-sm text-ink-900 placeholder:text-ink-400 focus:border-accent-500 focus:outline-none focus:ring-2 focus:ring-accent-200">
+        </div>
+        <button type="submit"
+                class="min-h-[44px] shrink-0 rounded-lg bg-accent-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-accent-700">
+            Search
+        </button>
+        {% if q %}
+            <a href="{{ path('app_tenant_subject_teacher', {tab: 'assigned'}) }}"
+               class="inline-flex min-h-[44px] shrink-0 items-center px-2 text-sm font-semibold text-ink-500 hover:text-ink-800">
+                Clear
+            </a>
+        {% endif %}
+    </form>
 
     {% if groups is empty %}
         <div class="rounded-lg border border-dashed border-ink-300 bg-white p-6 text-center">
             {% if q %}
                 <p class="text-sm text-ink-700">No assignment matches “{{ q }}”.</p>
-                <a href="{{ path('app_tenant_subject_teacher') }}"
+                <a href="{{ path('app_tenant_subject_teacher', {tab: 'assigned'}) }}"
                    class="mt-1 inline-flex min-h-[44px] items-center text-sm font-semibold text-accent-700 underline">
                     Clear the search
                 </a>
@@ -179,43 +222,201 @@
 
         <div class="space-y-3">
             {% for group in groups %}
+                {% set teacherName = group.staff.user.fullName|default(group.staff.user.email) %}
                 <article class="rounded-lg bg-white p-4 shadow-card">
                     <div class="flex flex-wrap items-start justify-between gap-2">
                         <div class="min-w-0">
-                            <h3 class="break-words font-semibold text-ink-900">{{ group.subject.name }}</h3>
-                            <p class="mt-0.5 break-words text-sm text-ink-700">
-                                {{ group.staff.user.fullName|default(group.staff.user.email) }}
-                            </p>
+                            <h3 class="break-words font-semibold text-ink-900">{{ teacherName }}</h3>
                             <p class="mt-0.5 text-xs text-ink-500">
                                 {{ group.term.name }} · {{ group.term.session.name }}
                             </p>
                         </div>
-                        <span class="badge-neutral shrink-0">{{ group.rows|length }} class{{ group.rows|length == 1 ? '' : 'es' }}</span>
+                        <div class="flex shrink-0 items-center gap-2">
+                            <span class="badge-neutral">{{ group.rows|length }} assignment{{ group.rows|length == 1 ? '' : 's' }}</span>
+                            <button type="button"
+                                    @click='startEdit({{ group.edit|json_encode|e('html_attr') }})'
+                                    class="inline-flex min-h-[44px] items-center rounded-lg border border-ink-200 px-3 text-sm font-semibold text-accent-700 hover:border-accent-400"
+                                    aria-label="Edit {{ teacherName }} assignments">
+                                Edit
+                            </button>
+                        </div>
                     </div>
 
-                    <ul class="mt-3 flex flex-wrap gap-2">
-                        {% for a in group.rows %}
-                            <li>
-                                <form method="post"
-                                      action="{{ path('app_tenant_subject_teacher_remove', {id: a.id}) }}"
-                                      onsubmit="return confirm('Remove {{ a.classroom.name|e('js') }} from {{ a.staff.user.fullName|default(a.staff.user.email)|e('js') }}?');">
-                                    <input type="hidden" name="_token" value="{{ csrf_token('st' ~ a.id) }}">
-                                    <button type="submit"
-                                            class="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-ink-200 px-3 text-sm text-ink-800 transition-colors hover:border-failed hover:text-failed"
-                                            aria-label="Remove {{ a.classroom.name }} from this assignment">
-                                        <span class="break-words">{{ a.classroom.name }}</span>
-                                        <span aria-hidden="true" class="text-ink-400">&times;</span>
-                                    </button>
-                                </form>
-                            </li>
-                        {% endfor %}
-                    </ul>
+                    <dl class="mt-3 grid grid-cols-1 gap-x-3 gap-y-2 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-start">
+                        <dt class="text-xs font-semibold uppercase tracking-wide text-ink-500 sm:pt-1">Subjects ({{ group.subjects|length }})</dt>
+                        <dd class="min-w-0">
+                            <ul class="flex flex-wrap gap-1.5">
+                                {% for subject in group.subjects %}
+                                    <li class="break-words rounded-full border border-ink-200 bg-ink-50 px-3 py-1 text-xs font-medium text-ink-800">{{ subject.name }}</li>
+                                {% endfor %}
+                            </ul>
+                        </dd>
+                        <dt class="text-xs font-semibold uppercase tracking-wide text-ink-500 sm:pt-1">Classes ({{ group.classrooms|length }})</dt>
+                        <dd class="min-w-0">
+                            <ul class="flex flex-wrap gap-1.5">
+                                {% for classroom in group.classrooms %}
+                                    <li class="break-words rounded-full border border-ink-200 bg-ink-50 px-3 py-1 text-xs font-medium text-ink-800">{{ classroom.name }}</li>
+                                {% endfor %}
+                            </ul>
+                        </dd>
+                    </dl>
 
-                    <p class="mt-2 text-xs text-ink-500">Tap a class to remove it from this teacher.</p>
+                    <p class="mt-2 text-xs text-ink-500">Edit to change the teacher, term, subjects or classes for this assignment.</p>
                 </article>
             {% endfor %}
         </div>
     {% endif %}
+    </section>
+
+    {# ── Edit assignment panel: Alpine only. Cancel closes it with no request. ── #}
+    <template x-if="edit">
+        <div class="fixed inset-0 z-50 flex items-end justify-center bg-ink-900/50 sm:items-center sm:p-4"
+             role="dialog" aria-modal="true" aria-labelledby="edit-assignment-title"
+             @keydown.escape.window="cancelEdit()"
+             @click.self="cancelEdit()">
+            <div class="max-h-[92dvh] w-full overflow-y-auto rounded-t-2xl bg-white p-4 shadow-xl sm:max-w-2xl sm:rounded-2xl sm:p-6"
+                 x-data="staffPicker({{ staffOptions|json_encode|e('html_attr') }}, edit.staff_id, edit.staff_name)">
+                <div class="flex items-start justify-between gap-3">
+                    <div class="min-w-0">
+                        <h2 id="edit-assignment-title" class="text-lg font-bold text-ink-900">Edit assignment</h2>
+                        <p class="mt-0.5 text-sm text-ink-600">
+                            Change the teacher or term, and tick or untick the subjects and classes in one go. Save changes, or Cancel to leave everything as it was.
+                        </p>
+                    </div>
+                    <button type="button" @click="cancelEdit()"
+                            class="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg text-lg text-ink-500 hover:bg-ink-50 hover:text-ink-900"
+                            aria-label="Close edit panel">&times;</button>
+                </div>
+
+                <form method="post" action="{{ path('app_tenant_subject_teacher_edit') }}" class="mt-4 grid gap-4">
+                    <input type="hidden" name="_token" value="{{ csrf_token('subject_teacher_edit') }}">
+                    <input type="hidden" name="old_staff" :value="edit.staff_id">
+                    <input type="hidden" name="old_term" :value="edit.term_id">
+
+                    <div class="relative">
+                        <label class="mb-1 block text-sm font-medium text-ink-800" for="edit-staff">Teacher</label>
+                        <input id="edit-staff" type="text" x-model="query" @focus="open = true" @input="open = true"
+                               placeholder="Search teacher name…" autocomplete="off"
+                               class="min-h-[44px] w-full rounded-lg border border-ink-200 bg-white px-3 text-base text-ink-900 placeholder:text-ink-400 focus:border-accent-500 focus:outline-none focus:ring-2 focus:ring-accent-200 sm:text-sm">
+                        <input type="hidden" name="staff" :value="selected">
+                        <div x-show="open" x-cloak @click.outside="open = false"
+                             class="absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-ink-200 bg-white shadow-lg">
+                            <template x-for="s in filtered" :key="s.id">
+                                <button type="button" @click="choose(s)"
+                                        class="block min-h-[44px] w-full px-3 py-2 text-left text-sm text-ink-800 hover:bg-accent-50"
+                                        x-text="s.name"></button>
+                            </template>
+                            <div x-show="filtered.length === 0" class="px-3 py-2 text-sm text-ink-500">No staff found</div>
+                        </div>
+                        <p class="mt-1 text-xs text-ink-500">The current teacher is already filled in. Pick another only if the assignment moves to them.</p>
+                    </div>
+
+                    <div>
+                        <label class="mb-1 block text-sm font-medium text-ink-800" for="edit-term">Term</label>
+                        <select id="edit-term" name="term" required
+                                class="min-h-[44px] w-full rounded-lg border border-ink-200 bg-white px-3 text-base text-ink-900 focus:border-accent-500 focus:outline-none focus:ring-2 focus:ring-accent-200 sm:w-72 sm:text-sm">
+                            {% for t in terms %}
+                                <option value="{{ t.id }}" :selected="edit.term_id === {{ t.id }}">{{ t.name }} ({{ t.session.name }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <fieldset>
+                        <legend class="mb-1 text-sm font-medium text-ink-800">Subjects</legend>
+                        <div class="mb-2 flex flex-wrap items-center gap-2">
+                            <span class="text-xs text-ink-500"
+                                  x-text="edit.subjects.length === 0 ? 'No subject selected' : edit.subjects.length + ' subject' + (edit.subjects.length === 1 ? '' : 's') + ' selected'"></span>
+                            <button type="button" @click="clearSubjects()"
+                                    class="min-h-[44px] rounded-lg border border-ink-200 px-3 text-xs font-semibold text-ink-700 hover:border-accent-300 hover:text-accent-700">
+                                Clear all
+                            </button>
+                        </div>
+
+                        {% for deptName, deptSubjects in subjectGroups %}
+                            <div class="mb-3">
+                                <div class="mb-1 flex items-center justify-between gap-2">
+                                    <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">{{ deptName }}</p>
+                                    <button type="button"
+                                            @click="selectSubjectGroup([{% for s in deptSubjects %}{{ s.id }}{% if not loop.last %}, {% endif %}{% endfor %}])"
+                                            class="min-h-[44px] px-2 text-xs font-semibold text-accent-700">
+                                        Select all {{ deptName }}
+                                    </button>
+                                </div>
+                                <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                    {% for s in deptSubjects %}
+                                        <label class="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border border-ink-200 px-3 py-2 text-sm text-ink-800 has-[:checked]:border-accent-500 has-[:checked]:bg-accent-50">
+                                            <input type="checkbox" value="{{ s.id }}" class="h-4 w-4 shrink-0 accent-accent-600"
+                                                   :checked="edit.subjects.includes({{ s.id }})"
+                                                   @change="toggleSubject({{ s.id }}, $event.target.checked)">
+                                            <span class="min-w-0 break-words">{{ s.name }}</span>
+                                        </label>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                        {% endfor %}
+
+                        <template x-for="sid in edit.subjects" :key="sid">
+                            <input type="hidden" name="subjects[]" :value="sid">
+                        </template>
+                    </fieldset>
+
+                    <fieldset>
+                        <legend class="mb-1 text-sm font-medium text-ink-800">Classes</legend>
+                        <div class="mb-2 flex flex-wrap items-center gap-2">
+                            <span class="text-xs text-ink-500"
+                                  x-text="edit.classrooms.length === 0 ? 'No class selected' : edit.classrooms.length + ' class' + (edit.classrooms.length === 1 ? '' : 'es') + ' selected'"></span>
+                            <button type="button" @click="clearClasses()"
+                                    class="min-h-[44px] rounded-lg border border-ink-200 px-3 text-xs font-semibold text-ink-700 hover:border-accent-300 hover:text-accent-700">
+                                Clear all
+                            </button>
+                        </div>
+
+                        {% for level, rooms in classroomGroups %}
+                            <div class="mb-3">
+                                <div class="mb-1 flex items-center justify-between gap-2">
+                                    <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">{{ level }}</p>
+                                    <button type="button"
+                                            @click="selectLevel([{% for c in rooms %}{{ c.id }}{% if not loop.last %}, {% endif %}{% endfor %}])"
+                                            class="min-h-[44px] px-2 text-xs font-semibold text-accent-700">
+                                        Select all {{ level }}
+                                    </button>
+                                </div>
+                                <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                                    {% for c in rooms %}
+                                        <label class="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border border-ink-200 px-3 py-2 text-sm text-ink-800 has-[:checked]:border-accent-500 has-[:checked]:bg-accent-50">
+                                            <input type="checkbox" value="{{ c.id }}" class="h-4 w-4 shrink-0 accent-accent-600"
+                                                   :checked="edit.classrooms.includes({{ c.id }})"
+                                                   @change="toggleClass({{ c.id }}, $event.target.checked)">
+                                            <span class="min-w-0 break-words">{{ c.arm ?: c.name }}</span>
+                                        </label>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                        {% else %}
+                            <p class="rounded-lg border border-dashed border-ink-300 p-4 text-sm text-ink-700">There are no classes yet.</p>
+                        {% endfor %}
+
+                        <template x-for="cid in edit.classrooms" :key="cid">
+                            <input type="hidden" name="classrooms[]" :value="cid">
+                        </template>
+                    </fieldset>
+
+                    <div class="mt-2 flex flex-col gap-2 sm:flex-row-reverse sm:justify-start">
+                        <button type="submit"
+                                :disabled="edit.subjects.length === 0 || edit.classrooms.length === 0 || !selected"
+                                class="min-h-[44px] w-full rounded-lg bg-accent-600 px-5 text-sm font-semibold text-white transition-colors hover:bg-accent-700 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto">
+                            Save changes
+                        </button>
+                        <button type="button" @click="cancelEdit()"
+                                class="min-h-[44px] w-full rounded-lg border border-ink-200 px-5 text-sm font-semibold text-ink-700 hover:bg-ink-50 sm:w-auto">
+                            Cancel
+                        </button>
+                    </div>
+                    <p class="text-xs text-ink-500" x-show="!selected">Choose a teacher from the search list before saving.</p>
+                </form>
+            </div>
+        </div>
+    </template>
 </div>
 {% endblock %}
 
@@ -229,6 +430,98 @@
 {% block javascripts %}
     {{ parent() }}
     <script>
+        function subjectTeacherPage(initialTab) {
+            return {
+                tab: initialTab === 'assigned' ? 'assigned' : 'assign',
+                edit: null,
+                bodyOverflow: '',
+
+                selectTab(next) {
+                    this.tab = next === 'assigned' ? 'assigned' : 'assign';
+                    const url = new URL(window.location.href);
+                    if (this.tab === 'assigned') {
+                        url.searchParams.set('tab', 'assigned');
+                    } else {
+                        url.searchParams.delete('tab');
+                    }
+                    window.history.replaceState(null, '', url);
+                },
+
+                startEdit(data) {
+                    this.edit = {
+                        ...data,
+                        subjects: (data.subjects || []).map(Number),
+                        classrooms: (data.classrooms || []).map(Number),
+                    };
+                    this.bodyOverflow = document.body.style.overflow;
+                    document.body.style.overflow = 'hidden';
+                },
+
+                cancelEdit() {
+                    this.edit = null;
+                    document.body.style.overflow = this.bodyOverflow || '';
+                },
+
+                clearSubjects() {
+                    if (this.edit) {
+                        this.edit.subjects = [];
+                    }
+                },
+
+                toggleSubject(id, checked) {
+                    if (!this.edit) {
+                        return;
+                    }
+                    const n = Number(id);
+                    const set = new Set(this.edit.subjects.map(Number));
+                    if (checked) {
+                        set.add(n);
+                    } else {
+                        set.delete(n);
+                    }
+                    this.edit.subjects = Array.from(set);
+                },
+
+                selectSubjectGroup(ids) {
+                    if (!this.edit) {
+                        return;
+                    }
+                    const set = new Set(this.edit.subjects.map(Number));
+                    (ids || []).forEach(id => set.add(Number(id)));
+                    this.edit.subjects = Array.from(set);
+                },
+
+                clearClasses() {
+                    if (this.edit) {
+                        this.edit.classrooms = [];
+                    }
+                },
+
+                toggleClass(id, checked) {
+                    if (!this.edit) {
+                        return;
+                    }
+                    const n = Number(id);
+                    const set = new Set(this.edit.classrooms.map(Number));
+                    if (checked) {
+                        set.add(n);
+                    } else {
+                        set.delete(n);
+                    }
+                    this.edit.classrooms = Array.from(set);
+                },
+
+                selectLevel(ids) {
+                    if (!this.edit) {
+                        return;
+                    }
+                    const set = new Set(this.edit.classrooms.map(Number));
+                    (ids || []).forEach(id => set.add(Number(id)));
+                    this.edit.classrooms = Array.from(set);
+                },
+            };
+        }
+
         document.addEventListener('DOMContentLoaded', function () {
             function wire(scope) {
                 var boxes = Array.prototype.slice.call(scope.querySelectorAll('input[type="checkbox"]'));

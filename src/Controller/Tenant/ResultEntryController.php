@@ -106,6 +106,37 @@ class ResultEntryController extends AbstractController
         ]);
     }
 
+    /**
+     * Throw the whole sheet away — every mark and its approval row.
+     *
+     * Unlock only re-opens a submitted sheet; a genuinely wrong entry sometimes
+     * has to be deleted so the teacher starts from a blank sheet. Administrators
+     * only, with a CSRF token and a confirm in the UI.
+     */
+    #[Route('/entry/{id}/delete', name: 'tenant_result_entry_delete', methods: ['POST'])]
+    #[IsGranted('ROLE_ADMIN')]
+    public function deleteEntry(SubjectTeacher $assignment, Request $request): Response
+    {
+        $this->assertCsrf((string) $request->request->get('_token'));
+        $classSubject = $this->resolveClassSubject($assignment);
+
+        if (!$classSubject) {
+            throw $this->createNotFoundException('This subject has not been registered for the class.');
+        }
+
+        $removed = $this->wipeSheet($classSubject, $assignment->getTerm());
+
+        $this->addFlash('success', sprintf(
+            '%d saved mark%s deleted for %s — %s. The sheet is blank and open for re-entry.',
+            $removed,
+            $removed === 1 ? '' : 's',
+            $assignment->getSubject()?->getName() ?? 'the subject',
+            $assignment->getClassroom()?->getName() ?? 'the class'
+        ));
+
+        return $this->redirectToRoute('tenant_result_entry_form', ['id' => $assignment->getId()]);
+    }
+
     #[Route('/entry/{id}/save', name: 'tenant_result_entry_save', methods: ['POST'])]
     public function save(SubjectTeacher $assignment, Request $request): JsonResponse
     {
@@ -185,7 +216,14 @@ class ResultEntryController extends AbstractController
             }
 
             foreach ($row as $component => $score) {
-                if (!in_array($component, $allowed, true) || $score === '' || $score === null) {
+                if (!in_array($component, $allowed, true)) {
+                    continue;
+                }
+
+                // A blank box is a cleared mark, not nothing: remove the stored
+                // row so the card and the broadsheet stop printing the old value.
+                if ($score === '' || $score === null) {
+                    $this->deleteScore($classSubject, $assignment, $student, $component);
                     continue;
                 }
 
@@ -475,8 +513,9 @@ class ResultEntryController extends AbstractController
                 if ($value === '') {
                     continue;
                 }
-                $this->upsertScore($classSubject, $assignment, $student, $component, $value);
-                $imported++;
+                if ($this->upsertScore($classSubject, $assignment, $student, $component, $value)) {
+                    $imported++;
+                }
             }
         }
 
@@ -778,8 +817,13 @@ class ResultEntryController extends AbstractController
         ]);
     }
 
-    private function upsertScore(ClassSubject $classSubject, SubjectTeacher $assignment, Student $student, string $component, string $score): void
+    private function upsertScore(ClassSubject $classSubject, SubjectTeacher $assignment, Student $student, string $component, string $score): bool
     {
+        $value = $this->cleanMark($score);
+        if ($value === null) {
+            return false;
+        }
+
         $existing = $this->em->getRepository(ResultComponentScore::class)->findOneBy([
             'student' => $student,
             'classSubject' => $classSubject,
@@ -796,10 +840,59 @@ class ResultEntryController extends AbstractController
             $existing->setCreatedAt(new \DateTimeImmutable());
         }
 
-        $existing->setScore((string) $this->cleanMark($score) ?? '0');
+        $existing->setScore((string) $value);
         $existing->setEnteredBy($this->getStaff());
         $existing->setUpdatedAt(new \DateTimeImmutable());
         $this->em->persist($existing);
+
+        return true;
+    }
+
+    /**
+     * Remove one component's saved mark for a pupil. A cleared box on the entry
+     * sheet is a deletion, not a request to store an empty string or a zero.
+     */
+    private function deleteScore(ClassSubject $classSubject, SubjectTeacher $assignment, Student $student, string $component): void
+    {
+        $existing = $this->em->getRepository(ResultComponentScore::class)->findOneBy([
+            'student' => $student,
+            'classSubject' => $classSubject,
+            'term' => $assignment->getTerm(),
+            'component' => $component,
+        ]);
+
+        if ($existing) {
+            $this->em->remove($existing);
+        }
+    }
+
+    /**
+     * Delete every mark for one class subject and term, together with its
+     * approval row, so the sheet starts again from nothing.
+     */
+    private function wipeSheet(ClassSubject $classSubject, Term $term): int
+    {
+        $scores = $this->em->getRepository(ResultComponentScore::class)->findBy([
+            'classSubject' => $classSubject,
+            'term' => $term,
+        ]);
+
+        foreach ($scores as $score) {
+            $this->em->remove($score);
+        }
+
+        $approval = $this->em->getRepository(ResultApproval::class)->findOneBy([
+            'classSubject' => $classSubject,
+            'term' => $term,
+        ]);
+
+        if ($approval) {
+            $this->em->remove($approval);
+        }
+
+        $this->em->flush();
+
+        return count($scores);
     }
 
     private function resolveComponents(array $scheme): array

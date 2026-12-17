@@ -1055,11 +1055,11 @@
     {# 🛡️ SCRIPTS BLOCK #}
     {% if app.user %}
     <script>
-        function staffPicker(staff) {
+        function staffPicker(staff, selectedId, selectedName) {
             return {
                 staff: staff || [],
-                query: '',
-                selected: null,
+                query: selectedName || '',
+                selected: selectedId ?? null,
                 open: false,
                 get filtered() {
                     const q = this.query.trim().toLowerCase();

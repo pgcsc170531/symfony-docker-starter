@@ -24,10 +24,10 @@
     {# CSV toolbar #}
     <div class="flex flex-wrap items-center gap-3 mb-4">
         <a href="{{ path('tenant_result_entry_template', {id: assignment.id}) }}"
-           class="bg-gray-100 border border-gray-300 text-gray-700 px-4 py-2 rounded-lg text-sm hover:bg-gray-200">
+           class="inline-flex min-h-[44px] items-center rounded-lg border border-ink-200 bg-ink-50 px-4 text-sm text-ink-700 hover:bg-ink-100">
             ⬇️ Download CSV Template
         </a>
-        <label class="bg-gray-100 border border-gray-300 text-gray-700 px-4 py-2 rounded-lg text-sm hover:bg-gray-200 cursor-pointer">
+        <label class="inline-flex min-h-[44px] cursor-pointer items-center rounded-lg border border-ink-200 bg-ink-50 px-4 text-sm text-ink-700 hover:bg-ink-100">
             ⬆️ Upload CSV
             <input type="file" accept=".csv,text/csv" class="hidden" @change="importCsv($event)">
         </label>
@@ -42,6 +42,17 @@
            class="inline-flex min-h-[44px] items-center bg-white border border-gray-300 text-gray-700 px-4 rounded-lg text-sm hover:bg-gray-100">
             🖨️ Print mark sheet
         </a>
+
+        {% if is_granted('ROLE_ADMIN') and scores is not empty %}
+            <form method="post" action="{{ path('tenant_result_entry_delete', {id: assignment.id}) }}"
+                  onsubmit="return confirm('Delete every saved mark on this sheet? The teacher starts from a blank sheet. This cannot be undone.');">
+                <input type="hidden" name="_token" value="{{ csrf }}">
+                <button type="submit"
+                        class="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-failed/40 bg-failed/5 px-4 text-sm font-semibold text-failed hover:border-failed">
+                    🗑️ Delete entry
+                </button>
+            </form>
+        {% endif %}
     </div>
 
     {# Locked banner #}
@@ -400,19 +411,19 @@ function resultEntry() {
         },
 
         async persist() {
-            // Only send pupils that actually have a mark. Sending the whole
-            // roster wrote a row of zeroes for every pupil on the sheet, which
-            // then read back as "scored 0 → F9" for children nobody had marked.
+            // Send the whole roster with blank boxes as null. A blank means "no
+            // mark", and the server deletes any saved row for it; turning a
+            // blank into 0 left a zero on the broadsheet, and filtering blank
+            // pupils out left the old mark untouched.
             const components = ['theory'];
             for (let i = 1; i <= this.scheme.ca_count; i++) components.push('ca' + i);
             if (this.scheme.exam_mode === 'dual') components.push('practical');
 
             const payload = this.students
-                .filter(s => this.hasScores(s))
                 .map(s => ({
                     student_id: s.id,
                     ...Object.fromEntries(components
-                        .map(c => [c, (s[c] === '' || s[c] === null || s[c] === undefined) ? 0 : s[c]]))
+                        .map(c => [c, (s[c] === '' || s[c] === null || s[c] === undefined) ? null : s[c]]))
                 }));
             const res = await fetch(this.$root.dataset.saveUrl, {
                 method: 'POST',

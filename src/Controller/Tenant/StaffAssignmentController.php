@@ -255,6 +255,16 @@ class StaffAssignmentController extends AbstractController
         return $staff;
     }
 
+    /** Look up an existing staff row without creating one. */
+    private function findStaff(?int $userId): ?Staff
+    {
+        if (!$userId) {
+            return null;
+        }
+
+        return $this->em->getRepository(Staff::class)->findOneBy(['user' => $userId]);
+    }
+
     #[Route('/subject-teacher', name: 'app_tenant_subject_teacher', methods: ['GET', 'POST'])]
     public function subjectTeacher(Request $request): Response
     {
@@ -380,7 +390,7 @@ class StaffAssignmentController extends AbstractController
                 ));
             }
 
-            return $this->redirectToRoute('app_tenant_subject_teacher');
+            return $this->redirectToRoute('app_tenant_subject_teacher', ['tab' => 'assigned']);
         }
 
         $q = trim((string) $request->query->get('q', ''));
@@ -407,29 +417,58 @@ class StaffAssignmentController extends AbstractController
         }
 
         /*
-         * Read back the way the assignment was written: one card per teacher per
-         * subject per term, with every class they take as a chip. One row per
-         * class would repeat the same teacher three times for one subject.
+         * One card per teacher per term — not one per class or per subject.
+         * A teacher who takes ten subjects in one arm is one assignment list,
+         * not ten cards repeating the same name; editing it should open one
+         * panel with every subject and class already ticked.
          */
         $rows = $qb->getQuery()->getResult();
         $groups = [];
         foreach ($rows as $row) {
             $key = sprintf(
-                '%d|%d|%d',
+                '%d|%d',
                 (int) $row->getStaff()?->getId(),
-                (int) $row->getSubject()?->getId(),
                 (int) $row->getTerm()?->getId()
             );
 
             $groups[$key] ??= [
                 'staff' => $row->getStaff(),
-                'subject' => $row->getSubject(),
                 'term' => $row->getTerm(),
+                'subjects' => [],
+                'classrooms' => [],
                 'rows' => [],
             ];
 
             $groups[$key]['rows'][] = $row;
+
+            if ($row->getSubject()) {
+                $groups[$key]['subjects'][(int) $row->getSubject()->getId()] = $row->getSubject();
+            }
+            if ($row->getClassroom()) {
+                $groups[$key]['classrooms'][(int) $row->getClassroom()->getId()] = $row->getClassroom();
+            }
         }
+
+        foreach ($groups as &$group) {
+            uasort($group['subjects'], static fn (Subject $a, Subject $b): int => strcasecmp(
+                (string) $a->getName(),
+                (string) $b->getName()
+            ));
+            uasort($group['classrooms'], static fn (Classroom $a, Classroom $b): int => strcasecmp(
+                (string) $a->getName(),
+                (string) $b->getName()
+            ));
+
+            $teacher = $group['staff']?->getUser();
+            $group['edit'] = [
+                'staff_id' => $teacher?->getId(),
+                'staff_name' => $teacher?->getFullName() ?: $teacher?->getEmail(),
+                'term_id' => $group['term']?->getId(),
+                'subjects' => array_keys($group['subjects']),
+                'classrooms' => array_keys($group['classrooms']),
+            ];
+        }
+        unset($group);
 
         // Pick list for the form: every class under its level, so "all the JSS 1
         // arms" is one glance instead of a scan of a flat list.
@@ -447,7 +486,145 @@ class StaffAssignmentController extends AbstractController
             'groups' => $groups,
             'assignmentCount' => count($rows),
             'q' => $q,
+            'tab' => $request->query->get('tab') === 'assigned' ? 'assigned' : 'assign',
         ]);
+    }
+
+    /**
+     * Edit one teacher's whole assignment for a term in one place: change the
+     * teacher or term, and add or drop subjects and classes. Saving reconciles
+     * every subject × class pair. Cancel closes the Alpine panel with no request.
+     */
+    #[Route('/subject-teacher/edit', name: 'app_tenant_subject_teacher_edit', methods: ['POST'])]
+    public function editSubjectTeacher(Request $request): Response
+    {
+        if (!$this->isCsrfTokenValid('subject_teacher_edit', (string) $request->request->get('_token'))) {
+            $this->addFlash('error', 'That form expired. Please try again.');
+
+            return $this->redirectToRoute('app_tenant_subject_teacher', ['tab' => 'assigned']);
+        }
+
+        $oldStaff = $this->findStaff((int) $request->request->get('old_staff'));
+        $oldTerm = $this->em->getRepository(Term::class)->find((int) $request->request->get('old_term'));
+
+        $newStaff = $this->resolveStaff((int) $request->request->get('staff'));
+        $newTerm = $this->em->getRepository(Term::class)->find((int) $request->request->get('term'));
+
+        $subjectIds = array_values(array_unique(array_map(
+            'intval',
+            array_filter((array) ($request->request->all()['subjects'] ?? []), 'is_scalar')
+        )));
+        $classroomIds = array_values(array_unique(array_map(
+            'intval',
+            array_filter((array) ($request->request->all()['classrooms'] ?? []), 'is_scalar')
+        )));
+
+        $subjects = $subjectIds === []
+            ? []
+            : $this->em->getRepository(Subject::class)->findBy(['id' => $subjectIds]);
+        $classrooms = $classroomIds === []
+            ? []
+            : $this->em->getRepository(Classroom::class)->findBy(['id' => $classroomIds]);
+
+        if (!$oldStaff || !$oldTerm || !$newStaff || !$newTerm || $subjects === [] || $classrooms === []) {
+            $this->addFlash('error', 'Choose a teacher, a term, at least one subject and at least one class.');
+
+            return $this->redirectToRoute('app_tenant_subject_teacher', ['tab' => 'assigned']);
+        }
+
+        // Desired pairs: every selected subject in every selected class.
+        $desired = [];
+        foreach ($subjects as $subject) {
+            foreach ($classrooms as $classroom) {
+                $desired[sprintf('%d|%d', (int) $subject->getId(), (int) $classroom->getId())] = [$subject, $classroom];
+            }
+        }
+
+        $repo = $this->em->getRepository(SubjectTeacher::class);
+        $oldRows = $repo->findBy(['staff' => $oldStaff, 'term' => $oldTerm]);
+
+        $sameGroup = $oldStaff->getId() === $newStaff->getId()
+            && $oldTerm->getId() === $newTerm->getId();
+
+        $created = 0;
+        $removed = 0;
+
+        if ($sameGroup) {
+            // Same teacher and term: keep row ids and only add or drop pairs.
+            $current = [];
+            foreach ($oldRows as $row) {
+                $current[sprintf('%d|%d', (int) $row->getSubject()?->getId(), (int) $row->getClassroom()?->getId())] = $row;
+            }
+
+            foreach ($desired as $key => [$subject, $classroom]) {
+                if (isset($current[$key])) {
+                    continue;
+                }
+
+                $assignment = new SubjectTeacher();
+                $assignment->setStaff($newStaff)
+                    ->setSubject($subject)
+                    ->setClassroom($classroom)
+                    ->setTerm($newTerm);
+                $this->em->persist($assignment);
+                ++$created;
+            }
+
+            foreach ($current as $key => $row) {
+                if (!isset($desired[$key])) {
+                    $this->em->remove($row);
+                    ++$removed;
+                }
+            }
+
+            $this->em->flush();
+        } else {
+            // Changing teacher or term: clear the old load, then create the new
+            // pairs, skipping any pair that already exists elsewhere.
+            foreach ($oldRows as $row) {
+                $this->em->remove($row);
+                ++$removed;
+            }
+            if ($oldRows !== []) {
+                $this->em->flush();
+            }
+
+            $existing = [];
+            foreach ($repo->findBy(['staff' => $newStaff, 'term' => $newTerm]) as $row) {
+                $existing[sprintf('%d|%d', (int) $row->getSubject()?->getId(), (int) $row->getClassroom()?->getId())] = true;
+            }
+
+            foreach ($desired as $key => [$subject, $classroom]) {
+                if (isset($existing[$key])) {
+                    continue;
+                }
+
+                $assignment = new SubjectTeacher();
+                $assignment->setStaff($newStaff)
+                    ->setSubject($subject)
+                    ->setClassroom($classroom)
+                    ->setTerm($newTerm);
+                $this->em->persist($assignment);
+                $existing[$key] = true;
+                ++$created;
+            }
+
+            $this->em->flush();
+        }
+
+        $teacherName = $newStaff->getUser()?->getFullName() ?: $newStaff->getUser()?->getEmail() ?: 'The teacher';
+        $this->addFlash('success', sprintf(
+            '%s — %s updated: %d subject%s × %d class%s = %d assignment%s (%d added, %d removed).',
+            $teacherName,
+            (string) $newTerm->getName(),
+            count($subjects), count($subjects) === 1 ? '' : 's',
+            count($classrooms), count($classrooms) === 1 ? '' : 'es',
+            count($desired), count($desired) === 1 ? '' : 's',
+            $created,
+            $removed
+        ));
+
+        return $this->redirectToRoute('app_tenant_subject_teacher', ['tab' => 'assigned']);
     }
 
     #[Route('/subject-teacher/{id}/remove', name: 'app_tenant_subject_teacher_remove', methods: ['POST'])]
@@ -459,7 +636,7 @@ class StaffAssignmentController extends AbstractController
             $this->addFlash('success', 'Assignment removed.');
         }
 
-        return $this->redirectToRoute('app_tenant_subject_teacher');
+        return $this->redirectToRoute('app_tenant_subject_teacher', ['tab' => 'assigned']);
     }
 
     private function subjectGroups(): array

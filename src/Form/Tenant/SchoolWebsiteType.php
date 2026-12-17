@@ -4,6 +4,7 @@
 namespace App\Form\Tenant;
 
 use App\Entity\Tenant\School;
+use App\Service\Wording\LearnerWording;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
@@ -21,6 +22,10 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
 
 class SchoolWebsiteType extends AbstractType
 {
+    public function __construct(private readonly LearnerWording $wording)
+    {
+    }
+
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
         $builder
@@ -102,7 +107,7 @@ class SchoolWebsiteType extends AbstractType
                 'help' => 'One per line, as “Title: what it means”. These are your words, shown on the About page.',
             ])
             ->add('showStudentCount', CheckboxType::class, [
-                'label' => 'Show the number of pupils enrolled on the home page',
+                'label' => 'Show the number of ' . $this->wording->plural() . ' enrolled on the home page',
                 'required' => false,
             ])
             ->add('mapEmbedUrl', TextareaType::class, [

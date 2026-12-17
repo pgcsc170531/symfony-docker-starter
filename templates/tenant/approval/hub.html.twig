@@ -214,6 +214,8 @@
             The school owner (Super Admin) and any administrator can open a submitted or released sheet here;
             no staff profile or assignment is needed. Unlock resets the form-teacher, HOD and release decisions
             for that sheet and puts the marks back in draft, so the subject teacher can edit them again.
+            Delete entry removes every saved mark and the approval row for that sheet, so the teacher starts
+            again from a blank sheet — use it when the entry itself is wrong, not merely locked.
             The reason is not recorded — use the HOD’s <strong>Reject</strong> when you want the teacher told what to fix.
         </p>
         <div class="mb-8 relative overflow-x-auto rounded-lg bg-white shadow">
@@ -243,13 +245,23 @@
                                 </td>
                             {% endfor %}
                             <td class="p-2">
-                                <form method="post" action="{{ path('tenant_approval_unlock', {id: approval.id}) }}">
-                                    <input type="hidden" name="_token" value="{{ csrf_token('approval_action') }}">
-                                    <button type="submit"
-                                            class="min-h-[44px] rounded border border-gray-300 px-3 text-xs font-bold text-gray-700 hover:border-failed hover:text-failed">
-                                        Unlock
-                                    </button>
-                                </form>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <form method="post" action="{{ path('tenant_approval_unlock', {id: approval.id}) }}">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('approval_action') }}">
+                                        <button type="submit"
+                                                class="min-h-[44px] rounded border border-gray-300 px-3 text-xs font-bold text-gray-700 hover:border-failed hover:text-failed">
+                                            Unlock
+                                        </button>
+                                    </form>
+                                    <form method="post" action="{{ path('tenant_approval_delete', {id: approval.id}) }}"
+                                          onsubmit="return confirm('Delete every saved mark for {{ approval.classSubject.subject.name|default('this subject')|e('js') }} — {{ approval.classSubject.classroom.name|default('this class')|e('js') }}? This cannot be undone.');">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('approval_action') }}">
+                                        <button type="submit"
+                                                class="min-h-[44px] rounded border border-failed/40 px-3 text-xs font-bold text-failed hover:border-failed hover:bg-failed/5">
+                                            Delete entry
+                                        </button>
+                                    </form>
+                                </div>
                             </td>
                         </tr>
                     {% endfor %}

@@ -928,6 +928,16 @@ class SubscriptionController extends AbstractController
         $user = $this->getUser();
         $tenantSchool = $user->getSchool();
 
+        // Older staff accounts may carry no school link. The tenant database has
+        // one School row — use it instead of refusing an equal Super Admin.
+        if (!$tenantSchool) {
+            $tenantSchool = $doctrine->getManager()->getRepository(TenantSchool::class)->findOneBy([]);
+            if ($tenantSchool) {
+                $user->setSchool($tenantSchool);
+                $doctrine->getManager()->flush();
+            }
+        }
+
         if (!$tenantSchool) throw $this->createAccessDeniedException();
 
         // ---------------------------------------------------------

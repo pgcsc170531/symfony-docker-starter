@@ -414,6 +414,47 @@ class ApprovalController extends AbstractController
         return $this->redirectToRoute('tenant_approval_hub');
     }
 
+    /**
+     * Delete a result entry outright: every saved mark for the subject and term
+     * plus the approval row. Administrators only — unlock re-opens a sheet, this
+     * throws a wrong one away.
+     */
+    #[Route('/{id}/delete', name: 'tenant_approval_delete', methods: ['POST'])]
+    public function delete(ResultApproval $approval, Request $request): Response
+    {
+        $this->assertCsrf($request);
+
+        if (!$this->isGranted('ROLE_ADMIN')) {
+            throw $this->createAccessDeniedException('Only an administrator can delete a result entry.');
+        }
+
+        $classSubject = $approval->getClassSubject();
+        $term = $approval->getTerm();
+
+        $scores = $classSubject && $term
+            ? $this->em->getRepository(ResultComponentScore::class)->findBy([
+                'classSubject' => $classSubject,
+                'term' => $term,
+            ])
+            : [];
+
+        foreach ($scores as $score) {
+            $this->em->remove($score);
+        }
+
+        $this->em->remove($approval);
+        $this->em->flush();
+
+        $this->addFlash('success', sprintf(
+            'Result entry deleted for %s — %s (%s). The subject teacher starts from a blank sheet.',
+            $classSubject?->getSubject()?->getName() ?? 'Subject',
+            $classSubject?->getClassroom()?->getName() ?? 'class',
+            $term?->getName() ?? 'term'
+        ));
+
+        return $this->redirectToRoute('tenant_approval_hub');
+    }
+
     private function resetScoresToDraft(ResultApproval $approval): void
     {
         $scores = $this->em->getRepository(ResultComponentScore::class)->findBy([

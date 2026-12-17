@@ -39,7 +39,7 @@ final class ReportCardSettingsType extends AbstractType
                 'label' => 'Where a position may be printed',
                 'choices' => ReportCardPresentation::positionModes(),
                 'help' => 'Only used while "Show position in class" is on. Schools that do not publish a rank '
-                    . 'for their youngest pupils can hide it by class level.',
+                    . 'for their youngest children can hide it by class level.',
             ])
             ->add('reportAttendanceMode', ChoiceType::class, [
                 'label' => 'Attendance on the card',

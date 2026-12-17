@@ -55,7 +55,11 @@ class CreateTenantUserCommand extends Command
         $user = new User();
         $user->setEmail($email);
         $user->setFullName(ucfirst($roleInput) . " User");
-        $user->setRoles([$role]);
+        $user->setRoles(User::staffRoles($role));
+        $school = $this->em->getRepository(\App\Entity\Tenant\School::class)->findOneBy([]);
+        if ($school !== null) {
+            $user->setSchool($school);
+        }
 
         // Hash the password
         $hashedPassword = $this->passwordHasher->hashPassword($user, $password);

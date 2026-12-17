@@ -31,6 +31,17 @@
         Read-only — marks can only be changed by the subject teacher
     </p>
 
+    {% if is_granted('ROLE_ADMIN') and approval %}
+        <form method="post" action="{{ path('tenant_approval_delete', {id: approval.id}) }}" class="mt-3"
+              onsubmit="return confirm('Delete every saved mark for {{ classSubject.subject.name|e('js') }} — {{ classSubject.classroom.name|e('js') }}? This cannot be undone.');">
+            <input type="hidden" name="_token" value="{{ csrf_token('approval_action') }}">
+            <button type="submit"
+                    class="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-failed/40 bg-failed/5 px-4 text-sm font-semibold text-failed hover:border-failed sm:w-auto">
+                🗑️ Delete entry
+            </button>
+        </form>
+    {% endif %}
+
     {% if not submitted %}
         <div class="mt-4 rounded-lg border border-pending/40 bg-pending/5 p-3 text-sm" role="alert">
             <span class="font-bold text-pending">Nothing submitted yet.</span>

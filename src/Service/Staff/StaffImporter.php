@@ -3,6 +3,7 @@
 namespace App\Service\Staff;
 
 use App\Entity\Tenant\Guardian;
+use App\Entity\Tenant\School;
 use App\Entity\Tenant\Staff;
 use App\Entity\Tenant\User;
 use App\Service\Import\TextEncoding;
@@ -121,6 +122,20 @@ final class StaffImporter
     private function read($handle): StaffImportResult
     {
         $result = new StaffImportResult();
+
+        // The tenant's single School row, attached to every account this import
+        // creates or promotes: screens such as settings, subscription and wallet
+        // read $user->getSchool(). Reset after em->clear() so it stays managed.
+        $school = null;
+        $attachSchool = function (User $user) use (&$school): void {
+            if ($user->getSchool() !== null) {
+                return;
+            }
+            $school ??= $this->em->getRepository(School::class)->findOneBy([]);
+            if ($school !== null) {
+                $user->setSchool($school);
+            }
+        };
 
         // One hash for every row: argon2/bcrypt per row is what makes a large
         // import crawl. Every imported account shares this identical hash, and
@@ -258,10 +273,8 @@ final class StaffImporter
                         ->setEmployeeNumber($this->trimTo($data['employee_number'] ?? null, 50))
                         ->setTitle(self::titleFor($jobTitle, $role));
 
-                    $existing->setRoles(array_values(array_unique(array_filter(
-                        array_merge($existing->getRoles(), [$role, 'ROLE_PARENT']),
-                        static fn (string $r): bool => $r !== 'ROLE_USER'
-                    ))));
+                    $existing->setRoles(User::staffRoles($role, array_merge($existing->getRoles(), ['ROLE_PARENT'])));
+                    $attachSchool($existing);
 
                     $this->em->persist($staff);
                     ++$result->promoted;
@@ -281,7 +294,8 @@ final class StaffImporter
             $user = new User();
             $user->setFullName($name);
             $user->setEmail($email);
-            $user->setRoles([$role]);
+            $user->setRoles(User::staffRoles($role));
+            $attachSchool($user);
             $user->setPassword($defaultHash);
             // They were handed a password they did not choose.
             $user->setMustChangePassword(true);
@@ -323,7 +337,7 @@ final class StaffImporter
                 // The login is now two things at once: this person works here
                 // and is a parent here. Both roles are stored; which portal
                 // they open is chosen at sign-in.
-                $user->setRoles([$role, 'ROLE_PARENT']);
+                $user->setRoles(User::staffRoles($role, ['ROLE_PARENT']));
                 ++$result->linked;
             }
 
@@ -337,6 +351,7 @@ final class StaffImporter
                 $this->em->flush();
                 $this->em->clear();
                 $pending = 0;
+                $school = null;
             }
         }
 

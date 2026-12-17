@@ -189,7 +189,7 @@ class TenantProvisioner
                 $user = new User();
                 $user->setEmail($principalEmail);
                 $user->setFullName($principalName ?: $schoolName . ' Owner');
-                $user->setRoles([User::ROLE_TENANT_SUPER_ADMIN, User::ROLE_ADMIN, 'ROLE_BURSAR']);
+                $user->setRoles(User::SUPER_ADMIN_ROLES);
                 $user->setSchool($school);
                 $user->setPassword($this->passwordHasher->hashPassword(
                     $user,

@@ -38,6 +38,46 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
      */
     public const ROLE_TENANT_SUPER_ADMIN = 'ROLE_TENANT_SUPER_ADMIN';
 
+    /**
+     * The stored role set the account created when the school opened carries.
+     *
+     * The extra ROLE_ADMIN and ROLE_BURSAR entries are deliberate: parts of the
+     * app test the stored roles directly with in_array() rather than through the
+     * role hierarchy (for example FeeReportNotifier), so every Super Admin must
+     * hold the same set as the first account — not only the single role name.
+     */
+    public const SUPER_ADMIN_ROLES = [
+        self::ROLE_TENANT_SUPER_ADMIN,
+        self::ROLE_ADMIN,
+        'ROLE_BURSAR',
+    ];
+
+    /**
+     * The stored role list for one staff seat.
+     *
+     * Super Admin expands to {@see self::SUPER_ADMIN_ROLES}; every other seat
+     * stores just its own role. ROLE_PARENT (this person also has children
+     * here) and ROLE_HOD (an assignment, not a job title) survive a change of
+     * staff seat when they were already held.
+     *
+     * @param list<string> $existing roles the account currently holds
+     * @return list<string>
+     */
+    public static function staffRoles(string $role, array $existing = []): array
+    {
+        $roles = $role === self::ROLE_TENANT_SUPER_ADMIN
+            ? self::SUPER_ADMIN_ROLES
+            : [$role];
+
+        foreach (['ROLE_PARENT', self::ROLE_HOD] as $extra) {
+            if (in_array($extra, $existing, true)) {
+                $roles[] = $extra;
+            }
+        }
+
+        return array_values(array_unique($roles));
+    }
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]

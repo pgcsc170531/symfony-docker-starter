@@ -33,7 +33,19 @@ class SettingsController extends AbstractController
         /** @var \App\Entity\Tenant\User $user */
         $user = $this->getUser();
         
-        $tenant = $user->getTenant(); 
+        $tenant = $user->getTenant();
+
+        // A staff Super Admin added later may predate the school link. The tenant
+        // database has one school_settings row — use it instead of inventing a
+        // second "My Default School" profile for the same school.
+        if (!$tenant) {
+            $tenant = $em->getRepository(\App\Entity\Tenant\School::class)->findOneBy([]);
+            if ($tenant) {
+                $user->setSchool($tenant);
+                $em->persist($user);
+                $em->flush();
+            }
+        }
 
         if (!$tenant) {
             $tenant = new \App\Entity\Tenant\School();
