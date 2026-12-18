@@ -8,6 +8,7 @@ use App\Entity\Tenant\Enrollment;
 use App\Entity\Tenant\GradingScale;
 use App\Entity\Tenant\Student;
 use App\Entity\Tenant\Term;
+use App\Service\Subjects\PupilSubjects;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -27,6 +28,7 @@ final class SchoolPerformanceBuilder
     public function __construct(
         private EntityManagerInterface $em,
         private AssessmentSchemeResolver $schemes,
+        private PupilSubjects $pupils,
     ) {
     }
 
@@ -65,17 +67,18 @@ final class SchoolPerformanceBuilder
             $csId = (int) $classSubject->getId();
             $classroomIdValue = (int) $classroom->getId();
             $roster = $rosters[$classroomIdValue] ?? [];
+            $takerIds = $this->takerIds($classSubject, $roster);
             $max = $this->schemes->maximum($this->schemes->resolve($classroom, $classSubject, $term));
             $maxByClassSubject[$csId] = $max;
 
-            $expectedEntries += count($roster);
+            $expectedEntries += count($takerIds);
             $entered = 0;
             $sum = 0.0;
             $pass = 0;
             $credit = 0;
             $distinction = 0;
 
-            foreach ($roster as $studentId) {
+            foreach (array_keys($takerIds) as $studentId) {
                 $total = $scores[$csId][$studentId] ?? null;
                 if ($total === null || $max <= 0) {
                     continue;
@@ -127,8 +130,14 @@ final class SchoolPerformanceBuilder
         }
 
         $classSubjectsByClassroom = [];
+        $takersByClassSubject = [];
         foreach ($classSubjects as $classSubject) {
-            $classSubjectsByClassroom[(int) $classSubject->getClassroom()?->getId()][] = $classSubject;
+            $classroomIdValue = (int) $classSubject->getClassroom()?->getId();
+            $classSubjectsByClassroom[$classroomIdValue][] = $classSubject;
+            $takersByClassSubject[(int) $classSubject->getId()] = $this->takerIds(
+                $classSubject,
+                $rosters[$classroomIdValue] ?? []
+            );
         }
 
         $pupilPercentages = [];
@@ -146,6 +155,13 @@ final class SchoolPerformanceBuilder
 
             foreach ($classSubjectsByClassroom[$classroomIdValue] ?? [] as $classSubject) {
                 $csId = (int) $classSubject->getId();
+
+                // Subjects the pupil does not take never enter their average or
+                // credit counts, even if a stray score row exists for them.
+                if (!isset($takersByClassSubject[$csId][$studentId])) {
+                    continue;
+                }
+
                 $name = (string) $classSubject->getSubject()?->getName();
                 $isEnglish = stripos($name, 'English') !== false;
                 $isMath = stripos($name, 'Mathematics') !== false || stripos($name, 'Maths') !== false;
@@ -257,6 +273,31 @@ final class SchoolPerformanceBuilder
     // ──────────────────────────────────────────────────────────────────
     //  Data loading
     // ──────────────────────────────────────────────────────────────────
+
+    /**
+     * Student ids that actually take one class subject, within its class roster.
+     * Electives are opt-in; core subjects exclude only exempted pupils.
+     *
+     * @param list<int> $roster
+     * @return array<int, true>
+     */
+    private function takerIds(ClassSubject $classSubject, array $roster): array
+    {
+        if ($classSubject->isElective()) {
+            return $this->pupils->takerIds($classSubject);
+        }
+
+        $exempt = $this->pupils->exemptIdsFor($classSubject);
+        $ids = [];
+        foreach ($roster as $studentId) {
+            $id = (int) $studentId;
+            if (!isset($exempt[$id])) {
+                $ids[$id] = true;
+            }
+        }
+
+        return $ids;
+    }
 
     /** @return list<ClassSubject> */
     private function classSubjects(Term $term, ?int $yearGroupId, ?int $classroomId): array

@@ -66,6 +66,7 @@
                                 <span class="block break-words text-sm font-semibold text-ink-900">{{ student.fullName }}</span>
                                 <span class="block text-xs text-ink-500">
                                     {{ student.admissionNumber ?: '—' }}
+                                    · takes {{ subjectCounts[student.id] ?? 0 }} of {{ classSubjectCount }} subjects
                                     {% if not takes %}<span class="font-semibold text-pending">· does not take this subject</span>{% endif %}
                                 </span>
                             </span>

@@ -3,6 +3,7 @@
 namespace App\Controller\Tenant;
 
 use App\Entity\Tenant\Student;
+use App\Entity\Tenant\ClassSubject;
 use App\Entity\Tenant\Enrollment; 
 use App\Entity\Tenant\Invoice; 
 use App\Entity\Tenant\Guardian; 
@@ -132,7 +133,7 @@ class StudentController extends AbstractController
     }
 
   #[Route('/{id}/profile', name: 'app_tenant_student_profile', methods: ['GET'])]
-    public function profile(Student $student, EntityManagerInterface $em): Response
+    public function profile(Student $student, EntityManagerInterface $em, PupilSubjects $pupils): Response
     {
         // 1. Fetch Enrollment
         $currentEnrollment = $em->getRepository(Enrollment::class)->findOneBy(
@@ -190,6 +191,21 @@ class StudentController extends AbstractController
             $hasCurrentTermFee = $currentFeeInvoice !== null;
         }
 
+        // What this pupil actually takes — the same list the report card averages,
+        // so a pupil who drops an elective is not counted against the whole arm.
+        $classroom = $student->getCurrentClass() ?? $student->getCurrentClassroom();
+        $session = $activeTerm?->getSession();
+        $subjectsTaken = [];
+        $totalSubjects = 0;
+
+        if ($classroom !== null && $session !== null) {
+            $totalSubjects = count($em->getRepository(ClassSubject::class)->findBy([
+                'classroom' => $classroom,
+                'session' => $session,
+            ]));
+            $subjectsTaken = $pupils->subjectsFor($student, $classroom, $session);
+        }
+
         return $this->render('tenant/student/profile.html.twig', [
             'student' => $student,
             'enrollment' => $currentEnrollment,
@@ -198,7 +214,9 @@ class StudentController extends AbstractController
             'recentInvoices' => $recentInvoices,
             'totalBalance' => $totalBalance, 
             'activeTerm' => $activeTerm,             // 🟢 Pass to Twig
-            'hasCurrentTermFee' => $hasCurrentTermFee // 🟢 Pass to Twig
+            'hasCurrentTermFee' => $hasCurrentTermFee, // 🟢 Pass to Twig
+            'subjectsTaken' => $subjectsTaken,
+            'totalSubjects' => $totalSubjects,
         ]);
     }
 

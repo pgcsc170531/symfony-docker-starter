@@ -128,28 +128,30 @@ final class PupilSubjects
      */
     public function takerIds(ClassSubject $classSubject, array $roster = []): array
     {
-        $exempt = $this->exemptIdsFor($classSubject);
-
-        if ($classSubject->isElective()) {
-            $ids = [];
-            foreach ($this->em->getRepository(StudentSubject::class)->findBy(['classSubject' => $classSubject]) as $row) {
-                $id = (int) $row->getStudent()?->getId();
-                if ($id > 0 && !isset($exempt[$id])) {
-                    $ids[$id] = true;
-                }
-            }
-
-            return $ids;
-        }
-
         $classroom = $classSubject->getClassroom();
         if ($classroom === null) {
             return [];
         }
 
+        $exempt = $this->exemptIdsFor($classSubject);
+
+        // Always stay inside the arm's current roster: an old opt-in row left behind
+        // when a pupil changed class must not count as a taker here.
         $ids = [];
         foreach ($roster !== [] ? $roster : $this->roster($classroom) as $student) {
             $ids[(int) $student->getId()] = true;
+        }
+
+        if ($classSubject->isElective()) {
+            $optedIn = [];
+            foreach ($this->em->getRepository(StudentSubject::class)->findBy(['classSubject' => $classSubject]) as $row) {
+                $id = (int) $row->getStudent()?->getId();
+                if ($id > 0) {
+                    $optedIn[$id] = true;
+                }
+            }
+
+            $ids = array_intersect_key($ids, $optedIn);
         }
 
         foreach (array_keys($exempt) as $studentId) {
@@ -161,19 +163,26 @@ final class PupilSubjects
 
     /**
      * The subjects this pupil is examined on, for a report card, a transcript or a
-     * trend strip.
+     * trend strip. When a session is given, only that session's class subjects
+     * count — a classroom reused in a later year must not hand the pupil last
+     * year's subject list.
      *
      * @return list<ClassSubject>
      */
-    public function subjectsFor(Student $student, Classroom $classroom): array
+    public function subjectsFor(Student $student, Classroom $classroom, ?Session $session = null): array
     {
         /** @var list<ClassSubject> $classSubjects */
         $classSubjects = $this->em->getRepository(ClassSubject::class)->findBy(['classroom' => $classroom]);
         $optedIn = $this->optedInIds($student);
         $exempt = $this->exemptIds($student, $classroom);
+        $sessionId = $session?->getId();
 
         $subjects = [];
         foreach ($classSubjects as $classSubject) {
+            if ($sessionId !== null && $classSubject->getSession()?->getId() !== $sessionId) {
+                continue;
+            }
+
             $id = (int) $classSubject->getId();
 
             if ($classSubject->isElective() && !isset($optedIn[$id])) {

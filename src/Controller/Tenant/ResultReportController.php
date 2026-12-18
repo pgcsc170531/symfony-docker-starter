@@ -431,6 +431,14 @@ class ResultReportController extends AbstractController
 
             foreach ($classSubjects as $cs) {
                 $csId = (int) $cs->getId();
+
+                // A pupil who does not take this subject is not averaged on it,
+                // whatever stale mark row might still be in the table.
+                if (!isset($takers[$csId][$sid])) {
+                    $subjects[$csId] = null;
+                    continue;
+                }
+
                 $entry = $scores[$csId][$sid] ?? null;
 
                 if ($entry === null) {
@@ -1623,16 +1631,18 @@ class ResultReportController extends AbstractController
             'term' => $term,
         ]);
 
-        // A pupil the form teacher unticked is not in this subject's figures: no
-        // count, no average, no grade distribution. Stale marks stay in the table
-        // but never reach a sheet or a board.
-        $exempt = $this->pupils->exemptIdsFor($classSubject);
+        // A pupil who does not take this subject — unticked (exempt) or an
+        // elective they never opted into — is not in this subject's figures: no
+        // count, no average, no grade distribution. Stale marks stay in the
+        // table but never reach a sheet or a board.
+        $classroom = $classSubject->getClassroom();
+        $takerIds = $classroom !== null ? $this->pupils->takerIds($classSubject) : [];
 
         $byStudent = [];
         foreach ($rows as $row) {
             $sid = (int) $row->getStudent()->getId();
 
-            if (isset($exempt[$sid])) {
+            if ($classroom !== null && !isset($takerIds[$sid])) {
                 continue;
             }
 

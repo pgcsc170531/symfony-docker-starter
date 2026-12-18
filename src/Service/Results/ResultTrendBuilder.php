@@ -55,10 +55,7 @@ final class ResultTrendBuilder
             return $empty;
         }
 
-        $classSubjects = array_values(array_filter(
-            $this->pupils->subjectsFor($student, $classroom),
-            static fn (ClassSubject $classSubject): bool => $classSubject->getSession()?->getId() === $session->getId()
-        ));
+        $classSubjects = $this->pupils->subjectsFor($student, $classroom, $session);
 
         $scores = $this->scores($student, $classroom, $terms);
         $grading = $this->gradingScale();

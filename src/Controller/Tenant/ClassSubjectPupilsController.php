@@ -112,11 +112,30 @@ final class ClassSubjectPupilsController extends AbstractController
             $state[(int) $student->getId()] = $pupils->takes($student, $classSubject);
         }
 
+        // How many subjects each pupil takes in this class this session — the
+        // denominator their average and report card use. Seeing the count beside
+        // each name makes an exemption visible before it silently changes a result.
+        $classSubjects = $em->getRepository(ClassSubject::class)->findBy([
+            'classroom' => $classroom,
+            'session' => $classSubject->getSession(),
+        ]);
+        $subjectCounts = [];
+        foreach ($roster as $student) {
+            $subjectCounts[(int) $student->getId()] = 0;
+        }
+        foreach ($classSubjects as $cs) {
+            foreach (array_keys($pupils->takerIds($cs, $roster)) as $sid) {
+                $subjectCounts[(int) $sid] = ($subjectCounts[(int) $sid] ?? 0) + 1;
+            }
+        }
+
         return $this->render('tenant/class_subject/pupils.html.twig', [
             'classSubject' => $classSubject,
             'classroom' => $classroom,
             'roster' => $roster,
             'state' => $state,
+            'subjectCounts' => $subjectCounts,
+            'classSubjectCount' => count($classSubjects),
             'takers' => count(array_filter($state)),
         ]);
     }

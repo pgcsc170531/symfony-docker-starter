@@ -62,7 +62,7 @@ final class ResultSheetBuilder
         $school = $this->em->getRepository(School::class)->findOneBy([]);
         $grading = $this->gradingScale();
 
-        $classSubjects = $this->pupils->subjectsFor($student, $classroom);
+        $classSubjects = $this->pupils->subjectsFor($student, $classroom, $term->getSession());
 
         $rosterStudents = $this->pupils->roster($classroom);
         $roster = array_map(static fn (Student $pupil): int => (int) $pupil->getId(), $rosterStudents);
