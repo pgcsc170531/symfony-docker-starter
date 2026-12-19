@@ -111,6 +111,12 @@ docker compose up -d --force-recreate
 3. Landlord → Settings → Payments shows the key as `live` (or the key is in
    `.env.local`), and the webhook URL points at the public domain.
 4. Landlord → Settings → Email sends a test message.
+5. Uploads persist across recreates: the `php` service mounts `./:/app:rw`, so
+   `/app/public/uploads` is the host's `/root/projects/public/uploads`. Confirm
+   with `docker inspect $(docker compose ps -q php) --format '{{json .Mounts}}'`.
+   If the mount is missing, runtime uploads exist only inside the container and
+   vanish on every `--force-recreate`; add the mount and copy any files out with
+   `docker cp $(docker compose ps -q php):/app/public/uploads/. public/uploads/`.
 
 **Never** paste a key into a chat, an issue, a screenshot or a commit — if it has
 been, rotate it at the provider first and update the secret.

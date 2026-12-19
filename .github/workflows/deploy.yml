@@ -125,6 +125,28 @@ jobs:
               echo "Synced from image: ${{ secrets.DOCKERHUB_USERNAME }}/edus-saas:latest"
             fi
 
+            # ── Preserve uploaded files across the recreate ────────────────────
+            # Runtime uploads live under public/uploads and are gitignored, so
+            # the image built from a clean checkout never contains them. With
+            # `./:/app` mounted they live on this host; if the server's
+            # compose.yaml lacks that mount they exist only inside the old
+            # container, and `--force-recreate` below wipes them. Stage them on
+            # the host first, then restore them if no persistent mount is found.
+            mkdir -p public/uploads/applications public/uploads/hero public/uploads/logos public/uploads/proofs public/uploads/receipts public/uploads/signatures public/uploads/students public/uploads/watermarks public/uploads/wallet_proofs \
+              || echo "uploads: could not create host directories"
+            UPLOAD_MOUNTS='^/app$|^/app/public/uploads$'
+            OLD_PHP=$(docker compose ps -aq php 2>/dev/null | head -n 1 || true)
+            if [ -n "$OLD_PHP" ]; then
+              OLD_MOUNTS=$(docker inspect "$OLD_PHP" --format '{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}' 2>/dev/null || true)
+              if printf '%s\n' "$OLD_MOUNTS" | grep -Eq "$UPLOAD_MOUNTS"; then
+                echo "uploads: persistent mount detected"
+              else
+                echo "uploads: no persistent mount - backing up from container to host"
+                docker cp "$OLD_PHP:/app/public/uploads/." public/uploads/ 2>/dev/null \
+                  || echo "uploads: nothing to back up"
+              fi
+            fi
+
             # Bring the application up WITHOUT its dependencies.
             #
             # `--no-deps` is deliberate: this host also runs Azuracast, which
@@ -134,6 +156,20 @@ jobs:
             # portal went down that way on 2026-11-08. A dev inbox must never be
             # able to take the school offline.
             TERMII_API_KEY=$TERMII_API_KEY docker compose up -d --force-recreate --no-deps php database phpmyadmin
+
+            # Restore uploads into the fresh container when the server compose
+            # file has no persistent mount, and make the misconfiguration loud.
+            NEW_PHP=$(docker compose ps -q php 2>/dev/null || true)
+            if [ -n "$NEW_PHP" ]; then
+              NEW_MOUNTS=$(docker inspect "$NEW_PHP" --format '{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}' 2>/dev/null || true)
+              if printf '%s\n' "$NEW_MOUNTS" | grep -Eq "$UPLOAD_MOUNTS"; then
+                echo "uploads: serving persistent host directory"
+              else
+                echo "⚠ uploads are NOT on a persistent mount - add '- ./:/app:rw' to the php service in /root/projects/compose.yaml. Restoring existing files into this container for now."
+                docker cp public/uploads/. "$NEW_PHP:/app/public/uploads/" 2>/dev/null \
+                  || echo "uploads: restore skipped"
+              fi
+            fi
 
             # Try the mailer too, but never fail the deploy over it: real mail
             # goes through MAILER_DSN (Brevo), set in .env.local above.
