@@ -1,0 +1,164 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Income statement{% endblock %}
+
+{#
+    The day book: every receipt and every payment out, grouped by day.
+    Money in names the pupil (name · admission no. · class), the invoice and the
+    channel. Money out names the sub-head (expense category), the description,
+    the payee and the method. Advance draws are not rows — the cash came in when
+    the advance was recorded.
+#}
+{% block body %}
+<div class="px-4 py-4 sm:px-6 sm:py-6">
+
+    {# ── Header ──────────────────────────────────────────────────────────── #}
+    <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div class="min-w-0">
+            <h1 class="text-xl font-black tracking-tight text-ink-900 sm:text-2xl">Income statement</h1>
+            <p class="mt-1 text-sm text-ink-600">
+                {{ from|date('j M Y') }} &ndash; {{ to|date('j M Y') }}
+            </p>
+        </div>
+        <div class="flex flex-wrap gap-2 no-print">
+            <a href="{{ path('app_tenant_report_income_statement_csv', {from: from|date('Y-m-d'), to: to|date('Y-m-d')}) }}"
+               class="inline-flex min-h-[44px] items-center rounded-lg border border-ink-300 px-4 text-sm font-semibold text-ink-700 hover:border-accent-400 hover:text-accent-700">
+                Export CSV
+            </a>
+            <button type="button" onclick="window.print()"
+                    class="inline-flex min-h-[44px] items-center rounded-lg border border-ink-300 px-4 text-sm font-semibold text-ink-700 hover:border-accent-400 hover:text-accent-700">
+                Print
+            </button>
+        </div>
+    </div>
+
+    {# ── Period + quick chips ────────────────────────────────────────────── #}
+    <form method="get" action="{{ path('app_tenant_report_income_statement') }}"
+          class="no-print mb-4 rounded-xl border border-ink-200 bg-white p-4">
+        <div class="grid grid-cols-2 gap-3">
+            <div class="min-w-0">
+                <label for="from" class="mb-1 block text-xs font-semibold uppercase tracking-wide text-ink-500">From</label>
+                <input type="date" id="from" name="from" value="{{ from|date('Y-m-d') }}"
+                       class="min-h-[44px] w-full min-w-0 max-w-full rounded-lg border border-ink-300 px-3 text-base text-ink-900 focus:border-accent-500 focus:ring-accent-500">
+            </div>
+            <div class="min-w-0">
+                <label for="to" class="mb-1 block text-xs font-semibold uppercase tracking-wide text-ink-500">To</label>
+                <input type="date" id="to" name="to" value="{{ to|date('Y-m-d') }}"
+                       class="min-h-[44px] w-full min-w-0 max-w-full rounded-lg border border-ink-300 px-3 text-base text-ink-900 focus:border-accent-500 focus:ring-accent-500">
+            </div>
+        </div>
+        <button type="submit"
+                class="mt-3 inline-flex min-h-[44px] w-full items-center justify-center rounded-lg bg-accent-600 px-5 text-sm font-semibold text-white hover:bg-accent-700 sm:w-auto">
+            Show this period
+        </button>
+
+        <div class="mt-3 flex flex-wrap gap-2">
+            {% for range in quick %}
+                {% set active = from|date('Y-m-d') == range.from and to|date('Y-m-d') == range.to %}
+                <a href="{{ path('app_tenant_report_income_statement', {from: range.from, to: range.to}) }}"
+                   class="inline-flex min-h-[44px] items-center rounded-lg border px-3 text-xs font-semibold {{ active ? 'border-accent-300 bg-accent-50 text-accent-700' : 'border-ink-200 text-ink-700 hover:border-accent-300' }}">
+                    {{ range.label }}
+                </a>
+            {% endfor %}
+        </div>
+    </form>
+
+    {# ── Period totals ───────────────────────────────────────────────────── #}
+    <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div class="rounded-xl border border-ink-200 bg-white p-4">
+            <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Money received</p>
+            <p class="money mt-1 whitespace-nowrap text-base font-black leading-tight text-paid sm:text-xl">₦{{ statement.totals.received|number_format(2) }}</p>
+            <p class="mt-0.5 text-xs text-ink-500">{{ statement.totals.receipts }} receipt{{ statement.totals.receipts == 1 ? '' : 's' }}</p>
+        </div>
+        <div class="rounded-xl border border-ink-200 bg-white p-4">
+            <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Expenditure</p>
+            <p class="money mt-1 whitespace-nowrap text-base font-black leading-tight text-failed sm:text-xl">₦{{ statement.totals.spent|number_format(2) }}</p>
+            <p class="mt-0.5 text-xs text-ink-500">{{ statement.totals.expenses }} expense{{ statement.totals.expenses == 1 ? '' : 's' }}</p>
+        </div>
+        <div class="col-span-2 rounded-xl border border-ink-200 bg-white p-4">
+            <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Net for the period</p>
+            <p class="money mt-1 whitespace-nowrap text-base font-black leading-tight sm:text-xl {{ statement.totals.net >= 0 ? 'text-paid' : 'text-failed' }}">
+                ₦{{ statement.totals.net|number_format(2) }}
+            </p>
+            <p class="mt-0.5 text-xs text-ink-500">Received minus expenditure</p>
+        </div>
+    </div>
+
+    {# ── The days ────────────────────────────────────────────────────────── #}
+    {% for day in statement.days %}
+        <section class="mt-4 overflow-hidden rounded-xl border border-ink-200 bg-white">
+            <header class="flex flex-col gap-1 border-b border-ink-100 bg-ink-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <h2 class="text-sm font-bold text-ink-900">{{ day.date|date('l j M Y') }}</h2>
+                <p class="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-ink-600">
+                    <span>Received <span class="money font-semibold text-ink-900">₦{{ day.received|number_format(2) }}</span></span>
+                    <span>Spent <span class="money font-semibold text-ink-900">₦{{ day.spent|number_format(2) }}</span></span>
+                    <span>Net <span class="money font-bold {{ day.net >= 0 ? 'text-ink-900' : 'text-failed' }}">₦{{ day.net|number_format(2) }}</span></span>
+                </p>
+            </header>
+
+            <ul class="divide-y divide-ink-100">
+                {% for entry in day.entries %}
+                    <li class="flex items-start justify-between gap-3 px-4 py-3">
+                        <div class="flex min-w-0 items-start gap-3">
+                            {% if entry.kind == 'expense' %}
+                                <span class="badge-failed shrink-0">OUT</span>
+                            {% elseif entry.kind == 'refund' %}
+                                <span class="badge-pending shrink-0">REFUND</span>
+                            {% else %}
+                                <span class="badge-paid shrink-0">IN</span>
+                            {% endif %}
+
+                            <div class="min-w-0">
+                                {% if entry.kind == 'expense' %}
+                                    {# Sub-head first, then the brief description. #}
+                                    <p class="break-words text-sm font-semibold text-ink-900">{{ entry.category }}</p>
+                                    <p class="break-words text-sm text-ink-700">{{ entry.title }}</p>
+                                {% else %}
+                                    <p class="break-words text-sm font-semibold text-ink-900">{{ entry.title }}</p>
+                                {% endif %}
+                                <p class="mt-0.5 break-words text-xs text-ink-500">{{ entry.detail }}</p>
+                            </div>
+                        </div>
+
+                        <p class="money shrink-0 whitespace-nowrap text-sm font-bold {{ entry.kind == 'income' ? 'text-paid' : 'text-failed' }}">
+                            {{ entry.kind == 'income' ? '+' : '-' }}₦{{ entry.amount|number_format(2) }}
+                        </p>
+                    </li>
+                {% endfor %}
+            </ul>
+        </section>
+    {% else %}
+        <div class="mt-4 rounded-xl border border-ink-200 bg-white p-8 text-center">
+            <p class="text-4xl" aria-hidden="true">📒</p>
+            <h3 class="mt-3 text-lg font-bold text-ink-900">Nothing recorded in this period</h3>
+            <p class="mt-1 text-sm text-ink-600">
+                No receipt or expense was recorded between {{ from|date('j M Y') }} and {{ to|date('j M Y') }}.
+                Widen the dates or pick another quick range above.
+            </p>
+        </div>
+    {% endfor %}
+
+    {% if statement.days is not empty %}
+        <div class="mt-4 overflow-hidden rounded-xl border border-ink-200 bg-white">
+            <div class="flex items-baseline justify-between gap-3 px-4 py-3">
+                <span class="text-sm font-bold text-ink-900">Net for {{ from|date('j M Y') }} &ndash; {{ to|date('j M Y') }}</span>
+                <span class="money text-lg font-black {{ statement.totals.net >= 0 ? 'text-paid' : 'text-failed' }}">₦{{ statement.totals.net|number_format(2) }}</span>
+            </div>
+            <div class="flex items-baseline justify-between gap-3 border-t border-ink-100 px-4 py-2 text-sm">
+                <span class="text-ink-500">Money received</span>
+                <span class="money font-semibold text-ink-900">₦{{ statement.totals.received|number_format(2) }}</span>
+            </div>
+            <div class="flex items-baseline justify-between gap-3 border-t border-ink-100 px-4 py-2 text-sm">
+                <span class="text-ink-500">Expenditure</span>
+                <span class="money font-semibold text-ink-900">₦{{ statement.totals.spent|number_format(2) }}</span>
+            </div>
+        </div>
+    {% endif %}
+
+    <p class="mt-3 text-xs leading-relaxed text-ink-500">
+        Money received is dated when it arrived (<span class="font-semibold">confirmed</span> payments only —
+        pending, declined and reversed payments are excluded). An advance draw is not listed: the cash was
+        banked when the advance was recorded. Expenses are dated by the day they were spent.
+    </p>
+</div>
+{% endblock %}

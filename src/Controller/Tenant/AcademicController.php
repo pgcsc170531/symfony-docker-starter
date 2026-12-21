@@ -10,6 +10,7 @@ use App\Form\SessionType;
 use App\Form\TermType;
 use App\Service\Finance\TermRolloverService;
 use App\Service\SchoolLife\SchoolCalendar;
+use App\Service\Tenant\TermDeletionService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -68,7 +69,7 @@ class AcademicController extends AbstractController
     }
 
     #[Route('/session/{id}/term/new', name: 'app_tenant_term_new', methods: ['GET', 'POST'])]
-    public function newTerm(Request $request, Session $session, EntityManagerInterface $em): Response
+    public function newTerm(Request $request, Session $session, EntityManagerInterface $em, TermRolloverService $rollover): Response
     {
         $term = new Term();
         $term->setSession($session);
@@ -77,6 +78,9 @@ class AcademicController extends AbstractController
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
+            $previousActive = $em->getRepository(Term::class)->findOneBy(['isActive' => true]);
+            $carryStaff = $term->isActive() && $request->request->getBoolean('carry_staff');
+
             if ($term->isActive()) {
                 // Deactivate other terms
                 $this->deactivateAll($em, Term::class);
@@ -89,6 +93,20 @@ class AcademicController extends AbstractController
 
             $em->persist($term);
             $em->flush();
+
+            if ($carryStaff && $previousActive instanceof Term) {
+                $copied = $rollover->carryStaff($previousActive, $term);
+                $em->flush();
+
+                $this->addFlash('info', sprintf(
+                    'Carried over from %s: %d subject assignment%s and %d form teacher%s.',
+                    $previousActive->getName(),
+                    $copied['subject'],
+                    $copied['subject'] === 1 ? '' : 's',
+                    $copied['form'],
+                    $copied['form'] === 1 ? '' : 's'
+                ));
+            }
 
             $this->addFlash('success', 'Term added successfully!');
             return $this->redirectToRoute('app_tenant_academic_index');
@@ -236,6 +254,7 @@ class AcademicController extends AbstractController
             'targetHasFees' => $targetHasFees,
             'preview' => $rollover->preview($source, $increase),
             'increase' => $increase,
+            'staffCounts' => $rollover->staffCounts($source),
             'suggestedTermName' => $rollover->suggestNextTermName($source),
             'suggestedSessionName' => $rollover->suggestedSessionName($source),
             'suggestedStart' => $suggestedStart->format('Y-m-d'),
@@ -268,11 +287,18 @@ class AcademicController extends AbstractController
         $activate = $request->request->getBoolean('activate');
         $copy = $request->request->getBoolean('copy_schedule');
         $replace = $request->request->getBoolean('replace_schedule');
+        $carryStaff = $request->request->getBoolean('carry_staff');
         $increase = max(0.0, min(100.0, (float) $request->request->get('increase', 0)));
 
         $copied = null;
         if ($copy) {
             $copied = $rollover->copySchedule($source, $target, $increase, $replace);
+            $em->flush();
+        }
+
+        $staffCopied = null;
+        if ($carryStaff) {
+            $staffCopied = $rollover->carryStaff($source, $target);
             $em->flush();
         }
 
@@ -290,6 +316,7 @@ class AcademicController extends AbstractController
             'activate' => $activate,
             'increase' => $increase,
             'copied' => $copied,
+            'staff' => $staffCopied,
         ]);
 
         return $this->redirectToRoute('app_tenant_academic_rollover_done', ['id' => $target->getId()]);
@@ -359,10 +386,72 @@ class AcademicController extends AbstractController
         if ($billed['noClass'] > 0) {
             $parts[] = sprintf('%d had no class for the session.', $billed['noClass']);
         }
+        if (($billed['markedReturning'] ?? 0) > 0) {
+            $parts[] = sprintf(
+                '%d %s moved from New intake to Returning.',
+                $billed['markedReturning'],
+                $billed['markedReturning'] === 1 ? 'pupil' : 'pupils'
+            );
+        }
 
         $this->addFlash('success', implode(' ', $parts));
 
         return $this->redirectToRoute('app_tenant_academic_index');
+    }
+
+    /**
+     * Delete a term created in error.
+     *
+     * Refused when the term is active, has a confirmed payment, or carries
+     * pupil records. Otherwise its invoices, fee schedule and teacher
+     * assignments are removed with it. See TermDeletionService.
+     */
+    #[Route('/term/{id}/delete', name: 'app_tenant_term_delete', methods: ['GET', 'POST'])]
+    public function deleteTerm(Term $term, Request $request, TermDeletionService $deletion): Response
+    {
+        $blockers = $deletion->blockers($term);
+        $summary = $deletion->summary($term);
+
+        if ($request->isMethod('POST')) {
+            if (!$this->isCsrfTokenValid('term_delete_' . $term->getId(), (string) $request->request->get('_token'))) {
+                $this->addFlash('error', 'That form expired. Please try again.');
+
+                return $this->redirectToRoute('app_tenant_term_delete', ['id' => $term->getId()]);
+            }
+
+            if ($blockers !== []) {
+                $this->addFlash('error', $blockers[0]['message']);
+
+                return $this->redirectToRoute('app_tenant_term_delete', ['id' => $term->getId()]);
+            }
+
+            $name = (string) $term->getName();
+
+            try {
+                $deleted = $deletion->delete($term, $this->getUser()?->getUserIdentifier() ?? 'unknown');
+            } catch (\DomainException $e) {
+                $this->addFlash('error', $e->getMessage());
+
+                return $this->redirectToRoute('app_tenant_academic_index');
+            }
+
+            $this->addFlash('success', sprintf(
+                '%s deleted — %d invoice%s, %d fee row%s and its teacher assignments were removed. Pupils and their records are untouched.',
+                $name,
+                $deleted['invoices'],
+                $deleted['invoices'] === 1 ? '' : 's',
+                $deleted['feeRows'],
+                $deleted['feeRows'] === 1 ? '' : 's'
+            ));
+
+            return $this->redirectToRoute('app_tenant_academic_index');
+        }
+
+        return $this->render('tenant/academic/term_delete.html.twig', [
+            'term' => $term,
+            'blockers' => $blockers,
+            'summary' => $summary,
+        ]);
     }
 
     /** Resolve the term to move into — an existing one, or one created here. */

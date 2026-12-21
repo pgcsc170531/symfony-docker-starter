@@ -6,14 +6,20 @@ use App\Entity\Tenant\Classroom;
 use App\Entity\Tenant\Enrollment;
 use App\Entity\Tenant\FeeItem;
 use App\Entity\Tenant\FeeStructure;
+use App\Entity\Tenant\FormTeacher;
 use App\Entity\Tenant\School;
 use App\Entity\Tenant\Session;
+use App\Entity\Tenant\Staff;
 use App\Entity\Tenant\Student;
+use App\Entity\Tenant\Subject;
+use App\Entity\Tenant\SubjectTeacher;
 use App\Entity\Tenant\Term;
 use App\Service\Finance\TermRolloverService;
 use App\Service\Finance\TuitionInvoiceBuilder;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityRepository;
+use Doctrine\ORM\Query;
+use Doctrine\ORM\QueryBuilder;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -226,11 +232,117 @@ final class TermRolloverServiceTest extends TestCase
         self::assertSame('2027/2028', $service->suggestedSessionName($second));
     }
 
+    public function testAPupilWithAnEarlierBillIsMarkedReturningBeforeBilling(): void
+    {
+        $session = (new Session())->setName('2026/2027');
+        $term = (new Term())->setName('Second Term')->setSession($session);
+
+        $returning = (new Student())->setFirstName('Aisha')->setLastName('Bello')
+            ->setStudentType(Student::TYPE_NEW);
+        $fresh = (new Student())->setFirstName('Musa')->setLastName('Bello')
+            ->setStudentType(Student::TYPE_NEW);
+        $this->setId($returning, 10);
+        $this->setId($fresh, 11);
+
+        $enrollments = [
+            (new Enrollment())->setStudent($returning)->setSession($session),
+            (new Enrollment())->setStudent($fresh)->setSession($session),
+        ];
+
+        $em = $this->createStub(EntityManagerInterface::class);
+        $em->method('getRepository')->willReturnCallback(function (string $class) use ($enrollments) {
+            $repository = $this->createStub(EntityRepository::class);
+            $repository->method('findBy')->willReturn($class === Enrollment::class ? $enrollments : []);
+
+            return $repository;
+        });
+
+        // First query: prior academic bills → pupil 10. Second: other-session
+        // enrolments → none (same session).
+        $calls = 0;
+        $em->method('createQueryBuilder')->willReturnCallback(function () use (&$calls) {
+            $calls++;
+            $qb = $this->createStub(QueryBuilder::class);
+            foreach (['select', 'from', 'andWhere', 'setParameter'] as $method) {
+                $qb->method($method)->willReturnSelf();
+            }
+            $query = $this->createStub(Query::class);
+            $query->method('getArrayResult')->willReturn($calls === 1 ? [['sid' => 10]] : []);
+            $qb->method('getQuery')->willReturn($query);
+
+            return $qb;
+        });
+
+        $builder = (new \ReflectionClass(TuitionInvoiceBuilder::class))->newInstanceWithoutConstructor();
+        $result = (new TermRolloverService($em, $builder))->markReturningFor($term);
+
+        self::assertSame(1, $result['marked']);
+        self::assertSame(1, $result['remainingNew']);
+        self::assertSame(Student::TYPE_RETURNING, $returning->getStudentType());
+        self::assertSame(Student::TYPE_NEW, $fresh->getStudentType());
+    }
+
+    public function testCarryStaffCopiesSubjectAndFormTeachersIntoTheNewTerm(): void
+    {
+        $session = (new Session())->setName('2026/2027');
+        $source = (new Term())->setName('First Term')->setSession($session);
+        $target = (new Term())->setName('Second Term')->setSession($session);
+
+        $staff = new Staff();
+        $this->setId($staff, 1);
+        $subject = (new Subject())->setName('Mathematics');
+        $this->setId($subject, 2);
+        $classroom = (new Classroom())->setName('JSS 1A');
+        $this->setId($classroom, 3);
+
+        $sourceSubject = (new SubjectTeacher())
+            ->setStaff($staff)->setSubject($subject)->setClassroom($classroom)->setTerm($source);
+        $sourceForm = (new FormTeacher())
+            ->setStaff($staff)->setClassroom($classroom)->setTerm($source);
+
+        $calls = [];
+        $em = $this->createStub(EntityManagerInterface::class);
+        $em->method('getRepository')->willReturnCallback(function (string $class) use (&$calls, $sourceSubject, $sourceForm) {
+            $repository = $this->createStub(EntityRepository::class);
+            $repository->method('findBy')->willReturnCallback(function () use (&$calls, $class, $sourceSubject, $sourceForm) {
+                $calls[$class] = ($calls[$class] ?? 0) + 1;
+
+                // First call asks the target (empty); the second asks the source.
+                if ($calls[$class] === 1) {
+                    return [];
+                }
+
+                return match ($class) {
+                    SubjectTeacher::class => [$sourceSubject],
+                    FormTeacher::class => [$sourceForm],
+                    default => [],
+                };
+            });
+
+            return $repository;
+        });
+
+        $builder = (new \ReflectionClass(TuitionInvoiceBuilder::class))->newInstanceWithoutConstructor();
+        $result = (new TermRolloverService($em, $builder))->carryStaff($source, $target);
+
+        self::assertSame(1, $result['subject']);
+        self::assertSame(1, $result['form']);
+        // Same session: HODs and Year Group Masters already carry over.
+        self::assertSame(0, $result['hod']);
+        self::assertSame(0, $result['ygm']);
+    }
+
     /** Doctrine normally assigns ids; tests need them for the ordering fallback. */
     private function withIds(Term $term, int $id): void
     {
         $property = new \ReflectionProperty(Term::class, 'id');
         $property->setValue($term, $id);
+    }
+
+    private function setId(object $entity, int $id): void
+    {
+        $property = new \ReflectionProperty($entity, 'id');
+        $property->setValue($entity, $id);
     }
 
     /** @param list<FeeStructure> $fees */

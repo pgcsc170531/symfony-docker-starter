@@ -160,6 +160,30 @@
                     </span>
                 </label>
             {% endif %}
+
+            {% if (staffCounts.subject + staffCounts.form) > 0 %}
+                {% set sessionChanges = selected and source.session and selected.session and selected.session.id != source.session.id %}
+                <label class="flex items-start gap-3 rounded-lg border border-ink-200 bg-white p-3">
+                    <input type="checkbox" name="carry_staff" value="1" checked
+                           class="mt-0.5 h-4 w-4 rounded border-ink-300 text-accent-600 focus:ring-accent-500">
+                    <span>
+                        <span class="block text-sm font-semibold text-ink-900">Carry over teachers and leaders</span>
+                        <span class="mt-0.5 block text-xs leading-relaxed text-ink-500">
+                            {{ staffCounts.subject }} subject assignment{{ staffCounts.subject == 1 ? '' : 's' }} and
+                            {{ staffCounts.form }} form teacher{{ staffCounts.form == 1 ? '' : 's' }} copied to {{ suggestedTermName }}.
+                            {% if sessionChanges and (staffCounts.hod > 0 or staffCounts.ygm > 0) %}
+                                {{ staffCounts.hod }} HOD{{ staffCounts.hod == 1 ? '' : 's' }} and
+                                {{ staffCounts.ygm }} year group master{{ staffCounts.ygm == 1 ? '' : 's' }} follow into {{ selected.session.name }}.
+                            {% endif %}
+                        </span>
+                    </span>
+                </label>
+            {% endif %}
+
+            <p class="rounded-lg border border-ink-200 bg-ink-50 px-3 py-2 text-xs leading-relaxed text-ink-600">
+                Pupils who were on the roll in an earlier term are billed as <strong>returning</strong> —
+                uniform, books and other one-time new-intake items are not charged again.
+            </p>
         </section>
 
         <div class="flex flex-col gap-2 sm:flex-row">

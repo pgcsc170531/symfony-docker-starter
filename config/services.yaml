@@ -21,6 +21,9 @@ parameters:
     # The commit baked into the running image, read by HealthController so a
     # deploy can be verified with one request. Empty outside Docker.
     app.build_sha: "%env(default::APP_BUILD_SHA)%"
+    # The product version shown on the marketing site (home / features). Bump it
+    # here once — templates read it through the `app_version` Twig global.
+    app.version: '2.7'
     # The domain a school's public site actually answers on (edus.ng), as opposed
     # to BASE_DOMAIN, which is the host this box happens to serve (localhost in
     # development). The Paystack webhook URL printed on /admin/settings/payments

@@ -5,14 +5,10 @@ namespace App\Controller\Tenant;
 use App\Entity\Tenant\Classroom;
 use App\Entity\Tenant\Enrollment;
 use App\Entity\Tenant\Session;
-use App\Entity\Tenant\Invoice;
-use App\Entity\Tenant\InvoiceItem;
-use App\Entity\Tenant\FeeStructure;
+use App\Entity\Tenant\Student;
 use App\Entity\Tenant\Term;
 use App\Service\Enrollment\ClassPlacement;
-use App\Service\Finance\DiscountCalculator; // 👈 ENSURE THIS IS HERE
-use App\Service\Finance\AdvancePaymentService;
-use App\Service\Finance\InvoiceNumberGenerator;
+use App\Service\Finance\TuitionInvoiceBuilder;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -24,11 +20,8 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 #[IsGranted('ROLE_BURSAR')]
 class EnrollmentController extends AbstractController
 {
-    // ✅ CORRECT INJECTION
     public function __construct(
-        private DiscountCalculator $discountCalculator,
-        private InvoiceNumberGenerator $invoiceNumbers,
-        private AdvancePaymentService $advances,
+        private TuitionInvoiceBuilder $invoices,
         private ClassPlacement $placement,
     ) {}
 
@@ -158,83 +151,41 @@ class EnrollmentController extends AbstractController
         return $this->json($data);
     }
 
-    // 👇 NEW HELPER METHOD TO GENERATE INVOICES AUTOMATICALLY
+    /**
+     * Bill a pupil for the target session's active term.
+     *
+     * Promotion moves the pupil out of the previous session, so they are a
+     * RETURNING pupil for the new one — mark them before billing, or the one-time
+     * intake items (uniform, books, ID card) would be charged a second time.
+     *
+     * This used to be a second copy of the fee loop that ignored item frequency
+     * and student type. Every path now goes through
+     * {@see TuitionInvoiceBuilder::build()}: frequency rules, discounts, duplicate
+     * protection and advance credit all live there.
+     */
     private function autoGenerateInvoice(EntityManagerInterface $em, $student, $classroom, $session): void
     {
-        // 1. Find the Active Term in the TARGET session
+        // 1. The active term in the TARGET session, else its first term.
         $term = $em->getRepository(Term::class)->findOneBy([
-            'session' => $session, 
-            'isActive' => true
+            'session' => $session,
+            'isActive' => true,
         ]);
-        
-        // Fallback: If no term is active, find the first term
+
         if (!$term) {
             $term = $em->getRepository(Term::class)->findOneBy([
-                'session' => $session
+                'session' => $session,
             ], ['startDate' => 'ASC']);
         }
 
-        if (!$term) return;
-
-        // 2. Prevent Duplicates (Don't bill twice)
-        $exists = $em->getRepository(Invoice::class)->findOneBy([
-            'student' => $student,
-            'term' => $term,
-            'type' => Invoice::TYPE_ACADEMIC
-        ]);
-        if ($exists) return;
-
-        // 3. Get Fees for this Class
-        $fees = $em->getRepository(FeeStructure::class)->findBy([
-            'classroom' => $classroom,
-            'term' => $term
-        ]);
-
-        if (!$fees) return;
-
-        // 4. Create Invoice
-        $invoice = new Invoice();
-        $invoice->setStudent($student);
-        $invoice->setTerm($term);
-        $invoice->setSession($session);
-        $invoice->setClassroom($classroom);
-        $invoice->setInvoiceNumber($this->invoiceNumbers->next($this->invoiceNumbers->yearFor($session)));
-        $invoice->setStatus(Invoice::STATUS_UNPAID);
-        $invoice->setType(Invoice::TYPE_ACADEMIC);
-        $invoice->setPaidAmount("0");
-        $invoice->setCreatedAt(new \DateTimeImmutable());
-
-        $total = 0;
-        foreach ($fees as $fee) {
-            // Only bill COMPULSORY items automatically
-            if (!$fee->getFeeItem()->isOptional()) { 
-                $item = new InvoiceItem();
-                $item->setInvoice($invoice);
-                $item->setFeeItem($fee->getFeeItem());
-                $item->setDescription($fee->getFeeItem()->getName());
-                $item->setAmount((string)$fee->getAmount());
-                $em->persist($item);
-                $total += $fee->getAmount();
-            }
+        if (!$term instanceof Term) {
+            return;
         }
 
-        if ($total > 0) {
-            // A scholarship is a TUITION waiver, except a 100% full
-            // scholarship, which waives every fee item.
-            $discountValue = $this->discountCalculator->calculateDiscount(
-                $student,
-                $this->discountCalculator->tuitionBaseFromStructures($fees),
-                (float) $total,
-            );
-
-            // `total_amount` is NET of the discount (Invoice::getNetBillable()).
-            $invoice->setDiscountApplied((string) $discountValue);
-            $invoice->setDiscountLabel($this->discountCalculator->describe($student));
-            $invoice->setTotalAmount((string) max(0.0, $total - $discountValue));
-            $invoice->setStatus(Invoice::statusFor(0.0, (float) $invoice->getTotalAmount()));
-
-            $em->persist($invoice);
-            $this->advances->applyTo($invoice);
+        if ($student instanceof Student && $student->getStudentType() === Student::TYPE_NEW) {
+            $student->setStudentType(Student::TYPE_RETURNING);
         }
+
+        // 2. The builder skips a pupil who already has a bill for the term.
+        $this->invoices->build($student, $classroom, $term, $student->getStudentType());
     }
 }

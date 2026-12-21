@@ -4,6 +4,7 @@ namespace App\Controller\Tenant;
 
 use App\Entity\Tenant\Term;
 use App\Service\Finance\IncomeExpenditureService;
+use App\Service\Finance\IncomeStatementService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -89,6 +90,106 @@ class ReportController extends AbstractController
         $response->headers->set('Content-Disposition', 'attachment; filename="' . $filename . '"');
 
         return $response;
+    }
+
+    /**
+     * Income statement — the day book.
+     *
+     * One row per real money movement, grouped by day: receipts with the pupil's
+     * name, admission number and class; expenses with their sub-head (category)
+     * and description. Advance draws are not rows (the cash came in earlier).
+     */
+    #[Route('/income-statement', name: 'app_tenant_report_income_statement', methods: ['GET'])]
+    public function incomeStatement(Request $request, IncomeStatementService $dayBook): Response
+    {
+        [$from, $to] = $this->period($request);
+
+        return $this->render('tenant/report/income_statement.html.twig', [
+            'from'      => $from,
+            'to'        => $to,
+            'statement' => $dayBook->forPeriod($from, $to),
+            'quick'     => $this->quickRanges(),
+        ]);
+    }
+
+    #[Route('/income-statement.csv', name: 'app_tenant_report_income_statement_csv', methods: ['GET'])]
+    public function incomeStatementCsv(Request $request, IncomeStatementService $dayBook): StreamedResponse
+    {
+        [$from, $to] = $this->period($request);
+        $statement = $dayBook->forPeriod($from, $to);
+
+        $rows = [];
+        foreach ($statement['days'] as $day) {
+            foreach ($day['entries'] as $entry) {
+                $rows[] = [
+                    $day['date']->format('Y-m-d'),
+                    $entry['at']->format('H:i'),
+                    $entry['kind'],
+                    $entry['category'] ?? '',
+                    $entry['title'],
+                    $entry['detail'],
+                    number_format($entry['amount'], 2, '.', ''),
+                ];
+            }
+            $rows[] = [
+                $day['date']->format('Y-m-d'), '', 'day-total', '',
+                'Day total — received ' . number_format($day['received'], 2, '.', '')
+                    . ', spent ' . number_format($day['spent'], 2, '.', ''),
+                '',
+                number_format($day['net'], 2, '.', ''),
+            ];
+        }
+
+        $rows[] = ['', '', 'period-total', '', 'Total received', '', number_format($statement['totals']['received'], 2, '.', '')];
+        $rows[] = ['', '', 'period-total', '', 'Total expenditure', '', number_format($statement['totals']['spent'], 2, '.', '')];
+        $rows[] = ['', '', 'period-total', '', 'Net', '', number_format($statement['totals']['net'], 2, '.', '')];
+
+        $filename = 'income-statement-' . $from->format('Y-m-d') . '_' . $to->format('Y-m-d') . '.csv';
+
+        $response = new StreamedResponse(static function () use ($rows): void {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, ['Date', 'Time', 'Type', 'Sub-head', 'Description', 'Details', 'Amount']);
+            foreach ($rows as $row) {
+                fputcsv($out, $row);
+            }
+            fclose($out);
+        });
+
+        $response->headers->set('Content-Type', 'text/csv; charset=UTF-8');
+        $response->headers->set('Content-Disposition', 'attachment; filename="' . $filename . '"');
+
+        return $response;
+    }
+
+    /**
+     * Quick date chips for the day book.
+     *
+     * @return list<array{key: string, label: string, from: string, to: string}>
+     */
+    private function quickRanges(): array
+    {
+        $today = new \DateTimeImmutable('today');
+        $monday = $today->modify('-' . ((int) $today->format('N') - 1) . ' days');
+        $monthStart = $today->modify('first day of this month');
+        $term = $this->em->getRepository(Term::class)->findOneBy(['isActive' => true]);
+
+        $ranges = [
+            ['key' => 'today', 'label' => 'Today', 'from' => $today->format('Y-m-d'), 'to' => $today->format('Y-m-d')],
+            ['key' => 'week', 'label' => 'This week', 'from' => $monday->format('Y-m-d'), 'to' => $today->format('Y-m-d')],
+            ['key' => 'month', 'label' => 'This month', 'from' => $monthStart->format('Y-m-d'), 'to' => $today->format('Y-m-d')],
+        ];
+
+        if ($term?->getStartDate() !== null && $term?->getEndDate() !== null) {
+            $ranges[] = [
+                'key' => 'term',
+                'label' => (string) $term->getName(),
+                'from' => $term->getStartDate()->format('Y-m-d'),
+                'to' => $term->getEndDate()->format('Y-m-d'),
+            ];
+        }
+
+        return $ranges;
     }
 
     /**

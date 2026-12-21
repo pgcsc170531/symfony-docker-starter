@@ -3,13 +3,19 @@
 namespace App\Service\Finance;
 
 use App\Entity\Tenant\Classroom;
+use App\Entity\Tenant\DepartmentHead;
 use App\Entity\Tenant\Enrollment;
 use App\Entity\Tenant\FeeStructure;
+use App\Entity\Tenant\FormTeacher;
 use App\Entity\Tenant\Invoice;
 use App\Entity\Tenant\School;
 use App\Entity\Tenant\Session;
+use App\Entity\Tenant\Staff;
 use App\Entity\Tenant\Student;
+use App\Entity\Tenant\Subject;
+use App\Entity\Tenant\SubjectTeacher;
 use App\Entity\Tenant\Term;
+use App\Entity\Tenant\YearGroupMaster;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -547,11 +553,17 @@ final class TermRolloverService
      * already has a bill is counted and skipped — this action is safe to run
      * twice, which is the only way a school can trust it.
      *
-     * @return array{generated: int, existing: int, noClass: int, noFees: int, total: float}
+     * @return array{generated: int, existing: int, noClass: int, noFees: int, total: float, markedReturning: int}
      */
     public function billAll(Term $term): array
     {
-        $result = ['generated' => 0, 'existing' => 0, 'noClass' => 0, 'noFees' => 0, 'total' => 0.0];
+        $result = ['generated' => 0, 'existing' => 0, 'noClass' => 0, 'noFees' => 0, 'total' => 0.0, 'markedReturning' => 0];
+
+        // Who is "new" is a fact about THIS term: a pupil who was already on the
+        // roll in an earlier term is returning and must not be billed the
+        // one-time intake items again. This has to run before any invoice is
+        // built, and it writes the type only — history is never re-priced.
+        $result['markedReturning'] = $this->markReturningFor($term)['marked'];
 
         foreach ($this->roll($term) as $row) {
             $student = $row['student'];
@@ -587,6 +599,271 @@ final class TermRolloverService
         $this->em->flush();
 
         return $result;
+    }
+
+    /**
+     * New intake becomes returning once a later term is billed.
+     *
+     * `student.student_type` is a fact about the pupil, set at admission. Nothing
+     * moved it between terms, so `billAll()` kept billing uniform, books and the
+     * ID card in Second Term to a pupil who joined in First Term. A pupil who
+     * already has an academic bill for another term — or an enrolment in an
+     * earlier session — is returning for this term.
+     *
+     * This writes the field ONLY. It deliberately does not call
+     * {@see \App\Service\Students\StudentTypeService::change()}, which re-cuts
+     * every academic bill the pupil has and would strip the one-time lines off
+     * the term in which they were genuinely a new intake.
+     *
+     * Idempotent: it never flips RETURNING back to NEW.
+     *
+     * @return array{marked: int, remainingNew: int, total: int}
+     */
+    public function markReturningFor(Term $term): array
+    {
+        $roll = $this->roll($term);
+        $result = ['marked' => 0, 'remainingNew' => 0, 'total' => count($roll)];
+
+        $students = [];
+        foreach ($roll as $row) {
+            $id = $row['student']->getId();
+            if ($id !== null) {
+                $students[$id] = $row['student'];
+            }
+        }
+
+        if ($students === []) {
+            return $result;
+        }
+
+        $prior = $this->studentsWithPriorHistory(array_keys($students), $term);
+
+        foreach ($students as $id => $student) {
+            if ($student->getStudentType() === Student::TYPE_NEW && isset($prior[$id])) {
+                $student->setStudentType(Student::TYPE_RETURNING);
+                ++$result['marked'];
+            }
+
+            if ($student->getStudentType() === Student::TYPE_NEW) {
+                ++$result['remainingNew'];
+            }
+        }
+
+        return $result;
+    }
+
+    /** What the rollover preview should say about staff carry-over. */
+    public function staffCounts(Term $source): array
+    {
+        $session = $source->getSession();
+
+        return [
+            'subject' => (int) $this->em->getRepository(SubjectTeacher::class)->count(['term' => $source]),
+            'form' => (int) $this->em->getRepository(FormTeacher::class)->count(['term' => $source]),
+            'hod' => $session !== null ? (int) $this->em->getRepository(DepartmentHead::class)->count(['session' => $session]) : 0,
+            'ygm' => $session !== null ? (int) $this->em->getRepository(YearGroupMaster::class)->count(['session' => $session]) : 0,
+        ];
+    }
+
+    /**
+     * Copy teacher and leader assignments to the new term.
+     *
+     * Subject teachers and form teachers are per-term assignments, so a new term
+     * starts empty and the admin has to assign everyone again by hand. HODs and
+     * Year Group Masters hang off the SESSION, so they follow automatically inside
+     * a session and only need copying when the rollover opens a new session.
+     *
+     * Copy only: nothing on the source term is touched, and an assignment that is
+     * already there is left alone (idempotent).
+     *
+     * @return array{subject: int, form: int, hod: int, ygm: int, skipped: int}
+     */
+    public function carryStaff(Term $source, Term $target): array
+    {
+        $result = ['subject' => 0, 'form' => 0, 'hod' => 0, 'ygm' => 0, 'skipped' => 0];
+
+        // Subject teachers — key on staff | subject | classroom.
+        $existing = [];
+        foreach ($this->em->getRepository(SubjectTeacher::class)->findBy(['term' => $target]) as $row) {
+            $existing[$this->assignmentKey([$row->getStaff()?->getId(), $row->getSubject()?->getId(), $row->getClassroom()?->getId()])] = true;
+        }
+        foreach ($this->em->getRepository(SubjectTeacher::class)->findBy(['term' => $source]) as $row) {
+            $staff = $row->getStaff();
+            $subject = $row->getSubject();
+            $classroom = $row->getClassroom();
+            if (!$staff instanceof Staff || !$subject instanceof Subject || !$classroom instanceof Classroom) {
+                continue;
+            }
+            $key = $this->assignmentKey([$staff->getId(), $subject->getId(), $classroom->getId()]);
+            if (isset($existing[$key])) {
+                ++$result['skipped'];
+                continue;
+            }
+            $existing[$key] = true;
+            $copy = (new SubjectTeacher())
+                ->setStaff($staff)
+                ->setSubject($subject)
+                ->setClassroom($classroom)
+                ->setTerm($target);
+            $this->em->persist($copy);
+            ++$result['subject'];
+        }
+
+        // Form teachers — key on staff | classroom.
+        $existing = [];
+        foreach ($this->em->getRepository(FormTeacher::class)->findBy(['term' => $target]) as $row) {
+            $existing[$this->assignmentKey([$row->getStaff()?->getId(), $row->getClassroom()?->getId()])] = true;
+        }
+        foreach ($this->em->getRepository(FormTeacher::class)->findBy(['term' => $source]) as $row) {
+            $staff = $row->getStaff();
+            $classroom = $row->getClassroom();
+            if (!$staff instanceof Staff || !$classroom instanceof Classroom) {
+                continue;
+            }
+            $key = $this->assignmentKey([$staff->getId(), $classroom->getId()]);
+            if (isset($existing[$key])) {
+                ++$result['skipped'];
+                continue;
+            }
+            $existing[$key] = true;
+            $copy = (new FormTeacher())
+                ->setStaff($staff)
+                ->setClassroom($classroom)
+                ->setTerm($target);
+            $this->em->persist($copy);
+            ++$result['form'];
+        }
+
+        // Per-session leaders follow only when the session itself changes.
+        $sourceSession = $source->getSession();
+        $targetSession = $target->getSession();
+
+        if ($sourceSession !== null && $targetSession !== null && !$this->sameSession($sourceSession, $targetSession)) {
+            $existing = [];
+            foreach ($this->em->getRepository(DepartmentHead::class)->findBy(['session' => $targetSession]) as $row) {
+                $existing[$this->assignmentKey([$row->getStaff()?->getId(), $row->getDepartment()?->getId()])] = true;
+            }
+            foreach ($this->em->getRepository(DepartmentHead::class)->findBy(['session' => $sourceSession]) as $row) {
+                $staff = $row->getStaff();
+                $department = $row->getDepartment();
+                if (!$staff instanceof Staff || $department === null) {
+                    continue;
+                }
+                $key = $this->assignmentKey([$staff->getId(), $department->getId()]);
+                if (isset($existing[$key])) {
+                    ++$result['skipped'];
+                    continue;
+                }
+                $existing[$key] = true;
+                $copy = (new DepartmentHead())
+                    ->setStaff($staff)
+                    ->setDepartment($department)
+                    ->setSession($targetSession);
+                $this->em->persist($copy);
+                ++$result['hod'];
+            }
+
+            $existing = [];
+            foreach ($this->em->getRepository(YearGroupMaster::class)->findBy(['session' => $targetSession]) as $row) {
+                $existing[$this->assignmentKey([$row->getStaff()?->getId(), $row->getYearGroup()?->getId()])] = true;
+            }
+            foreach ($this->em->getRepository(YearGroupMaster::class)->findBy(['session' => $sourceSession]) as $row) {
+                $staff = $row->getStaff();
+                $yearGroup = $row->getYearGroup();
+                if (!$staff instanceof Staff || $yearGroup === null) {
+                    continue;
+                }
+                $key = $this->assignmentKey([$staff->getId(), $yearGroup->getId()]);
+                if (isset($existing[$key])) {
+                    ++$result['skipped'];
+                    continue;
+                }
+                $existing[$key] = true;
+                $copy = (new YearGroupMaster())
+                    ->setStaff($staff)
+                    ->setYearGroup($yearGroup)
+                    ->setSession($targetSession);
+                $this->em->persist($copy);
+                ++$result['ygm'];
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * Pupils on this term's roll who were already here before it.
+     *
+     * Prior history is an ACADEMIC bill for any other term, or an enrolment in a
+     * different session. A store invoice is not a term, and an enrolment in the
+     * target's own session does not prove the pupil was here last term (new
+     * intakes are enrolled mid-session too).
+     *
+     * @param list<int> $studentIds
+     *
+     * @return array<int, true>
+     */
+    private function studentsWithPriorHistory(array $studentIds, Term $term): array
+    {
+        if ($studentIds === []) {
+            return [];
+        }
+
+        $prior = [];
+
+        $rows = $this->em->createQueryBuilder()
+            ->select('DISTINCT IDENTITY(i.student) AS sid')
+            ->from(Invoice::class, 'i')
+            ->andWhere('i.student IN (:ids)')
+            ->andWhere('i.type = :academic')
+            ->andWhere('i.term != :term')
+            ->setParameter('ids', $studentIds)
+            ->setParameter('academic', Invoice::TYPE_ACADEMIC)
+            ->setParameter('term', $term)
+            ->getQuery()
+            ->getArrayResult();
+
+        foreach ($rows as $row) {
+            if ($row['sid'] !== null) {
+                $prior[(int) $row['sid']] = true;
+            }
+        }
+
+        $session = $term->getSession();
+        if ($session !== null) {
+            $rows = $this->em->createQueryBuilder()
+                ->select('DISTINCT IDENTITY(e.student) AS sid')
+                ->from(Enrollment::class, 'e')
+                ->andWhere('e.student IN (:ids)')
+                ->andWhere('e.session != :session')
+                ->setParameter('ids', $studentIds)
+                ->setParameter('session', $session)
+                ->getQuery()
+                ->getArrayResult();
+
+            foreach ($rows as $row) {
+                if ($row['sid'] !== null) {
+                    $prior[(int) $row['sid']] = true;
+                }
+            }
+        }
+
+        return $prior;
+    }
+
+    /** @param list<?int> $ids */
+    private function assignmentKey(array $ids): string
+    {
+        return implode('|', array_map(static fn (?int $id): string => (string) ($id ?? 0), $ids));
+    }
+
+    private function sameSession(Session $a, Session $b): bool
+    {
+        if ($a === $b) {
+            return true;
+        }
+
+        return $a->getId() !== null && $b->getId() !== null && $a->getId() === $b->getId();
     }
 
     /** A percentage increase, rounded to the naira-friendly two decimals. */

@@ -47,6 +47,13 @@
             {% else %}
                 <li>The fee schedule was not copied.</li>
             {% endif %}
+            {% if result.staff|default(null) %}
+                <li>
+                    Carried over {{ result.staff.subject }} subject assignment{{ result.staff.subject == 1 ? '' : 's' }} and
+                    {{ result.staff.form }} form teacher{{ result.staff.form == 1 ? '' : 's' }}{% if result.staff.hod > 0 or result.staff.ygm > 0 %},
+                    {{ result.staff.hod }} HOD{{ result.staff.hod == 1 ? '' : 's' }} and {{ result.staff.ygm }} year group master{{ result.staff.ygm == 1 ? '' : 's' }}{% endif %}.
+                </li>
+            {% endif %}
             <li>No invoice was raised yet.</li>
         </ul>
     </section>
@@ -86,6 +93,7 @@
             <p class="mt-1 text-sm leading-relaxed text-ink-600">
                 {{ enrolled }} {{ learner.plural }} {{ enrolled == 1 ? 'is' : 'are' }} enrolled.
                 A {{ learner }} who already has a bill is skipped, and one holding an advance is settled from it.
+                Pupils from an earlier term are billed as returning — the one-time new-intake items are not charged again.
                 Running it twice is safe.
             </p>
             <form method="post" action="{{ path('app_tenant_academic_bill', {id: term.id}) }}" class="mt-3"

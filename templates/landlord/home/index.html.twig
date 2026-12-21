@@ -23,9 +23,9 @@
     </div>
 {% endmacro %}
 
-{% block title %}Edus 2.0 — The School Operating System for Nigerian Schools{% endblock %}
+{% block title %}Edus {{ app_version }} — The School Operating System for Nigerian Schools{% endblock %}
 {% block title_suffix %}{% endblock %}
-{% block meta_description %}Edus runs the whole school: admissions, fees and invoices, results and report cards, staff records, the store and the parent portal — built for Nigerian private schools.{% endblock %}
+{% block meta_description %}Edus runs the whole school: admissions, term rollover and returning-pupil billing, online payments, a daily income statement, results and report cards, staff records, the store and the parent portal — built for Nigerian private schools.{% endblock %}
 
 {% block structured_data %}
 <script type="application/ld+json">
@@ -69,8 +69,8 @@
 
 {# ══════════════════ ANNOUNCEMENT BAR ══════════════════ #}
 <div class="bg-blue-600 text-white text-center text-sm px-4 py-2.5">
-    <span class="font-bold">🚀 Edus 2.0 is live</span>
-    <span class="hidden sm:inline text-blue-100">— our biggest upgrade yet: 6-step onboarding wizard, bulk CSV enrolment, mass promotion and an SMS wallet.</span>
+    <span class="font-bold">🚀 Edus {{ app_version }} is live</span>
+    <span class="hidden sm:inline text-blue-100">— our biggest upgrade yet: term rollover, returning-pupil billing, teacher carry-over, online payments and a daily income statement.</span>
     <a href="#upgrade" class="inline-flex min-h-[44px] items-center underline decoration-blue-300 hover:decoration-white font-semibold ml-1">See what's new →</a>
 </div>
 
@@ -88,7 +88,7 @@
             <div class="lg:col-span-6">
                 <div class="inline-flex items-center gap-2 rounded-full bg-white/10 ring-1 ring-white/20 px-4 py-1.5 text-xs font-semibold text-blue-100 uppercase tracking-wide">
                     <span class="w-2 h-2 rounded-full bg-green-400 animate-pulse"></span>
-                    Edus 2.0 · Trusted by schools across Nigeria
+                    Edus {{ app_version }} · Trusted by schools across Nigeria
                 </div>
 
                 <h1 class="mt-6 text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-[1.05]">
@@ -164,7 +164,7 @@
 {# --- 2. MODULE MARQUEE STRIP --- #}
 <div class="bg-blue-600 py-4 overflow-hidden">
     <div class="marquee gap-10 text-white/95 text-sm font-semibold uppercase tracking-wider">
-        {% set modules = ['Smart Dashboard','6-Step Onboarding','Student Registry','Admissions','Online Applications','Bulk Enrolment','Mass Promotion','Sessions & Terms','Smart Class Creator','Year Groups','Departments','Subjects','Grading Scale','Staff & Roles','Staff Import','Result Entry','4-Stage Approvals','Broadsheets','Transcripts','Attendance Register','Behaviour Ratings','Payments & Receipts','Invoicing','Fee Schedule','Scholarships','Debtors by Guardian','Expenses','Income & Expenditure','SMS Wallet','Store POS','Inventory','School Calendar','Public Website','Parent Portal','Bank Transfer Slips','ID Cards','Document Verification'] %}
+        {% set modules = ['Smart Dashboard','6-Step Onboarding','Term Rollover Wizard','Returning-Pupil Billing','Teacher & Leader Carry-Over','Student Registry','Admissions','Online Applications','Bulk Enrolment','Promote Students','Sessions & Terms','Smart Class Creator','Year Groups','Departments','Subjects','Grading Scale','Staff & Roles','Staff Import','Result Entry','4-Stage Approvals','Broadsheets','Transcripts','Attendance Register','Behaviour Ratings','Payments & Receipts','Online Payments','Advance Credit','Refunds','Invoicing','Fee Schedule','Fees Import','Scholarships','Discount Report','Debtors by Guardian','Expenses','Daily Income Statement','Income & Expenditure','Reconciliation','SMS Wallet','Store POS','Inventory','School Calendar','Public Website','School Documents','Parent Portal','Bank Transfer Slips','Admission Letters','ID Cards','Document Verification'] %}
         {% for i in 1..2 %}
             <div class="flex gap-10 shrink-0">
                 {% for m in modules %}
@@ -195,7 +195,7 @@
                 { 'tag': 'Where it started', 'icon': '📒', 'title': 'Fee Tracking', 'text': 'A single, honest problem: stop losing fee payments to paper ledgers and unverified bank alerts.' },
                 { 'tag': 'Then it grew', 'icon': '🏫', 'title': 'Full School Operations', 'text': 'Per-school databases, admissions, classes, invoicing and receipts — one school, one private portal.' },
                 { 'tag': 'Then it scaled', 'icon': '🚀', 'title': 'Store, Parents & Results', 'text': 'POS, the parent portal and the results/approval workflow turned Edus into a complete school system.' },
-                { 'tag': 'Today', 'icon': '✨', 'title': 'Edus 2.0 Upgrade', 'text': 'Onboarding wizard, bulk enrolment, mass promotion, P&L reporting and the SMS wallet — faster than ever.' }
+                { 'tag': 'Today', 'icon': '✨', 'title': 'Edus ' ~ app_version ~ ' Upgrade', 'text': 'Term rollover, returning-pupil billing, teacher carry-over, online payments, a daily income statement and tabs on every register — faster than ever.' }
             ] %}
             {% for p in phases %}
                 <li class="reveal relative rounded-2xl bg-gray-50 p-6 ring-1 ring-gray-200/70 hover:ring-blue-300 hover:bg-white hover:shadow-lg transition">
@@ -214,7 +214,7 @@
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="max-w-3xl reveal">
             <span class="inline-flex items-center gap-2 rounded-full bg-blue-600/10 text-blue-700 px-3 py-1 text-xs font-bold uppercase tracking-wide">🆕 Just shipped</span>
-            <h2 class="mt-4 text-3xl sm:text-4xl font-extrabold text-gray-900">The Edus 2.0 upgrade</h2>
+            <h2 class="mt-4 text-3xl sm:text-4xl font-extrabold text-gray-900">The Edus {{ app_version }} upgrade</h2>
             <p class="mt-4 text-xl text-gray-500">
                 If your school is already with us, this is your upgrade. If you're still on pen and paper, this is
                 the reason to finally switch.
@@ -224,17 +224,25 @@
         <div class="mt-12 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
             {% set updates = [
                 { 'icon': '🚀', 'title': '6-Step Onboarding Wizard', 'text': 'Launch a whole school in minutes — identity & logo, auto-generated class structure (primary / secondary / tertiary presets), academic calendar, fee items and fee pricing.' },
-                { 'icon': '⚡', 'title': 'Bulk Enrolment (CSV)', 'text': 'Onboard hundreds of students at once via a manual grid or a 12-column CSV. Classes are matched automatically, parent logins are created, invoices auto-generated.' },
-                { 'icon': '📈', 'title': 'Mass Promotion', 'text': 'End-of-session promotion in a few clicks: promote students, mark repeaters and auto-bill everyone for the new session.' },
+                { 'icon': '⚡', 'title': 'Bulk Enrolment (CSV)', 'text': 'Onboard hundreds of students at once via a manual grid or a 12-column CSV. Classes are matched automatically, parent logins are created, invoices auto-generated — with a New intake / Returning column.' },
+                { 'icon': '📈', 'title': 'Mass Promotion', 'text': 'End-of-session promotion in a few clicks: promote students, mark repeaters and bill everyone for the new session — returning pupils are never charged the one-time new-intake items.' },
+                { 'icon': '🗓️', 'title': 'Term Rollover Wizard', 'text': 'Start the next term in one screen: create or pick the term, activate it, copy the fee schedule with a live percentage preview and bill the roll. Earlier-term arrears are shown, never lost.' },
+                { 'icon': '🔁', 'title': 'New Intake → Returning', 'text': 'A pupil already on the roll in an earlier term is billed as returning — uniform, books and other one-time items are never charged twice. The type moves automatically at billing.' },
+                { 'icon': '🧑‍🏫', 'title': 'Teachers Carry Over', 'text': 'Subject teachers and form teachers follow into the new term; HODs and Year Group Masters follow into the new session — no reassigning everyone by hand.' },
+                { 'icon': '💳', 'title': 'Online Payments (Paystack)', 'text': 'Parents pay from the portal or the invoice by card or bank transfer; the payment confirms itself, settles the bill and the receipt is ready — with the bank-transfer slip flow still there.' },
+                { 'icon': '💰', 'title': 'Advance Credit', 'text': 'Record money a family paid ahead with proof, and draw it against any bill at the payment terminal. Reversing a draw returns the credit automatically.' },
+                { 'icon': '🧾', 'title': 'Expenses with Receipts', 'text': 'Record costs with category, payee, payment method and an uploaded receipt — on tabs: record on one side, read the register and its totals on the other.' },
+                { 'icon': '📒', 'title': 'Daily Income Statement', 'text': 'A day-by-day cash book: every receipt with the pupil’s name, admission number and class, every expense by sub-head, with daily and period totals.' },
+                { 'icon': '📊', 'title': 'Income & Expenditure Reporting', 'text': 'Earned, settled and received side by side over any date range, minus expenses — plus a separate income stream that reconciles to the bank statement.' },
+                { 'icon': '🎖️', 'title': 'Scholarships & Discounts', 'text': 'Rules like "Staff Child" that come off tuition only — or the grand total when the rule says so — applied automatically at billing, with a waiver report.' },
                 { 'icon': '✅', 'title': 'Multi-Stage Result Approvals', 'text': 'Teacher → Form Teacher → HOD → Year Group Master. Rejections unlock results for rework automatically; authorised users can unlock at any time.' },
-                { 'icon': '💳', 'title': 'SMS Wallet & Top-ups', 'text': 'Prepaid messaging credits, transaction history and proof-of-payment submission for approval — SMS is automatic when you confirm a payment.' },
-                { 'icon': '📊', 'title': 'Income & Expenditure Reporting', 'text': "Date-range reports that split academic fees from store income and subtract expenses, so you see your school's true net position." },
                 { 'icon': '🏅', 'title': 'Custom Grading Scales', 'text': 'A1–F9, WAEC, NECO or your own custom scale with score ranges, points and remarks — applied consistently across entry, reports and analytics.' },
                 { 'icon': '🔎', 'title': 'Smart Dashboards & Filters', 'text': 'Outstanding debt, low-stock alerts, unpaid invoices, debtor/cleared filters and split academic-vs-store debt badges.' },
-                { 'icon': '🌐', 'title': 'Public School Website', 'text': 'Every school gets a public website on its own subdomain, rendered automatically from your branding and content.' },
+                { 'icon': '🌐', 'title': 'Public School Website', 'text': 'Every school gets a public website on its own subdomain, rendered automatically from your branding and content — with your rules and school documents published too.' },
                 { 'icon': '🖋️', 'title': 'Attendance & Behaviour', 'text': 'A one-tap daily register for the form teacher, with every later edit logged, and behaviour traits rated per term and printed on the card.' },
-                { 'icon': '🔗', 'title': 'Documents That Prove Themselves', 'text': 'Report cards, statements and receipts carry a QR and a short code that resolve on a public verify page — no login, no marks shown.' },
-                { 'icon': '🧑‍🏫', 'title': 'One Teacher, Many Classes', 'text': 'Assign a subject to a dozen classes, or a teacher to every class they teach, in one pass — and import the whole staff list from a CSV.' }
+                { 'icon': '🔗', 'title': 'Documents That Prove Themselves', 'text': 'Report cards, statements, receipts, admission letters and term summaries carry a QR and a short code that resolve on a public verify page — no login, no marks shown.' },
+                { 'icon': '📲', 'title': 'SMS Wallet & Top-ups', 'text': 'Prepaid messaging credits, transaction history and proof-of-payment approval — SMS is automatic when you confirm a payment.' },
+                { 'icon': '📮', 'title': 'Fee Reports & Debtors by Guardian', 'text': 'Daily collections, payment register, reconciliation, fees import, discount and application-fee reports — every one exportable to CSV or PDF.' }
             ] %}
             {% for u in updates %}
                 <div class="reveal bg-white rounded-2xl p-7 ring-1 ring-gray-200/80 shadow-sm hover:shadow-xl hover:-translate-y-1 transition duration-300">
@@ -294,9 +302,9 @@
                     <ul class="mt-8 space-y-3 text-gray-700">
                         <li class="flex gap-3"><span class="text-blue-600 font-bold">✓</span> <span><strong>Student Registry</strong> — filters, split academic/store debt badges, CSV export, print ID cards.</span></li>
                         <li class="flex gap-3"><span class="text-blue-600 font-bold">✓</span> <span><strong>Online Applications</strong> — parents apply on your subdomain before they are customers, pay the application fee, and track the status; the office accepts or sends it back with a reason.</span></li>
-                        <li class="flex gap-3"><span class="text-blue-600 font-bold">✓</span> <span><strong>Admissions &amp; Enrolment</strong> — auto admission numbers, discounts and a printable admission letter.</span></li>
-                        <li class="flex gap-3"><span class="text-blue-600 font-bold">✓</span> <span><strong>Bulk Enrolment</strong> — grid entry or 12-column CSV upload with auto-invoicing.</span></li>
-                        <li class="flex gap-3"><span class="text-blue-600 font-bold">✓</span> <span><strong>Mass Promotion</strong> — promote, mark repeaters and bill the new session in one pass.</span></li>
+                        <li class="flex gap-3"><span class="text-blue-600 font-bold">✓</span> <span><strong>Admissions &amp; Enrolment</strong> — auto admission numbers, discounts and a QR-verified <strong>admission letter PDF</strong> with the fee breakdown and school documents attached.</span></li>
+                        <li class="flex gap-3"><span class="text-blue-600 font-bold">✓</span> <span><strong>Bulk Enrolment</strong> — grid entry or a 12-column CSV upload with auto-invoicing, a New intake / Returning column and parent matching by phone.</span></li>
+                        <li class="flex gap-3"><span class="text-blue-600 font-bold">✓</span> <span><strong>Mass Promotion</strong> — promote, mark repeaters and bill the new session in one pass; returning pupils skip the one-time new-intake items.</span></li>
                     </ul>
                 </div>
                 <div class="mt-10 lg:mt-0 lg:order-1 grid grid-cols-2 gap-4">
@@ -326,7 +334,10 @@
                 <div class="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     {% set academic = [
                         { 'icon': '🗓️', 'title': 'Sessions & Terms', 'text': 'Single-active enforcement keeps billing and results pointing at the right period.' },
-                        { 'icon': '📚', 'title': 'Smart Class Creator', 'text': 'Enter a level and the number of arms — the system generates every class.' },
+                        { 'icon': '�', 'title': 'Term Rollover Wizard', 'text': 'Start the next term: activate it, copy the fee schedule with a live % preview and bill the roll — with earlier-term arrears shown.' },
+                        { 'icon': '🔄', 'title': 'Returning-Pupil Billing', 'text': 'Pupils already on the roll are billed as returning; uniform, books and ID card are charged once, when they first join.' },
+                        { 'icon': '🧑‍🏫', 'title': 'Staff Carry-Over', 'text': 'Subject teachers and form teachers follow the term; HODs and Year Group Masters follow the session — with duplicate protection.' },
+                        { 'icon': '�📚', 'title': 'Smart Class Creator', 'text': 'Enter a level and the number of arms — the system generates every class.' },
                         { 'icon': '📂', 'title': 'Year Groups', 'text': 'Group all the arms of a level for form-teacher and year-group workflows.' },
                         { 'icon': '🏛️', 'title': 'Departments', 'text': 'Sciences, Arts, Business… organised with a clear Head of Department span.' },
                         { 'icon': '📖', 'title': 'Subject Catalogue', 'text': 'Subjects with codes and department assignment — ready for timetabling.' },
@@ -429,16 +440,22 @@
                     {{ _self.browser('screencapture-gobarau-localhost-8082-finance-report-profit-loss-2026-04-21-21_29_53.png', 'Income and expenditure report', 'h-48') }}
                 </div>
 
-                <div class="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div class="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     {% set finance = [
-                        { 'icon': '💳', 'title': 'Payments & Receipts', 'text': 'Cash, bank-transfer slips, reference verification, receipts and walk-in store receipts.' },
+                        { 'icon': '💳', 'title': 'Payments & Receipts', 'text': 'Cash, bank-transfer slips, reference verification, receipts and walk-in store receipts — plus online payments (Paystack) that confirm themselves.' },
+                        { 'icon': '🏦', 'title': 'Online Payments', 'text': 'A Pay online button on the parent dashboard and every invoice; the payment settles the bill and the receipt is automatic.' },
+                        { 'icon': '💰', 'title': 'Advance Credit', 'text': 'Record a family’s advance with proof and draw it against bills at the terminal; reversing a draw returns the credit.' },
+                        { 'icon': '↩️', 'title': 'Refunds', 'text': 'Online refund requests, approved and settled with a bank transfer reference — nothing refunded silently.' },
                         { 'icon': '🧾', 'title': 'Academic & Store Ledgers', 'text': 'Two dedicated invoice ledgers with status and search filters.' },
-                        { 'icon': '💰', 'title': 'Fee Schedule Matrix', 'text': 'What each level pays per term — one amount covers every arm, with recurring vs. one-time totals.' },
-                        { 'icon': '📋', 'title': 'Fee Items & Structures', 'text': 'Tuition, books, uniform — priced per class and term.' },
-                        { 'icon': '🎖️', 'title': 'Scholarships & Discounts', 'text': 'Rules like "Staff Child", assigned with duplicate protection and auto-applied.' },
+                        { 'icon': '📋', 'title': 'Fee Schedule Matrix', 'text': 'What each level pays per term — returning vs new intake, one amount covering every arm, recurring vs one-time totals.' },
+                        { 'icon': '📤', 'title': 'Fees Import', 'text': 'Bring opening balances in from a CSV, with batch history and duplicate protection.' },
+                        { 'icon': '🎖️', 'title': 'Scholarships & Discounts', 'text': 'Rules like "Staff Child" that come off tuition only — or the grand total when the rule says so — applied at billing, with a waiver report.' },
                         { 'icon': '📮', 'title': 'Debtors by Guardian', 'text': 'One row per family, the total owed across all their children, and a drafted reminder your bursar reads before sending.' },
-                        { 'icon': '💸', 'title': 'Expenses', 'text': 'Day-to-day costs with categories and instant totals.' },
-                        { 'icon': '📈', 'title': 'Income & Expenditure', 'text': 'Academic vs. store income, minus expenses, over any date range.' },
+                        { 'icon': '💸', 'title': 'Expenses', 'text': 'Record costs with category, payee, method and an uploaded receipt; record and transactions live on tabs with totals.' },
+                        { 'icon': '📒', 'title': 'Daily Income Statement', 'text': 'Every receipt (pupil, admission no., class) and every expense (sub-head, description) by day, with daily and period totals.' },
+                        { 'icon': '📈', 'title': 'Income & Expenditure', 'text': 'Earned, settled and received side by side, minus expenses, over any date range — plus an income stream that matches the bank.' },
+                        { 'icon': '🧮', 'title': 'Payment Register & Reconciliation', 'text': 'Daily collections, the payment register, reconciliation and the class fee status matrix — every one exportable to CSV.' },
+                        { 'icon': '📊', 'title': 'Discount & Application Fee Reports', 'text': 'See what was waived by rule, and track every application fee by status and channel.' },
                         { 'icon': '📲', 'title': 'SMS Wallet', 'text': 'Prepaid credits, transaction history and proof-of-payment approval.' }
                     ] %}
                     {% for f in finance %}
@@ -510,8 +527,10 @@
                     <ul class="mt-8 space-y-3 text-gray-700">
                         <li class="flex gap-3"><span class="text-blue-600 font-bold">✓</span> <span><strong>Parent Dashboard</strong> — children, invoices, payments and notices at a glance.</span></li>
                         <li class="flex gap-3"><span class="text-blue-600 font-bold">✓</span> <span><strong>Parent Calendar</strong> — month-by-month school calendar.</span></li>
-                        <li class="flex gap-3"><span class="text-blue-600 font-bold">✓</span> <span><strong>Child Finance</strong> — per-child ledger and bank-transfer slip payment.</span></li>
+                        <li class="flex gap-3"><span class="text-blue-600 font-bold">✓</span> <span><strong>Child Finance</strong> — per-child ledger, bank-transfer slip or <strong>Pay online</strong>, proof upload, receipts and a downloadable statement PDF.</span></li>
                         <li class="flex gap-3"><span class="text-blue-600 font-bold">✓</span> <span><strong>Applications &amp; Results</strong> — follow an application's status, and read each child's released result card in the same portal.</span></li>
+                        <li class="flex gap-3"><span class="text-blue-600 font-bold">✓</span> <span><strong>Admission Letter</strong> — the child's QR-verified admission letter and fee breakdown download from the portal.</span></li>
+                        <li class="flex gap-3"><span class="text-blue-600 font-bold">✓</span> <span><strong>Sign in with a phone number</strong> — parents use the number the school already has, and can reset their own password by email.</span></li>
                     </ul>
                 </div>
                 <div class="mt-10 lg:mt-0 lg:order-1 grid grid-cols-2 gap-4">
@@ -561,9 +580,11 @@
                         confirm the school stands behind it — without an account, and without seeing a single mark.
                     </p>
                     <ul class="mt-8 space-y-3 text-gray-700">
-                        <li class="flex gap-3"><span class="text-blue-600 font-bold">✓</span> <span><strong>Verified on the spot</strong> — report cards, fee statements, receipts and performance packs all resolve on one public page.</span></li>
+                        <li class="flex gap-3"><span class="text-blue-600 font-bold">✓</span> <span><strong>Verified on the spot</strong> — report cards, fee statements, receipts, admission letters and performance packs all resolve on one public page.</span></li>
+                        <li class="flex gap-3"><span class="text-blue-600 font-bold">✓</span> <span><strong>Admission letter PDF</strong> — A4, QR-verified, with the fee breakdown and your school documents attached.</span></li>
                         <li class="flex gap-3"><span class="text-blue-600 font-bold">✓</span> <span><strong>Share links</strong> — a 30-day link to one child's card for a family with no portal account, so no password is handed over.</span></li>
-                        <li class="flex gap-3"><span class="text-blue-600 font-bold">✓</span> <span><strong>Transcripts &amp; batch print</strong> — every term on one page, or a whole class printed at the end of term.</span></li>
+                        <li class="flex gap-3"><span class="text-blue-600 font-bold">✓</span> <span><strong>Transcripts &amp; batch print</strong> — every term on one page, or a whole class printed at the end of term — plus blank score sheets.</span></li>
+                        <li class="flex gap-3"><span class="text-blue-600 font-bold">✓</span> <span><strong>School documents</strong> — rules, policies and forms published on your website and attached to the admission letter.</span></li>
                         <li class="flex gap-3"><span class="text-blue-600 font-bold">✓</span> <span><strong>Archive</strong> — every card the school has issued is kept and reprintable.</span></li>
                     </ul>
                 </div>
@@ -600,10 +621,13 @@
             {% set extras = [
                 { 'icon': '🛡️', 'title': 'Multi-Tenant Isolation', 'text': 'Every school runs in its own private database — no data ever crosses between schools.' },
                 { 'icon': '🔐', 'title': 'Role-Based Access', 'text': 'Principals, bursars, teachers, store keepers and parents each see only their own world.' },
-                { 'icon': '🖨️', 'title': 'Print Everything', 'text': 'ID cards, admission letters, invoices, receipts and result sheets — all print-ready.' },
-                { 'icon': '📤', 'title': 'CSV In, CSV Out', 'text': 'Student directories, inventory and score sheets import and export cleanly.' },
-                { 'icon': '📱', 'title': 'Works on Any Device', 'text': "Responsive from the bursar's desk to a phone in the store." },
-                { 'icon': '🏫', 'title': 'Your Own Subdomain', 'text': 'yourschool.edus.ng with your logo, colours and website content.' }
+                { 'icon': '🖨️', 'title': 'Print Everything', 'text': 'ID cards, admission letters, invoices, receipts, statements and result sheets — all print-ready.' },
+                { 'icon': '📤', 'title': 'CSV In, CSV Out', 'text': 'Student directories, inventory, staff, fees and score sheets import and export cleanly.' },
+                { 'icon': '📱', 'title': 'Works on Any Device', 'text': "Mobile-first from the bursar's desk to a phone in the store — nothing scrolls sideways." },
+                { 'icon': '🏫', 'title': 'Your Own Subdomain', 'text': 'yourschool.edus.ng with your logo, colours and website content.' },
+                { 'icon': '💳', 'title': 'Online Payments', 'text': 'Parents pay from their portal; the school sees the money and a printable receipt without chasing an alert.' },
+                { 'icon': '📞', 'title': 'Login by Phone', 'text': 'Parents sign in with the phone number your office already has, and can reset their own password by email.' },
+                { 'icon': '📎', 'title': 'School Documents', 'text': 'Publish rules and regulations, policies and forms on your website and attach them to admission letters.' }
             ] %}
             {% for e in extras %}
                 <div class="reveal rounded-2xl bg-white/5 ring-1 ring-white/10 p-6 hover:bg-white/10 transition">
@@ -698,7 +722,7 @@
             Your school's next term can run itself.
         </h2>
         <p class="mt-4 text-lg text-gray-300">
-            Join the schools that have been growing with Edus — and get the 2.0 upgrade at no extra cost.
+                Join the schools that have been growing with Edus — and get the {{ app_version }} upgrade at no extra cost.
             Your complete database setup takes less than 10 minutes.
         </p>
         <div class="mt-8 flex flex-col sm:flex-row justify-center gap-3">
@@ -737,7 +761,7 @@
                 <ul class="mt-4 space-y-2 text-sm">
                     <li><a href="{{ path('app_features') }}" class="flex min-h-[44px] items-center text-gray-400 hover:text-white">Features</a></li>
                     <li><a href="{{ path('app_pricing') }}" class="flex min-h-[44px] items-center text-gray-400 hover:text-white">Pricing</a></li>
-                    <li><a href="#upgrade" class="flex min-h-[44px] items-center text-gray-400 hover:text-white">What's New in 2.0</a></li>
+                    <li><a href="#upgrade" class="flex min-h-[44px] items-center text-gray-400 hover:text-white">What's New in {{ app_version }}</a></li>
                     <li><a href="#tour" class="flex min-h-[44px] items-center text-gray-400 hover:text-white">Screenshots</a></li>
                     <li><a href="{{ path('app_manual') }}" class="flex min-h-[44px] items-center text-gray-400 hover:text-white">User Manual</a></li>
                     <li><a href="{{ path('app_partners') }}" class="flex min-h-[44px] items-center text-gray-400 hover:text-white">Partner Program</a></li>

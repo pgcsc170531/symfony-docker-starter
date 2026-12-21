@@ -69,6 +69,17 @@
                 <p class="mt-1 text-xs text-ink-500">Fees, results and attendance default to the active term.</p>
             </div>
 
+            {% if not editing %}
+                <label class="flex min-h-[44px] items-start gap-3 rounded-lg border border-ink-200 px-3 py-2">
+                    <input type="checkbox" name="carry_staff" value="1" checked
+                           class="mt-1 h-5 w-5 rounded border-ink-300 text-accent-600 focus:ring-accent-500">
+                    <span>
+                        <span class="block text-sm font-semibold text-ink-800">Carry over teachers and leaders</span>
+                        <span class="block text-xs text-ink-500">Copies subject teachers, form teachers, HODs and Year Group Masters from the current active term when this term is activated.</span>
+                    </span>
+                </label>
+            {% endif %}
+
             <button type="submit"
                     class="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg bg-accent-600 px-5 text-sm font-semibold text-white hover:bg-accent-700 sm:w-auto">
                 {{ editing ? 'Save changes' : 'Add term' }}

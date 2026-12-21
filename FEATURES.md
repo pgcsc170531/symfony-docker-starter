@@ -68,6 +68,16 @@ Manage academic sessions and terms with single-active enforcement — starting a
 new session or term automatically deactivates the previous one, so billing and
 results always point at the right period.
 
+### 🔄 Term Rollover Wizard
+Start the next term in one screen: create or pick the term, activate it, copy the
+previous term's fee schedule with a live percentage preview, and bill the roll.
+Earlier-term arrears are shown and never moved. A pupil already on the roll is
+billed as **returning** — one-time new-intake items (uniform, books, ID card) are
+never charged twice. Subject and form teachers carry over to the new term, and
+HODs and Year Group Masters carry over into the new session. A term created in
+error can be deleted when it is inactive, has no confirmed payment and no school
+records.
+
 ### 📚 Classes (Smart Creator)
 Create entire class levels in seconds: enter "JSS 1" and the number of arms and
 the system generates `JSS 1A`, `JSS 1B`, `JSS 1C`… automatically.
@@ -167,12 +177,43 @@ amounts to classes and terms — the pricing engine that drives every invoice.
 Create discount rules (e.g. "Staff Child") and assign them to students with
 duplicate protection. Discounts are applied automatically at billing time.
 
+### � Online Payments (Paystack)
+Where the school enables it, a parent pays from the parent dashboard or the
+invoice by card or bank transfer. The payment confirms itself, settles the bill
+and the receipt is ready — and the bank-transfer slip flow stays available.
+
+### 💰 Advance Payments (Family Credit)
+Record money a family paid ahead, with proof of payment. Credit is drawn against
+a bill at the payment terminal (one draw, one receipt); reversing a draw returns
+the credit automatically.
+
+### ↩️ Refunds
+Online refund requests are approved and settled with a bank-transfer reference —
+nothing is refunded silently.
+
+### 📤 Fees Import
+Bring opening balances in from a CSV, with batch history and duplicate protection.
+
+### 📒 Daily Income Statement
+A day-by-day cash book: every receipt with the pupil's name, admission number,
+class, invoice and channel, and every expense with its sub-head (category),
+description, payee and method — with daily and period totals. Advance draws are
+not listed; the cash arrived when the advance was recorded.
+
 ### 💸 Expenses
-Record day-to-day expenses with categories and instant total-spent tracking.
+Record day-to-day expenses with category, payee, payment method and an uploaded
+receipt — record on one tab, read the register and totals on the other, with
+search, category and date filters.
 
 ### 📈 Income & Expenditure
 A date-range statement that splits income into academic fees vs. store and subtracts
-expenses, so the school sees its true net position — surplus or deficit.
+expenses, so the school sees its true net position — surplus or deficit. Earned,
+settled and received are shown side by side, and the income stream report
+reconciles to the bank.
+
+### 🎖️ Discount & Application Fee Reports
+See what was waived by rule, class and state, and track every application fee by
+status and channel.
 
 ### 💳 SMS Wallet
 Top up your school's messaging credit wallet, track balance and transactions,
@@ -258,10 +299,15 @@ the end of term, and every card issued is kept in an archive so a replacement is
 never rebuilt by hand.
 
 ### 🔗 Documents That Verify Themselves
-Report cards, fee statements, term summaries, performance packs and receipts
-carry a short code and a QR. A public verification page confirms the document is
-genuine — the school, the class and the term, and nothing about the pupil's
-marks — with no account needed.
+Report cards, fee statements, term summaries, performance packs, admission
+letters and receipts carry a short code and a QR. A public verification page
+confirms the document is genuine — the school, the class and the term, and
+nothing about the pupil's marks — with no account needed.
+
+### 📄 Admission Letter & School Documents
+The provisional admission letter is an A4 PDF with the fee breakdown for the
+entry class and term and your school documents appended. Rules, policies and
+forms are published on your website and can be attached to the letter.
 
 ### 🔒 Share Links
 A 30-day link to one child's card, for a family with no portal account, so the

@@ -17,7 +17,7 @@
 
 {% block title %}System Features - Edus{% endblock %}
 {% block title_suffix %}{% endblock %}
-{% block meta_description %}Every module in Edus: online applications, admissions and enrolment, attendance and behaviour, fee schedules and invoices, results, report cards and verified documents, staff, store, messaging and the parent portal.{% endblock %}
+{% block meta_description %}Every module in Edus: online applications, admissions and enrolment, term rollover, returning-pupil billing, attendance and behaviour, fee schedules, online payments and invoices, daily income statement, results, report cards and verified documents, staff, store, messaging and the parent portal.{% endblock %}
 
 {% block body %}
 {# --- 0. NAVIGATION BAR --- #}
@@ -34,7 +34,7 @@
             Real tools for real school problems. From setup to daily operations.
         </p>
         <a href="{{ path('app_home') }}#upgrade" class="mt-8 inline-flex items-center gap-2 rounded-full bg-blue-50 text-blue-700 ring-1 ring-blue-200 px-4 py-2 text-sm font-semibold hover:bg-blue-100 transition">
-            🆕 See what's new in the Edus 2.0 upgrade
+            🆕 See what's new in the Edus {{ app_version }} upgrade
         </a>
     </div>
 </div>
@@ -685,13 +685,19 @@
             <div class="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 {% set finance = [
                     { 'icon': '💳', 'title': 'Payments & Receipts', 'text': 'Cash payments or bank-transfer slips, reference-code verification, automatic parent SMS and printable receipts.' },
+                    { 'icon': '🏦', 'title': 'Online Payments', 'text': 'Pay online from the parent portal or any invoice; the payment confirms itself and settles the bill.' },
+                    { 'icon': '💰', 'title': 'Advance Credit', 'text': 'Money a family paid ahead, recorded with proof and drawn against bills at the terminal; reversing returns the credit.' },
+                    { 'icon': '↩️', 'title': 'Refunds', 'text': 'Online refund requests approved and settled with a bank transfer reference.' },
                     { 'icon': '🧾', 'title': 'Two Ledgers', 'text': 'Academic fees and store sales tracked separately, with status and search filters.' },
-                    { 'icon': '💰', 'title': 'Fee Schedule', 'text': 'A per-term pricing matrix by level: one amount covers every arm of JSS 1, with recurring vs. one-time totals.' },
+                    { 'icon': '💰', 'title': 'Fee Schedule', 'text': 'A per-term pricing matrix by level — returning vs new intake — one amount covering every arm of JSS 1, with recurring vs. one-time totals.' },
+                    { 'icon': '📤', 'title': 'Fees Import', 'text': 'Bring opening balances in from a CSV, with batch history and duplicate protection.' },
                     { 'icon': '📋', 'title': 'Fee Items & Structures', 'text': 'Tuition, books, uniform — assigned with amounts to classes and terms.' },
-                    { 'icon': '🎖️', 'title': 'Scholarships & Discounts', 'text': 'Rules like "Staff Child" applied automatically at billing, with duplicate protection.' },
+                    { 'icon': '🎖️', 'title': 'Scholarships & Discounts', 'text': 'Rules like "Staff Child" — tuition only, or grand total when the rule says so — applied at billing, with a waiver report.' },
                     { 'icon': '📮', 'title': 'Debtors by Guardian', 'text': 'One row per family with the total owed across all their children, plus a drafted reminder your bursar reads before sending.' },
-                    { 'icon': '💸', 'title': 'Expenses', 'text': 'Daily costs by category with instant total-spent visibility.' },
-                    { 'icon': '📈', 'title': 'Income & Expenditure', 'text': 'Any date range: academic vs. store income, minus expenses, for your true net position.' },
+                    { 'icon': '💸', 'title': 'Expenses', 'text': 'Costs with category, payee, method and an uploaded receipt — record and transactions on tabs, with totals.' },
+                    { 'icon': '📒', 'title': 'Daily Income Statement', 'text': 'A day-by-day cash book: every receipt (pupil, admission no., class) and every expense (sub-head, description) with daily totals.' },
+                    { 'icon': '📈', 'title': 'Income & Expenditure', 'text': 'Any date range: earned, settled and received side by side, minus expenses, for your true net position.' },
+                    { 'icon': '🧮', 'title': 'Register & Reconciliation', 'text': 'Daily collections, the payment register, reconciliation and the class fee status matrix.' },
                     { 'icon': '📲', 'title': 'SMS Wallet', 'text': 'Top up credits, review transactions and submit payment proof for approval.' }
                 ] %}
                 {% for f in finance %}
@@ -744,7 +750,10 @@
             <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {% set academic = [
                     { 'icon': '🗓️', 'title': 'Sessions & Terms', 'text': 'Single-active enforcement — starting a new session deactivates the previous one.' },
-                    { 'icon': '📚', 'title': 'Smart Class Creator', 'text': 'Enter "JSS 1" plus the number of arms and the system generates JSS 1A, 1B, 1C…' },
+                    { 'icon': '�', 'title': 'Term Rollover Wizard', 'text': 'Activate the next term, copy the fee schedule with a live % preview and bill the roll in one screen.' },
+                    { 'icon': '🔁', 'title': 'Returning-Pupil Billing', 'text': 'Pupils already on the roll are billed as returning; uniform, books and ID card are charged once, at joining.' },
+                    { 'icon': '🧑‍🏫', 'title': 'Staff Carry-Over', 'text': 'Subject and form teachers follow the term; HODs and Year Group Masters follow the session.' },
+                    { 'icon': '�📚', 'title': 'Smart Class Creator', 'text': 'Enter "JSS 1" plus the number of arms and the system generates JSS 1A, 1B, 1C…' },
                     { 'icon': '📂', 'title': 'Year Groups', 'text': 'Group the arms of a level for form-teacher and year-group workflows.' },
                     { 'icon': '🏛️', 'title': 'Departments', 'text': "Sciences, Arts, Business, Islamic Studies… and the span of control of each HOD." },
                     { 'icon': '📖', 'title': 'Subjects', 'text': 'A subject catalogue with codes and department assignment.' },
@@ -832,6 +841,8 @@
                 </p>
                 <ul class="mt-8 space-y-3 text-gray-700">
                     <li class="flex gap-3"><span class="text-blue-600 font-bold">✓</span> <span><strong>Verify a paper</strong> — scan the QR or type the code; the page replies with the document, the pupil's class and term, and nothing more.</span></li>
+                    <li class="flex gap-3"><span class="text-blue-600 font-bold">✓</span> <span><strong>Admission letter PDF</strong> — A4, QR-verified, with the fee breakdown for the entry class and term and your school documents attached.</span></li>
+                    <li class="flex gap-3"><span class="text-blue-600 font-bold">✓</span> <span><strong>School documents</strong> — rules, policies and forms published on your website and attached to the admission letter.</span></li>
                     <li class="flex gap-3"><span class="text-blue-600 font-bold">✓</span> <span><strong>Share links</strong> — send a family a 30-day link to one child's card when they have no portal account, so no password has to be handed over.</span></li>
                     <li class="flex gap-3"><span class="text-blue-600 font-bold">✓</span> <span><strong>Transcripts</strong> — every term a pupil has spent with you, on one page, for the school they are moving to.</span></li>
                     <li class="flex gap-3"><span class="text-blue-600 font-bold">✓</span> <span><strong>Archive</strong> — every card the school has issued, kept and reprintable, so a replacement is never rebuilt by hand.</span></li>
@@ -849,6 +860,123 @@
                             </div>
                     </div>
                 </div>
+            </div>
+        </div>
+
+        {# FEATURE 14: TERM ROLLOVER & BILLING RULES #}
+        <div class="lg:grid lg:grid-cols-2 lg:gap-16 lg:items-center">
+            <div>
+                <h3 class="text-2xl font-extrabold text-gray-900 tracking-tight sm:text-3xl">
+                    14. Term Rollover &amp; Billing Rules
+                </h3>
+                <p class="mt-3 text-lg text-gray-500">
+                    Moving from First Term to Second Term is the busiest afternoon in a bursary. Edus turns it
+                    into one screen, and makes sure the same pupil is not charged for a uniform twice.
+                </p>
+                <ul class="mt-8 space-y-3 text-gray-700">
+                    <li class="flex gap-3"><span class="text-blue-600 font-bold">✓</span> <span><strong>Rollover wizard</strong> — pick or create the next term, activate it, copy the fee schedule with a live percentage preview, then bill the roll.</span></li>
+                    <li class="flex gap-3"><span class="text-blue-600 font-bold">✓</span> <span><strong>Returning pupils, automatically</strong> — a pupil already on the roll is billed as returning, so one-time items (uniform, books, ID card) are never charged twice.</span></li>
+                    <li class="flex gap-3"><span class="text-blue-600 font-bold">✓</span> <span><strong>Teachers carry over</strong> — subject and form teachers follow the term; HODs and Year Group Masters follow the session.</span></li>
+                    <li class="flex gap-3"><span class="text-blue-600 font-bold">✓</span> <span><strong>Arrears stay visible</strong> — earlier-term debt is shown on the result screen, never lost and never merged into the new bill.</span></li>
+                    <li class="flex gap-3"><span class="text-blue-600 font-bold">✓</span> <span><strong>Delete a term created in error</strong> — only when it is inactive, has no confirmed payment and no school records.</span></li>
+                </ul>
+            </div>
+            <div class="mt-10 lg:mt-0">
+                <div class="rounded-2xl bg-white p-6 ring-1 ring-gray-200 shadow-sm">
+                    <p class="text-[11px] font-bold uppercase tracking-widest text-gray-400">What the rollover screen shows</p>
+                    <div class="mt-4 space-y-3">
+                        <div class="flex items-center justify-between gap-3 rounded-xl bg-gray-50 px-4 py-3 ring-1 ring-gray-200">
+                            <span class="text-sm font-semibold text-ink-900">Next term</span>
+                            <span class="text-sm text-ink-600">Second Term · 2026/2027</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-3 rounded-xl bg-gray-50 px-4 py-3 ring-1 ring-gray-200">
+                            <span class="text-sm font-semibold text-ink-900">Fee schedule</span>
+                            <span class="text-sm text-ink-600">37 lines · +0% · ₦X billed</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-3 rounded-xl bg-gray-50 px-4 py-3 ring-1 ring-gray-200">
+                            <span class="text-sm font-semibold text-ink-900">Teachers &amp; leaders</span>
+                            <span class="text-sm text-ink-600">42 subject · 12 form teachers</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-3 rounded-xl bg-gray-50 px-4 py-3 ring-1 ring-gray-200">
+                            <span class="text-sm font-semibold text-ink-900">Billing</span>
+                            <span class="text-sm text-ink-600">Returning rate, automatic</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {# FEATURE 15: ONLINE PAYMENTS & FAMILY CREDIT #}
+        <div class="lg:grid lg:grid-cols-2 lg:gap-16 lg:items-center">
+            <div class="lg:order-2">
+                <h3 class="text-2xl font-extrabold text-gray-900 tracking-tight sm:text-3xl">
+                    15. Online Payments &amp; Family Credit
+                </h3>
+                <p class="mt-3 text-lg text-gray-500">
+                    Take money the way families actually pay — card, bank transfer or cash at the desk — and keep
+                    the ledger honest about what has really arrived.
+                </p>
+                <ul class="mt-8 space-y-3 text-gray-700">
+                    <li class="flex gap-3"><span class="text-blue-600 font-bold">✓</span> <span><strong>Pay online</strong> — parents pay from the dashboard or an invoice; the payment confirms itself and the receipt is ready.</span></li>
+                    <li class="flex gap-3"><span class="text-blue-600 font-bold">✓</span> <span><strong>Bank-transfer slips</strong> — upload proof, the bursar verifies once, and an SMS confirms to the parent.</span></li>
+                    <li class="flex gap-3"><span class="text-blue-600 font-bold">✓</span> <span><strong>Advance credit</strong> — money paid ahead is held as credit, recorded with proof, and drawn against a bill at the terminal.</span></li>
+                    <li class="flex gap-3"><span class="text-blue-600 font-bold">✓</span> <span><strong>Refunds</strong> — online refund requests, approved and paid by bank transfer with the reference recorded.</span></li>
+                    <li class="flex gap-3"><span class="text-blue-600 font-bold">✓</span> <span><strong>Unmatched transfers</strong> — money that arrived without an invoice is parked for the bursar to place, never lost.</span></li>
+                </ul>
+            </div>
+            <div class="mt-10 lg:mt-0 lg:order-1">
+                <div class="rounded-2xl bg-gray-50 p-6 ring-1 ring-gray-200">
+                    <p class="text-[11px] font-bold uppercase tracking-widest text-gray-400">The two clocks</p>
+                    <div class="mt-4 divide-y divide-gray-200 rounded-xl bg-white ring-1 ring-gray-200">
+                        <div class="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+                            <span class="text-ink-700">Money received (the bank)</span>
+                            <span class="font-mono font-bold text-paid">₦212,500.00</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+                            <span class="text-ink-700">Bills settled (incl. advance draws)</span>
+                            <span class="font-mono font-bold text-ink-900">₦100,000.00</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+                            <span class="text-ink-700">Advance credit still held</span>
+                            <span class="font-mono font-bold text-ink-600">₦17,500.00</span>
+                        </div>
+                    </div>
+                    <p class="mt-3 text-xs leading-relaxed text-ink-500">
+                        A draw from credit is bookkeeping, not new money — it is never counted as income twice.
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        {# FEATURE 16: THE DAILY INCOME STATEMENT #}
+        <div>
+            <div class="lg:grid lg:grid-cols-2 lg:gap-16 lg:items-end mb-12">
+                <div>
+                    <h3 class="text-2xl font-extrabold text-gray-900 tracking-tight sm:text-3xl">
+                        16. The Daily Income Statement &amp; Expenses
+                    </h3>
+                </div>
+                <p class="mt-3 lg:mt-0 text-lg text-gray-500">
+                    A cash book the bursar can read at close of day: what came in, from whom, and what went out.
+                </p>
+            </div>
+
+            <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {% set daybook = [
+                    { 'icon': '📒', 'title': 'Money received, by day', 'text': 'Each receipt shows the pupil’s name, admission number, class, invoice and channel.' },
+                    { 'icon': '🧾', 'title': 'Money out, by sub-head', 'text': 'Each expense shows its category, brief description, payee and payment method.' },
+                    { 'icon': '📊', 'title': 'Daily & period totals', 'text': 'Received, spent and net for every day, and for the whole period at the top of the page.' },
+                    { 'icon': '🗂️', 'title': 'Expenses on tabs', 'text': 'Record an expense one tab, read the register and totals on the other — with search, category and date filters.' },
+                    { 'icon': '📎', 'title': 'Receipts attached', 'text': 'JPG, PNG, WEBP or PDF attached to each expense so any figure can be traced to its paper.' },
+                    { 'icon': '📤', 'title': 'CSV & print', 'text': 'Export the same rows or print the day book on A4 for the file.' }
+                ] %}
+                {% for d in daybook %}
+                    <div class="rounded-xl bg-white p-5 ring-1 ring-gray-200 hover:ring-blue-300 hover:shadow-md transition">
+                        <div class="text-2xl">{{ d.icon }}</div>
+                        <h4 class="mt-3 font-bold text-gray-900">{{ d.title }}</h4>
+                        <p class="mt-1.5 text-sm text-gray-600">{{ d.text }}</p>
+                    </div>
+                {% endfor %}
             </div>
         </div>
 
