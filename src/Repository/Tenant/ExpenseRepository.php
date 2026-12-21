@@ -73,6 +73,33 @@ class ExpenseRepository extends ServiceEntityRepository
     }
 
     /**
+     * How many expenses and how much money sit under each category.
+     *
+     * Used by the Categories tab to show a category that is in use — and to
+     * refuse deleting a sub-head that real expenses still point at.
+     *
+     * @return array<int, array{expenses: int, total: float}>
+     */
+    public function usageByCategory(): array
+    {
+        $rows = $this->createQueryBuilder('e')
+            ->select('IDENTITY(e.category) AS categoryId', 'COUNT(e.id) AS expenses', 'COALESCE(SUM(e.amount), 0) AS total')
+            ->groupBy('e.category')
+            ->getQuery()
+            ->getArrayResult();
+
+        $out = [];
+        foreach ($rows as $row) {
+            $out[(int) $row['categoryId']] = [
+                'expenses' => (int) $row['expenses'],
+                'total' => round((float) $row['total'], 2),
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
      * @param array<string, mixed> $filters
      * @return array{total: float, entries: int, byCategory: array<string, float>}
      */

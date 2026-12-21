@@ -37,15 +37,28 @@ final class IncomeStatementService
     }
 
     /**
+     * `received` (IN) is money that arrived; `moneyOut` (OUT) is expenditure plus
+     * refunds paid out; net = IN − OUT. The two are kept as separate columns so
+     * the page reads like a cash book.
+     *
+     * A running BALANCE is carried down every row. It starts from everything
+     * recorded BEFORE the period (`opening`), so the balance is meaningful for
+     * any date range — not only a period that happens to begin on the first day
+     * of the school's history. The last balance is the closing balance.
+     *
      * @return array{
      *     days: list<array{
      *         date: \DateTimeImmutable,
-     *         entries: list<array{kind: string, at: \DateTimeImmutable, category: ?string, title: string, detail: string, method: string, amount: float}>,
+     *         entries: list<array{kind: string, at: \DateTimeImmutable, category: ?string, title: string, detail: string, method: string, amount: float, balance: float}>,
+     *         opening: float,
+     *         closing: float,
      *         received: float,
      *         spent: float,
+     *         refunds: float,
+     *         moneyOut: float,
      *         net: float
      *     }>,
-     *     totals: array{received: float, spent: float, net: float, receipts: int, expenses: int},
+     *     totals: array{opening: float, closing: float, received: float, spent: float, refunds: float, moneyOut: float, net: float, receipts: int, expenses: int},
      *     from: \DateTimeImmutable,
      *     to: \DateTimeImmutable
      * }
@@ -63,6 +76,8 @@ final class IncomeStatementService
             $this->expenses($start, $end),
         );
 
+        $opening = $this->balanceBefore($start);
+
         $days = [];
         foreach ($entries as $entry) {
             $key = $entry['at']->format('Y-m-d');
@@ -70,15 +85,29 @@ final class IncomeStatementService
                 $days[$key] = [
                     'date' => new \DateTimeImmutable($key . ' 00:00:00'),
                     'entries' => [],
+                    'opening' => 0.0,
+                    'closing' => 0.0,
                     'received' => 0.0,
                     'spent' => 0.0,
+                    'refunds' => 0.0,
+                    'moneyOut' => 0.0,
                     'net' => 0.0,
                 ];
             }
             $days[$key]['entries'][] = $entry;
         }
 
-        $totals = ['received' => 0.0, 'spent' => 0.0, 'net' => 0.0, 'receipts' => 0, 'expenses' => 0];
+        $totals = [
+            'opening' => 0.0,
+            'closing' => 0.0,
+            'received' => 0.0,
+            'spent' => 0.0,
+            'refunds' => 0.0,
+            'moneyOut' => 0.0,
+            'net' => 0.0,
+            'receipts' => 0,
+            'expenses' => 0,
+        ];
 
         foreach ($days as &$day) {
             // Receipts first (oldest to newest), then refunds, then expenses —
@@ -96,8 +125,8 @@ final class IncomeStatementService
                     $totals['spent'] += $entry['amount'];
                     ++$totals['expenses'];
                 } elseif ($entry['kind'] === 'refund') {
-                    $day['received'] -= $entry['amount'];
-                    $totals['received'] -= $entry['amount'];
+                    $day['refunds'] += $entry['amount'];
+                    $totals['refunds'] += $entry['amount'];
                 } else {
                     $day['received'] += $entry['amount'];
                     $totals['received'] += $entry['amount'];
@@ -107,22 +136,111 @@ final class IncomeStatementService
 
             $day['received'] = round($day['received'], 2);
             $day['spent'] = round($day['spent'], 2);
-            $day['net'] = round($day['received'] - $day['spent'], 2);
+            $day['refunds'] = round($day['refunds'], 2);
+            $day['moneyOut'] = round($day['spent'] + $day['refunds'], 2);
+            $day['net'] = round($day['received'] - $day['moneyOut'], 2);
         }
         unset($day);
 
-        usort($days, static fn (array $a, array $b): int => $b['date']->getTimestamp() <=> $a['date']->getTimestamp());
+        // Running balance, oldest day first. Every row carries the balance after
+        // it, so the last row of every day IS that day's closing balance and the
+        // next day opens on it.
+        $keys = array_keys($days);
+        sort($keys);
+
+        $running = $opening;
+        foreach ($keys as $key) {
+            $days[$key]['opening'] = round($running, 2);
+
+            foreach ($days[$key]['entries'] as $index => $entry) {
+                $running += $entry['kind'] === 'income' ? $entry['amount'] : -$entry['amount'];
+                $days[$key]['entries'][$index]['balance'] = round($running, 2);
+            }
+
+            $days[$key]['closing'] = round($running, 2);
+        }
+
+        $closing = round($running, 2);
+
+        // Newest day first on screen; the arithmetic above ran oldest first.
+        $dayList = array_values($days);
+        usort($dayList, static fn (array $a, array $b): int => $b['date']->getTimestamp() <=> $a['date']->getTimestamp());
 
         $totals['received'] = round($totals['received'], 2);
         $totals['spent'] = round($totals['spent'], 2);
-        $totals['net'] = round($totals['received'] - $totals['spent'], 2);
+        $totals['refunds'] = round($totals['refunds'], 2);
+        $totals['moneyOut'] = round($totals['spent'] + $totals['refunds'], 2);
+        $totals['net'] = round($totals['received'] - $totals['moneyOut'], 2);
+        $totals['opening'] = round($opening, 2);
+        $totals['closing'] = $closing;
 
         return [
-            'days' => $days,
+            'days' => $dayList,
             'totals' => $totals,
             'from' => $start,
             'to' => $end,
         ];
+    }
+
+    /**
+     * The balance brought forward: IN minus OUT for everything recorded before
+     * the period started, on the same definitions as the rows themselves.
+     *
+     * This is what makes the balance column correct for ANY date range — a
+     * period starting in the middle of a term opens on what was there before it.
+     */
+    private function balanceBefore(\DateTimeImmutable $start): float
+    {
+        $payments = (float) $this->em->createQueryBuilder()
+            ->select('COALESCE(SUM(p.amount), 0)')
+            ->from(Payment::class, 'p')
+            ->join('p.invoice', 'i')
+            ->andWhere('p.status = :confirmed')
+            ->andWhere('p.method != :advance')
+            ->andWhere('COALESCE(p.confirmedAt, p.createdAt) < :start')
+            ->setParameter('confirmed', Payment::STATUS_CONFIRMED)
+            ->setParameter('advance', Payment::METHOD_ADVANCE)
+            ->setParameter('start', $start)
+            ->getQuery()
+            ->getSingleScalarResult();
+
+        $applicationFees = (float) $this->em->createQueryBuilder()
+            ->select('COALESCE(SUM(a.feeAmount), 0)')
+            ->from(Application::class, 'a')
+            ->andWhere('a.feeStatus = :paid')
+            ->andWhere('COALESCE(a.feePaidAt, a.createdAt) < :start')
+            ->setParameter('paid', Application::FEE_PAID)
+            ->setParameter('start', $start)
+            ->getQuery()
+            ->getSingleScalarResult();
+
+        $advances = (float) $this->em->createQueryBuilder()
+            ->select('COALESCE(SUM(a.amount), 0)')
+            ->from(StudentAdvance::class, 'a')
+            ->andWhere('a.receivedOn < :start')
+            ->setParameter('start', $start)
+            ->getQuery()
+            ->getSingleScalarResult();
+
+        $refunds = (float) $this->em->createQueryBuilder()
+            ->select('COALESCE(SUM(r.amount), 0)')
+            ->from(RefundRequest::class, 'r')
+            ->andWhere('r.status = :paid')
+            ->andWhere('r.settledAt < :start')
+            ->setParameter('paid', RefundRequest::STATUS_PAID)
+            ->setParameter('start', $start)
+            ->getQuery()
+            ->getSingleScalarResult();
+
+        $expenses = (float) $this->em->createQueryBuilder()
+            ->select('COALESCE(SUM(e.amount), 0)')
+            ->from(Expense::class, 'e')
+            ->andWhere('e.expenseDate < :start')
+            ->setParameter('start', $start)
+            ->getQuery()
+            ->getSingleScalarResult();
+
+        return round($payments + $applicationFees + $advances - $refunds - $expenses, 2);
     }
 
     /**

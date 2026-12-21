@@ -129,27 +129,31 @@ class ReportController extends AbstractController
                     $entry['title'],
                     $entry['detail'],
                     number_format($entry['amount'], 2, '.', ''),
+                    number_format($entry['balance'], 2, '.', ''),
                 ];
             }
             $rows[] = [
                 $day['date']->format('Y-m-d'), '', 'day-total', '',
-                'Day total — received ' . number_format($day['received'], 2, '.', '')
-                    . ', spent ' . number_format($day['spent'], 2, '.', ''),
+                'Day total — IN ' . number_format($day['received'], 2, '.', '')
+                    . ', OUT ' . number_format($day['moneyOut'], 2, '.', ''),
                 '',
                 number_format($day['net'], 2, '.', ''),
+                number_format($day['closing'], 2, '.', ''),
             ];
         }
 
-        $rows[] = ['', '', 'period-total', '', 'Total received', '', number_format($statement['totals']['received'], 2, '.', '')];
-        $rows[] = ['', '', 'period-total', '', 'Total expenditure', '', number_format($statement['totals']['spent'], 2, '.', '')];
-        $rows[] = ['', '', 'period-total', '', 'Net', '', number_format($statement['totals']['net'], 2, '.', '')];
+        $rows[] = ['', '', 'period-total', '', 'Opening balance (brought forward)', '', '', number_format($statement['totals']['opening'], 2, '.', '')];
+        $rows[] = ['', '', 'period-total', '', 'Total IN (money received)', '', number_format($statement['totals']['received'], 2, '.', ''), ''];
+        $rows[] = ['', '', 'period-total', '', 'Total OUT (expenditure and refunds)', '', number_format($statement['totals']['moneyOut'], 2, '.', ''), ''];
+        $rows[] = ['', '', 'period-total', '', 'Net (IN minus OUT)', '', number_format($statement['totals']['net'], 2, '.', ''), ''];
+        $rows[] = ['', '', 'period-total', '', 'Closing balance', '', '', number_format($statement['totals']['closing'], 2, '.', '')];
 
         $filename = 'income-statement-' . $from->format('Y-m-d') . '_' . $to->format('Y-m-d') . '.csv';
 
         $response = new StreamedResponse(static function () use ($rows): void {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, ['Date', 'Time', 'Type', 'Sub-head', 'Description', 'Details', 'Amount']);
+            fputcsv($out, ['Date', 'Time', 'Type', 'Sub-head', 'Description', 'Details', 'Amount', 'Balance']);
             foreach ($rows as $row) {
                 fputcsv($out, $row);
             }

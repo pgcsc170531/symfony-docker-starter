@@ -29,55 +29,73 @@ class ExpenseController extends AbstractController
         ExpenseRepository $expenses,
         FeeReportService $reports,
     ): Response {
-        // Two jobs, two tabs — the same pattern as the Scholarship Board and the
-        // Advance register: record a cost, or read the register.
+        // Three jobs, three tabs — the same pattern as the Scholarship Board and
+        // the Advance register: record a cost, read the register, or manage the
+        // categories (the sub-heads the income statement groups expenditure by).
         $tab = (string) $request->query->get('tab', 'form');
-        if (!in_array($tab, ['form', 'list'], true)) {
+        if (!in_array($tab, ['form', 'list', 'categories'], true)) {
             $tab = 'form';
         }
 
         // ── Tab 1 — record an expense ──────────────────────────────────────
         $expense = new Expense();
         $form = $this->createForm(ExpenseType::class, $expense);
-        $form->handleRequest($request);
 
-        if ($form->isSubmitted() && $form->isValid()) {
-            $expense->setRecordedBy($this->getUser()?->getUserIdentifier());
+        // ── Tab 3 — add a category ─────────────────────────────────────────
+        $category = new ExpenseCategory();
+        $categoryForm = $this->createForm(ExpenseCategoryType::class, $category);
 
-            /** @var \Symfony\Component\HttpFoundation\File\File|null $receipt */
-            $receipt = $form->get('receipt')->getData();
-            if ($receipt) {
-                $allowed = ['jpg', 'jpeg', 'png', 'webp', 'pdf'];
-                $ext = strtolower($receipt->guessExtension() ?? $receipt->getClientOriginalExtension());
+        if ($tab === 'categories') {
+            $categoryForm->handleRequest($request);
 
-                if (!in_array($ext, $allowed, true)) {
-                    $this->addFlash('error', 'Receipt must be a JPG, PNG, WEBP or PDF file.');
+            if ($categoryForm->isSubmitted() && $categoryForm->isValid()) {
+                $em->persist($category);
+                $em->flush();
+                $this->addFlash('success', 'Category added!');
 
-                    return $this->redirectToRoute('app_tenant_expense_index', ['tab' => 'form']);
+                return $this->redirectToRoute('app_tenant_expense_index', ['tab' => 'categories']);
+            }
+        } else {
+            $form->handleRequest($request);
+
+            if ($form->isSubmitted() && $form->isValid()) {
+                $expense->setRecordedBy($this->getUser()?->getUserIdentifier());
+
+                /** @var \Symfony\Component\HttpFoundation\File\File|null $receipt */
+                $receipt = $form->get('receipt')->getData();
+                if ($receipt) {
+                    $allowed = ['jpg', 'jpeg', 'png', 'webp', 'pdf'];
+                    $ext = strtolower($receipt->guessExtension() ?? $receipt->getClientOriginalExtension());
+
+                    if (!in_array($ext, $allowed, true)) {
+                        $this->addFlash('error', 'Receipt must be a JPG, PNG, WEBP or PDF file.');
+
+                        return $this->redirectToRoute('app_tenant_expense_index', ['tab' => 'form']);
+                    }
+
+                    $filename = 'expense-' . uniqid() . '.' . $ext;
+                    try {
+                        $receipt->move($this->getParameter('receipts_directory'), $filename);
+                        $expense->setReceiptFilename($filename);
+                    } catch (\Exception) {
+                        $this->addFlash('error', 'Could not save the receipt. The expense was not recorded.');
+
+                        return $this->redirectToRoute('app_tenant_expense_index', ['tab' => 'form']);
+                    }
                 }
 
-                $filename = 'expense-' . uniqid() . '.' . $ext;
-                try {
-                    $receipt->move($this->getParameter('receipts_directory'), $filename);
-                    $expense->setReceiptFilename($filename);
-                } catch (\Exception) {
-                    $this->addFlash('error', 'Could not save the receipt. The expense was not recorded.');
+                $em->persist($expense);
+                $em->flush();
+                $this->addFlash('success', 'Expense recorded successfully!');
 
-                    return $this->redirectToRoute('app_tenant_expense_index', ['tab' => 'form']);
-                }
+                // Land on the register so the new row is visible in place.
+                return $this->redirectToRoute('app_tenant_expense_index', ['tab' => 'list']);
             }
 
-            $em->persist($expense);
-            $em->flush();
-            $this->addFlash('success', 'Expense recorded successfully!');
-
-            // Land on the register so the new row is visible in place.
-            return $this->redirectToRoute('app_tenant_expense_index', ['tab' => 'list']);
-        }
-
-        if ($form->isSubmitted()) {
-            // A failed save never lands on the list: the errors belong to the form.
-            $tab = 'form';
+            if ($form->isSubmitted()) {
+                // A failed save never lands on the list: the errors belong to the form.
+                $tab = 'form';
+            }
         }
 
         // ── Totals strip — all time / this month / this term ───────────────
@@ -113,14 +131,18 @@ class ExpenseController extends AbstractController
             $listTotals = $expenses->totals($filters);
         }
 
+        $categories = $em->getRepository(ExpenseCategory::class)->findBy([], ['name' => 'ASC']);
+
         return $this->render('tenant/expense/index.html.twig', [
-            'tab'        => $tab,
-            'form'       => $form->createView(),
-            'filters'    => $filters,
-            'categories' => $em->getRepository(ExpenseCategory::class)->findBy([], ['name' => 'ASC']),
-            'register'   => $register,
-            'listTotals' => $listTotals,
-            'totals'     => [
+            'tab'           => $tab,
+            'form'          => $form->createView(),
+            'categoryForm'  => $categoryForm->createView(),
+            'filters'       => $filters,
+            'categories'    => $categories,
+            'categoryUsage' => $tab === 'categories' ? $expenses->usageByCategory() : [],
+            'register'      => $register,
+            'listTotals'    => $listTotals,
+            'totals'        => [
                 'allTime'  => $allTime,
                 'month'    => $thisMonth,
                 'term'     => $thisTerm,
@@ -142,25 +164,48 @@ class ExpenseController extends AbstractController
         return $date instanceof \DateTimeImmutable && $date->format('Y-m-d') === $value ? $date : null;
     }
 
-    #[Route('/categories', name: 'app_tenant_expense_category', methods: ['GET', 'POST'])]
-    public function categories(Request $request, EntityManagerInterface $em): Response
+    /**
+     * Delete a category that no expense uses.
+     *
+     * A category in use is kept: its expenses are the record, and deleting the
+     * sub-head would orphan them. Re-assign first, then delete.
+     */
+    #[Route('/categories/{id}/delete', name: 'app_tenant_expense_category_delete', requirements: ['id' => '\d+'], methods: ['POST'])]
+    public function deleteCategory(ExpenseCategory $category, Request $request, EntityManagerInterface $em, ExpenseRepository $expenses): Response
     {
-        $category = new ExpenseCategory();
-        $form = $this->createForm(ExpenseCategoryType::class, $category);
-        $form->handleRequest($request);
+        if (!$this->isCsrfTokenValid('expense_category_delete_' . $category->getId(), (string) $request->request->get('_token'))) {
+            $this->addFlash('error', 'That form expired. Please try again.');
 
-        if ($form->isSubmitted() && $form->isValid()) {
-            $em->persist($category);
-            $em->flush();
-            $this->addFlash('success', 'Category added!');
-            return $this->redirectToRoute('app_tenant_expense_category');
+            return $this->redirectToRoute('app_tenant_expense_index', ['tab' => 'categories']);
         }
 
-        $categories = $em->getRepository(ExpenseCategory::class)->findAll();
+        $usage = $expenses->usageByCategory()[$category->getId() ?? 0] ?? ['expenses' => 0, 'total' => 0.0];
+        $count = (int) $usage['expenses'];
 
-        return $this->render('tenant/expense/category.html.twig', [
-            'categories' => $categories,
-            'form' => $form
-        ]);
+        if ($count > 0) {
+            $this->addFlash('error', sprintf(
+                'Category "%s" is used by %d expense%s (₦%s). Reassign them before deleting it.',
+                $category->getName(),
+                $count,
+                $count === 1 ? '' : 's',
+                number_format((float) $usage['total'], 2)
+            ));
+
+            return $this->redirectToRoute('app_tenant_expense_index', ['tab' => 'categories']);
+        }
+
+        $name = (string) $category->getName();
+        $em->remove($category);
+        $em->flush();
+        $this->addFlash('success', sprintf('Category "%s" deleted.', $name));
+
+        return $this->redirectToRoute('app_tenant_expense_index', ['tab' => 'categories']);
+    }
+
+    /** The old standalone page is now the Categories tab. */
+    #[Route('/categories', name: 'app_tenant_expense_category', methods: ['GET'])]
+    public function categories(): Response
+    {
+        return $this->redirectToRoute('app_tenant_expense_index', ['tab' => 'categories']);
     }
 }
