@@ -80,7 +80,7 @@
                                    class="inline-flex min-h-[44px] items-center rounded-lg bg-accent-600 px-3 text-xs font-semibold text-white hover:bg-accent-700">
                                     Start next term
                                 </a>
-                            {% else %}
+                            {% elseif deletableTerms[term.id]|default(false) %}
                                 <a href="{{ path('app_tenant_term_delete', {id: term.id}) }}"
                                    class="inline-flex min-h-[44px] items-center rounded-lg border border-failed/30 bg-white px-3 text-xs font-semibold text-failed hover:bg-failed/5">
                                     Delete

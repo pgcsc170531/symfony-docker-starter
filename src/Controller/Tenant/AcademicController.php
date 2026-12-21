@@ -23,15 +23,22 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 class AcademicController extends AbstractController
 {
     #[Route('/', name: 'app_tenant_academic_index', methods: ['GET'])]
-    public function index(EntityManagerInterface $entityManager, TermRolloverService $rollover, SchoolCalendar $calendar): Response
+    public function index(EntityManagerInterface $entityManager, TermRolloverService $rollover, SchoolCalendar $calendar, TermDeletionService $deletion): Response
     {
         $sessions = $entityManager->getRepository(Session::class)->findAll();
         $activeTerm = $entityManager->getRepository(Term::class)->findOneBy(['isActive' => true]);
 
         $holidaysByTerm = [];
+        $deletableTerms = [];
+
         foreach ($sessions as $session) {
             foreach ($session->getTerms() as $term) {
                 $holidaysByTerm[(int) $term->getId()] = $calendar->holidaysInTerm($term);
+
+                // Offer Delete only where the term can actually be deleted: a term
+                // with a confirmed payment or school records keeps the button
+                // hidden, rather than showing it and refusing the click.
+                $deletableTerms[(int) $term->getId()] = !$term->isActive() && $deletion->blockers($term) === [];
             }
         }
 
@@ -39,6 +46,7 @@ class AcademicController extends AbstractController
             'sessions' => $sessions,
             'activeTerm' => $activeTerm,
             'holidaysByTerm' => $holidaysByTerm,
+            'deletableTerms' => $deletableTerms,
             'rolloverNotice' => $rollover->notice($activeTerm),
         ]);
     }
