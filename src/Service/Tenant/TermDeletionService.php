@@ -90,30 +90,29 @@ final class TermDeletionService
         }
 
         $records = [
-            ResultComponentScore::class => 'result score row',
-            ResultApproval::class => 'result approval',
-            AssessmentScheme::class => 'assessment scheme',
-            AttendanceRegister::class => 'attendance register',
-            StudentTermAttendance::class => 'attendance summary',
-            BehaviourRating::class => 'behaviour rating',
-            StudentTermRemark::class => 'term remark',
-            ReportArchive::class => 'archived report',
-            ReportVerification::class => 'report verification code',
-            ReportShareToken::class => 'report share link',
-            ResultPrint::class => 'result print run',
-            FeeImportBatch::class => 'fee import batch',
+            ResultComponentScore::class => ['result score row', 'result score rows'],
+            ResultApproval::class => ['result approval', 'result approvals'],
+            AssessmentScheme::class => ['assessment scheme', 'assessment schemes'],
+            AttendanceRegister::class => ['attendance register', 'attendance registers'],
+            StudentTermAttendance::class => ['attendance summary', 'attendance summaries'],
+            BehaviourRating::class => ['behaviour rating', 'behaviour ratings'],
+            StudentTermRemark::class => ['term remark', 'term remarks'],
+            ReportArchive::class => ['archived report', 'archived reports'],
+            ReportVerification::class => ['report verification code', 'report verification codes'],
+            ReportShareToken::class => ['report share link', 'report share links'],
+            ResultPrint::class => ['result print run', 'result print runs'],
+            FeeImportBatch::class => ['fee import batch', 'fee import batches'],
         ];
 
-        foreach ($records as $class => $label) {
+        foreach ($records as $class => [$singular, $plural]) {
             $n = (int) $this->em->getRepository($class)->count(['term' => $term]);
             if ($n > 0) {
                 $blockers[] = [
                     'code' => 'records',
                     'message' => sprintf(
-                        '%d %s%s exist for this term. A term with school records is history, not a mistake — keep it.',
+                        '%d %s exist for this term. A term with school records is history, not a mistake — keep it.',
                         $n,
-                        $label,
-                        $n === 1 ? '' : 's'
+                        $n === 1 ? $singular : $plural
                     ),
                 ];
             }
