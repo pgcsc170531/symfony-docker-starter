@@ -40,11 +40,11 @@
                     {% endfor %}
                 </div>
                 <button type="button" data-slider-prev aria-label="Previous screenshot"
-                        class="absolute left-2 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/95 text-gray-700 shadow-lg ring-1 ring-gray-200 hover:text-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                        class="slider-arrow absolute left-2 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/95 text-gray-700 shadow-lg ring-1 ring-gray-200 hover:text-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
                     <span aria-hidden="true" class="text-2xl leading-none">&lsaquo;</span>
                 </button>
                 <button type="button" data-slider-next aria-label="Next screenshot"
-                        class="absolute right-2 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/95 text-gray-700 shadow-lg ring-1 ring-gray-200 hover:text-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                        class="slider-arrow absolute right-2 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/95 text-gray-700 shadow-lg ring-1 ring-gray-200 hover:text-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
                     <span aria-hidden="true" class="text-2xl leading-none">&rsaquo;</span>
                 </button>
             </div>
@@ -65,6 +65,20 @@
 {% block meta_description %}Every module in Edus: online applications, admissions and enrolment, term rollover, returning-pupil billing, attendance and behaviour, fee schedules, online payments and invoices, daily income statement, results, report cards and verified documents, staff, store, messaging and the parent portal.{% endblock %}
 
 {% block body %}
+<style>
+    /* Carousel arrows reveal only while the pointer is over the screenshot.
+       Touch screens never hover, so there the arrows stay visible. */
+    .slider-arrow { transition: opacity .2s ease; }
+    @media (hover: hover) and (pointer: fine) {
+        [data-slider] .slider-arrow { opacity: 0; }
+        [data-slider]:hover .slider-arrow,
+        [data-slider]:focus-within .slider-arrow { opacity: 1; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .slider-arrow { transition: none; }
+    }
+</style>
+
 {# --- 0. NAVIGATION BAR --- #}
 {% include 'landlord/home/_nav.html.twig' with { current: 'features' } %}
 
