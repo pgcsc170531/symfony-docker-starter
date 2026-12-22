@@ -732,8 +732,8 @@
                     { 'src': '2026-12-fee-matrix.png', 'alt': 'Class fee status matrix with balances and statement links' },
                     { 'src': '2026-12-fee-debtors.png', 'alt': 'Outstanding fees by family, one row per guardian' },
                     { 'src': '2026-12-profit-loss.png', 'alt': 'Income and expenditure report for the same period' },
-                    { 'src': 'screencapture-gobarau-localhost-8082-finance-payment-terminal-10-2026-04-21-15_29_26.png', 'alt': 'Payment terminal' },
-                    { 'src': 'screencapture-gobarau-localhost-8082-finance-payment-verify-2026-04-21-17_53_54.png', 'alt': 'Bank transfer verification' }
+                    { 'src': '2026-12-payment-terminal.png', 'alt': 'Payment terminal — take a cash payment or issue a bank transfer slip' },
+                    { 'src': '2026-12-payment-index.png', 'alt': 'Find a pupil or invoice at the payment desk' }
                 ], 'h-64 sm:h-80 lg:h-[26rem]', 'Finance suite screenshots') }}
             </div>
 
@@ -784,8 +784,8 @@
             </div>
             <div class="mt-10 lg:mt-0">
                 {{ _self.slideshow([
-                    { 'src': 'screencapture-gobarau-localhost-8082-store-sales-cart-2026-04-21-16_23_31.png', 'alt': 'POS cart checkout' },
-                    { 'src': 'screencapture-gobarau-localhost-8082-store-products-2026-04-21-16_29_10.png', 'alt': 'Store inventory with CSV bulk upload' }
+                    { 'src': '2026-12-store-cart.png', 'alt': 'POS cart checkout' },
+                    { 'src': '2026-12-store-products.png', 'alt': 'Store inventory with CSV bulk upload' }
                 ], 'h-64 sm:h-80', 'Store and POS screenshots') }}
             </div>
         </div>
@@ -880,7 +880,7 @@
                 </ul>
             </div>
             <div class="mt-10 lg:mt-0">
-                {{ _self.browser('screencapture-demo-edus-ng-onboarding-calendar-2026-04-21-13_48_31.png', 'Academic calendar and events', 'h-64 lg:h-80') }}
+                {{ _self.browser('2026-12-calendar.png', 'School calendar and events', 'h-64 lg:h-80') }}
             </div>
         </div>
 
@@ -1124,6 +1124,23 @@
             });
 
             paint(false);
+
+            // Slides start lazy so a phone does not fetch every tour image up
+            // front; the moment the carousel nears the viewport they all load
+            // in the background so the next tap never shows a blank frame.
+            if ('IntersectionObserver' in window) {
+                var io = new IntersectionObserver(function (entries) {
+                    entries.forEach(function (entry) {
+                        if (!entry.isIntersecting) { return; }
+                        io.disconnect();
+                        slides.forEach(function (slide) {
+                            var img = slide.querySelector('img');
+                            if (img && img.loading === 'lazy') { img.loading = 'eager'; }
+                        });
+                    });
+                }, { rootMargin: '400px 0px' });
+                io.observe(root);
+            }
         });
     }
 

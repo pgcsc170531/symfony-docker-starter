@@ -19,7 +19,10 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Shared\Date;
 
-#[Route('/events')]
+// Mounted on /calendar, not /events: the school's public website owns /events
+// (app_tenant_events), and a /events/ URL redirects to that public page before
+// this controller is ever reached — which made the admin Calendar nav unreachable.
+#[Route('/calendar')]
 #[IsGranted('ROLE_ADMIN')]
 class SchoolEventController extends AbstractController
 {
