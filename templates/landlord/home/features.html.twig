@@ -679,7 +679,15 @@
             <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
                 {{ _self.browser('screencapture-gobarau-localhost-8082-finance-payment-terminal-10-2026-04-21-15_29_26.png', 'Payment terminal', 'h-48') }}
                 {{ _self.browser('screencapture-gobarau-localhost-8082-finance-payment-verify-2026-04-21-17_53_54.png', 'Bank transfer verification', 'h-48') }}
-                {{ _self.browser('screencapture-gobarau-localhost-8082-finance-report-profit-loss-2026-04-21-21_29_53.png', 'Income and expenditure report', 'h-48') }}
+                {{ _self.browser('2026-12-profit-loss.png', 'Income and expenditure report', 'h-48') }}
+                {{ _self.browser('2026-12-fee-reports.png', 'Fee reports — billed, collected, outstanding and collection rate', 'h-48') }}
+                {{ _self.browser('2026-12-income-statement.png', 'Daily income statement for any date range', 'h-48') }}
+                {{ _self.browser('2026-12-income-statement-table.png', 'Income statement day book with OUT, IN and a running balance', 'h-48') }}
+                {{ _self.browser('2026-12-expenses.png', 'Expense manager — record, transactions and categories on tabs', 'h-48') }}
+                {{ _self.browser('2026-12-expense-categories.png', 'Expense categories as sub-heads of the income statement', 'h-48') }}
+                {{ _self.browser('2026-12-fee-matrix.png', 'Class fee status matrix with balances and statement links', 'h-48') }}
+                {{ _self.browser('2026-12-fee-debtors.png', 'Outstanding fees by family, one row per guardian', 'h-48') }}
+                {{ _self.browser('2026-12-expense-report.png', 'Expense register — every naira that left the school, filtered', 'h-48') }}
             </div>
 
             <div class="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -977,6 +985,17 @@
                         <p class="mt-1.5 text-sm text-gray-600">{{ d.text }}</p>
                     </div>
                 {% endfor %}
+            </div>
+
+            <div class="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                {{ _self.browser('2026-12-income-statement.png', 'Income statement — open the period, see money in and money out', 'h-56') }}
+                {{ _self.browser('2026-12-income-statement-table.png', 'Day book — OUT, IN and running balance for every day', 'h-56') }}
+                {{ _self.browser('2026-12-expenses.png', 'Expenses — record an expense on one tab, read the register on the other', 'h-56') }}
+            </div>
+            <div class="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                {{ _self.browser('2026-12-expenses-form.png', 'Record an expense with category, payee, method and receipt', 'h-56') }}
+                {{ _self.browser('2026-12-expense-categories.png', 'Categories are the sub-heads the day book groups by', 'h-56') }}
+                {{ _self.browser('2026-12-profit-loss.png', 'Income & expenditure for the same period', 'h-56') }}
             </div>
         </div>
 
