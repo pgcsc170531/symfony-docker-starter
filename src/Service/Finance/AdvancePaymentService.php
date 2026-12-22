@@ -457,7 +457,8 @@ final class AdvancePaymentService
         return ['ok' => true, 'error' => null];
     }
 
-    /** Allocate the next advance reference, e.g. ADV-2026-0004. */    public function nextReference(): string
+    /** Allocate the next advance reference, e.g. ADV-2026-0004. */
+    public function nextReference(): string
     {
         $year = (new \DateTimeImmutable())->format('Y');
         $count = (int) $this->em->getRepository(StudentAdvance::class)

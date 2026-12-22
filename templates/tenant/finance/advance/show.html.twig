@@ -96,15 +96,21 @@
             {% endif %}
         </div>
     {% elseif is_granted('ROLE_TENANT_SUPER_ADMIN') %}
-        {# A receipt recorded by mistake, or money handed back. Only possible while
-           nothing is drawn on it — a used advance is undone from the bottom up
-           by reversing its draw-downs at the payment desk first. #}
+        {# This reverses the CREDIT — the receipt somebody entered. A draw-down
+           is a payment against a bill and is reversed on that invoice, where
+           the bill it reopens can be seen. While any bill is still paid from
+           this credit, the receipt cannot be reversed on its own. #}
         <div class="mb-6 rounded-xl border border-ink-200 bg-white p-4">
             <h2 class="text-sm font-bold text-ink-900">Recorded by mistake, or the money was returned?</h2>
+
             {% if drawnConfirmed > 0.005 %}
                 <p class="mt-1 text-sm leading-relaxed text-ink-600">
-                    ₦{{ drawnConfirmed|number_format(2) }} of this advance has already paid invoices, so it cannot be reversed as a whole.
-                    Reverse those draw-down payments at the payment desk first — the credit returns to this advance — then reverse the receipt.
+                    ₦{{ drawnConfirmed|number_format(2) }} of this credit has already paid bills, so the receipt
+                    cannot be reversed on its own. Reverse each draw-down <strong>on its invoice</strong> first —
+                    that puts the money back into this credit and reopens the bill — then reverse the credit here.
+                </p>
+                <p class="mt-2 text-xs text-ink-500">
+                    Open an invoice from the list below, reverse the payment there, and come back.
                 </p>
             {% else %}
                 <p class="mt-1 text-sm leading-relaxed text-ink-600">
@@ -199,6 +205,15 @@
                                             <summary class="cursor-pointer text-[11px] font-semibold text-ink-400">Audit note</summary>
                                             <p class="mt-1 break-words text-[11px] leading-relaxed text-ink-500">{{ p.note }}</p>
                                         </details>
+                                    {% endif %}
+
+                                    {# A draw-down is reversed on the invoice it paid — that is
+                                       where the reopened bill and the reverse button live. #}
+                                    {% if p.status == 'CONFIRMED' and p.invoice %}
+                                        <a href="{{ path('app_tenant_invoice_show', {id: p.invoice.id}) }}"
+                                           class="mt-2 inline-flex min-h-[44px] items-center text-[11px] font-semibold text-accent-700 hover:underline">
+                                            Open invoice to reverse this payment &rarr;
+                                        </a>
                                     {% endif %}
                                 </td>
                             </tr>
