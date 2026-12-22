@@ -15,6 +15,51 @@
     </div>
 {% endmacro %}
 
+{# Screenshot slideshow: one screen at a time, never a wall of images. #}
+{% macro slideshow(slides, height, label) %}
+    <div class="relative" data-slider>
+        <div class="overflow-hidden rounded-2xl bg-white shadow-xl ring-1 ring-gray-200">
+            <div class="flex items-center gap-1.5 px-4 py-2.5 bg-gray-50 border-b border-gray-200">
+                <span class="w-2.5 h-2.5 rounded-full bg-red-400"></span>
+                <span class="w-2.5 h-2.5 rounded-full bg-yellow-400"></span>
+                <span class="w-2.5 h-2.5 rounded-full bg-green-400"></span>
+                <span class="ml-3 text-[11px] font-mono text-gray-400 truncate">app.edus.ng</span>
+            </div>
+            <div class="relative overflow-hidden {{ height }} bg-white" role="group" aria-roledescription="carousel" aria-label="{{ label|default('Product screenshots') }}">
+                <div class="flex h-full will-change-transform transition-transform duration-500 ease-out" data-slider-track>
+                    {% for s in slides %}
+                        <figure class="relative h-full w-full shrink-0" data-slider-slide>
+                            <img src="{{ asset('images/manual/' ~ s.src) }}"
+                                 alt="{{ s.alt }}"
+                                 loading="lazy"
+                                 class="w-full h-full object-cover object-top">
+                            <figcaption class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/45 to-transparent px-3 pb-2.5 pt-10 text-[11px] font-semibold leading-snug text-white sm:px-4 sm:text-xs">
+                                {{ s.alt }}
+                            </figcaption>
+                        </figure>
+                    {% endfor %}
+                </div>
+                <button type="button" data-slider-prev aria-label="Previous screenshot"
+                        class="absolute left-2 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/95 text-gray-700 shadow-lg ring-1 ring-gray-200 hover:text-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                    <span aria-hidden="true" class="text-2xl leading-none">&lsaquo;</span>
+                </button>
+                <button type="button" data-slider-next aria-label="Next screenshot"
+                        class="absolute right-2 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/95 text-gray-700 shadow-lg ring-1 ring-gray-200 hover:text-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                    <span aria-hidden="true" class="text-2xl leading-none">&rsaquo;</span>
+                </button>
+            </div>
+        </div>
+        <div class="mt-1 flex items-center justify-center">
+            {% for s in slides %}
+                <button type="button" data-slider-dot aria-label="Show screenshot {{ loop.index }} of {{ loop.length }}"
+                        class="inline-flex h-11 w-7 items-center justify-center">
+                    <span class="h-2 w-2 rounded-full bg-gray-300 transition-colors" data-dot></span>
+                </button>
+            {% endfor %}
+        </div>
+    </div>
+{% endmacro %}
+
 {% block title %}System Features - Edus{% endblock %}
 {% block title_suffix %}{% endblock %}
 {% block meta_description %}Every module in Edus: online applications, admissions and enrolment, term rollover, returning-pupil billing, attendance and behaviour, fee schedules, online payments and invoices, daily income statement, results, report cards and verified documents, staff, store, messaging and the parent portal.{% endblock %}
@@ -676,18 +721,20 @@
                 </p>
             </div>
 
-            <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                {{ _self.browser('screencapture-gobarau-localhost-8082-finance-payment-terminal-10-2026-04-21-15_29_26.png', 'Payment terminal', 'h-48') }}
-                {{ _self.browser('screencapture-gobarau-localhost-8082-finance-payment-verify-2026-04-21-17_53_54.png', 'Bank transfer verification', 'h-48') }}
-                {{ _self.browser('2026-12-profit-loss.png', 'Income and expenditure report', 'h-48') }}
-                {{ _self.browser('2026-12-fee-reports.png', 'Fee reports — billed, collected, outstanding and collection rate', 'h-48') }}
-                {{ _self.browser('2026-12-income-statement.png', 'Daily income statement for any date range', 'h-48') }}
-                {{ _self.browser('2026-12-income-statement-table.png', 'Income statement day book with OUT, IN and a running balance', 'h-48') }}
-                {{ _self.browser('2026-12-expenses.png', 'Expense manager — record, transactions and categories on tabs', 'h-48') }}
-                {{ _self.browser('2026-12-expense-categories.png', 'Expense categories as sub-heads of the income statement', 'h-48') }}
-                {{ _self.browser('2026-12-fee-matrix.png', 'Class fee status matrix with balances and statement links', 'h-48') }}
-                {{ _self.browser('2026-12-fee-debtors.png', 'Outstanding fees by family, one row per guardian', 'h-48') }}
-                {{ _self.browser('2026-12-expense-report.png', 'Expense register — every naira that left the school, filtered', 'h-48') }}
+            <div>
+                {{ _self.slideshow([
+                    { 'src': '2026-12-fee-reports.png', 'alt': 'Fee reports — billed, collected, outstanding and collection rate' },
+                    { 'src': '2026-12-income-statement.png', 'alt': 'Daily income statement for any date range' },
+                    { 'src': '2026-12-income-statement-table.png', 'alt': 'Income statement day book with OUT, IN and a running balance' },
+                    { 'src': '2026-12-expenses.png', 'alt': 'Expense manager — record, transactions and categories on tabs' },
+                    { 'src': '2026-12-expense-categories.png', 'alt': 'Expense categories as sub-heads of the income statement' },
+                    { 'src': '2026-12-expense-report.png', 'alt': 'Expense register — every naira that left the school, filtered' },
+                    { 'src': '2026-12-fee-matrix.png', 'alt': 'Class fee status matrix with balances and statement links' },
+                    { 'src': '2026-12-fee-debtors.png', 'alt': 'Outstanding fees by family, one row per guardian' },
+                    { 'src': '2026-12-profit-loss.png', 'alt': 'Income and expenditure report for the same period' },
+                    { 'src': 'screencapture-gobarau-localhost-8082-finance-payment-terminal-10-2026-04-21-15_29_26.png', 'alt': 'Payment terminal' },
+                    { 'src': 'screencapture-gobarau-localhost-8082-finance-payment-verify-2026-04-21-17_53_54.png', 'alt': 'Bank transfer verification' }
+                ], 'h-64 sm:h-80 lg:h-[26rem]', 'Finance suite screenshots') }}
             </div>
 
             <div class="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -735,9 +782,11 @@
                     <li class="flex gap-3"><span class="text-teal-600 font-bold">✓</span> <span>Automatic stock deduction and low-stock alerts on the dashboard.</span></li>
                 </ul>
             </div>
-            <div class="mt-10 lg:mt-0 space-y-5">
-                {{ _self.browser('screencapture-gobarau-localhost-8082-store-sales-cart-2026-04-21-16_23_31.png', 'POS cart checkout', 'h-56') }}
-                {{ _self.browser('screencapture-gobarau-localhost-8082-store-products-2026-04-21-16_29_10.png', 'Store inventory with CSV bulk upload', 'h-56') }}
+            <div class="mt-10 lg:mt-0">
+                {{ _self.slideshow([
+                    { 'src': 'screencapture-gobarau-localhost-8082-store-sales-cart-2026-04-21-16_23_31.png', 'alt': 'POS cart checkout' },
+                    { 'src': 'screencapture-gobarau-localhost-8082-store-products-2026-04-21-16_29_10.png', 'alt': 'Store inventory with CSV bulk upload' }
+                ], 'h-64 sm:h-80', 'Store and POS screenshots') }}
             </div>
         </div>
 
@@ -987,15 +1036,15 @@
                 {% endfor %}
             </div>
 
-            <div class="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                {{ _self.browser('2026-12-income-statement.png', 'Income statement — open the period, see money in and money out', 'h-56') }}
-                {{ _self.browser('2026-12-income-statement-table.png', 'Day book — OUT, IN and running balance for every day', 'h-56') }}
-                {{ _self.browser('2026-12-expenses.png', 'Expenses — record an expense on one tab, read the register on the other', 'h-56') }}
-            </div>
-            <div class="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                {{ _self.browser('2026-12-expenses-form.png', 'Record an expense with category, payee, method and receipt', 'h-56') }}
-                {{ _self.browser('2026-12-expense-categories.png', 'Categories are the sub-heads the day book groups by', 'h-56') }}
-                {{ _self.browser('2026-12-profit-loss.png', 'Income & expenditure for the same period', 'h-56') }}
+            <div class="mt-10">
+                {{ _self.slideshow([
+                    { 'src': '2026-12-income-statement.png', 'alt': 'Income statement — open the period, see money in and money out' },
+                    { 'src': '2026-12-income-statement-table.png', 'alt': 'Day book — OUT, IN and running balance for every day' },
+                    { 'src': '2026-12-expenses.png', 'alt': 'Expenses — record an expense on one tab, read the register on the other' },
+                    { 'src': '2026-12-expenses-form.png', 'alt': 'Record an expense with category, payee, method and receipt' },
+                    { 'src': '2026-12-expense-categories.png', 'alt': 'Categories are the sub-heads the day book groups by' },
+                    { 'src': '2026-12-profit-loss.png', 'alt': 'Income & expenditure for the same period' }
+                ], 'h-64 sm:h-80 lg:h-[26rem]', 'Daily income statement and expenses screenshots') }}
             </div>
         </div>
 
@@ -1018,6 +1067,73 @@
         </a>
     </div>
 </div>
+
+{# Screenshot sliders: arrows, dots, swipe and keyboard. One slide at a time. #}
+<script>
+(function () {
+    function setupSliders() {
+        document.querySelectorAll('[data-slider]').forEach(function (root) {
+            if (root.dataset.sliderReady) { return; }
+            root.dataset.sliderReady = '1';
+
+            var track = root.querySelector('[data-slider-track]');
+            var viewport = track.parentElement;
+            var slides = Array.prototype.slice.call(root.querySelectorAll('[data-slider-slide]'));
+            var dots = Array.prototype.slice.call(root.querySelectorAll('[data-slider-dot]'));
+            var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            var index = 0;
+
+            function paint(animate) {
+                track.style.transition = (animate === false || reduce) ? 'none' : '';
+                track.style.transform = 'translateX(-' + (index * 100) + '%)';
+                slides.forEach(function (slide, i) {
+                    slide.setAttribute('aria-hidden', i === index ? 'false' : 'true');
+                });
+                dots.forEach(function (dot, i) {
+                    dot.setAttribute('aria-current', i === index ? 'true' : 'false');
+                    var pip = dot.querySelector('[data-dot]');
+                    if (pip) { pip.style.backgroundColor = i === index ? '#2563eb' : '#d1d5db'; }
+                });
+            }
+
+            function go(step, animate) {
+                index = (index + step + slides.length) % slides.length;
+                paint(animate);
+            }
+
+            var prev = root.querySelector('[data-slider-prev]');
+            var next = root.querySelector('[data-slider-next]');
+            if (prev) { prev.addEventListener('click', function () { go(-1); }); }
+            if (next) { next.addEventListener('click', function () { go(1); }); }
+            dots.forEach(function (dot, i) {
+                dot.addEventListener('click', function () { index = i; paint(); });
+            });
+
+            var startX = null;
+            viewport.addEventListener('touchstart', function (e) { startX = e.touches[0].clientX; }, { passive: true });
+            viewport.addEventListener('touchend', function (e) {
+                if (startX === null) { return; }
+                var dx = e.changedTouches[0].clientX - startX;
+                startX = null;
+                if (Math.abs(dx) > 40) { go(dx < 0 ? 1 : -1); }
+            }, { passive: true });
+
+            root.addEventListener('keydown', function (e) {
+                if (e.key === 'ArrowLeft') { go(-1); }
+                if (e.key === 'ArrowRight') { go(1); }
+            });
+
+            paint(false);
+        });
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', setupSliders);
+    } else {
+        setupSliders();
+    }
+})();
+</script>
 
 {# 4. FOOTER LINKS (Added to keep consistency with other pages) --- #}
 <footer class="bg-white border-t border-gray-200">
