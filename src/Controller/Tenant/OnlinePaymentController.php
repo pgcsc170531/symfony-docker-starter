@@ -69,7 +69,8 @@ class OnlinePaymentController extends AbstractController
 
         $school = $this->currentSchool();
         if (!$this->availability->isAvailable($school)) {
-            $this->addFlash('error', 'Online payment is not switched on for this school yet.');
+            $this->addFlash('error', $this->availability->parentNotice($school)
+                ?? 'Online payment is not switched on for this school yet.');
 
             return $backToFinance;
         }
@@ -148,7 +149,8 @@ class OnlinePaymentController extends AbstractController
 
         $school = $this->currentSchool();
         if (!$this->availability->isAvailable($school)) {
-            $this->addFlash('error', 'Online payment is not switched on for this school yet.');
+            $this->addFlash('error', $this->availability->parentNotice($school)
+                ?? 'Online payment is not switched on for this school yet.');
 
             return $this->redirectToRoute('app_parent_finance_view', ['id' => $student?->getId()]);
         }
@@ -314,7 +316,8 @@ class OnlinePaymentController extends AbstractController
 
         $school = $this->currentSchool();
         if (!$this->availability->isAvailable($school)) {
-            $this->addFlash('error', 'Online payment is not switched on for this school yet.');
+            $this->addFlash('error', $this->availability->parentNotice($school)
+                ?? 'Online payment is not switched on for this school yet.');
 
             return $back;
         }

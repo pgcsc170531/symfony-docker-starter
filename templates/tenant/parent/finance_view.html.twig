@@ -48,6 +48,11 @@
                    provider's page and cannot be changed once it is open. #}
                 {% include 'tenant/parent/_channel_note.html.twig' %}
                 <div class="mb-4"></div>
+            {% elseif onlinePaymentNotice is defined and onlinePaymentNotice %}
+                <div class="mb-4 rounded-lg border border-pending/40 bg-pending/5 px-4 py-3" role="status">
+                    <p class="text-sm font-bold text-pending">Online payment is not available yet</p>
+                    <p class="mt-1 text-sm text-ink-700">{{ onlinePaymentNotice }}</p>
+                </div>
             {% endif %}
 
             <div class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">

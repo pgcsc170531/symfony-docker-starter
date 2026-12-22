@@ -270,14 +270,12 @@ class SchoolSettingsType extends AbstractType
                 'help' => 'How this school writes admission numbers. {YEAR} = 2026, {YY} = 26, '
                     . '{SEQ} = next number ({SEQ:3} pads to three digits). Leave empty for ADM/{YEAR}/{SEQ}.',
             ])
-            ->add('paymentMethod', ChoiceType::class, [
-                'label' => 'School fees collection',
-                'choices' => [
-                    'Offline — parent transfers to the school account and uploads proof' => School::PAYMENT_OFFLINE,
-                    'Online — parent pays through the payment gateway' => School::PAYMENT_ONLINE,
-                    'Both — let the parent choose' => School::PAYMENT_BOTH,
-                ],
-                'required' => true,
+            ->add('onlinePaymentEnabled', CheckboxType::class, [
+                'label' => 'Accept online payments',
+                'required' => false,
+                'mapped' => false,
+                'data' => (bool) $options['online_payment_enabled'],
+                'help' => 'On: parents see a “Pay online” button on unpaid invoices. Off: nothing online is offered.',
             ])
             ->add('onlineProcessingFeeEnabled', CheckboxType::class, [
                 'label' => 'Parent pays the online payment charge',
@@ -323,6 +321,9 @@ class SchoolSettingsType extends AbstractType
 
     public function configureOptions(OptionsResolver $resolver): void
     {
-        $resolver->setDefaults(['data_class' => School::class]);
+        $resolver->setDefaults([
+            'data_class' => School::class,
+            'online_payment_enabled' => false,
+        ]);
     }
 }

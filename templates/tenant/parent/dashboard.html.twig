@@ -18,6 +18,13 @@
     </div>
 
     {# 🚨 2. URGENT FLASH NOTICES (Placed here for max visibility) #}
+    {% if onlinePaymentNotice is defined and onlinePaymentNotice %}
+        <div class="mb-6 rounded-xl border border-pending/40 bg-pending/5 px-4 py-3" role="status">
+            <p class="text-sm font-bold text-pending">Online payment is not available yet</p>
+            <p class="mt-1 text-sm text-ink-700">{{ onlinePaymentNotice }}</p>
+        </div>
+    {% endif %}
+
     {% if flashEvents is defined and flashEvents is not empty %}
         <div class="mb-8 space-y-3">
             {% for alert in flashEvents %}

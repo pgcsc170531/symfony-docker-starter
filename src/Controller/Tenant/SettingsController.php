@@ -2,7 +2,9 @@
 
 namespace App\Controller\Tenant;
 
+use App\Entity\Tenant\School;
 use App\Form\SchoolSettingsType;
+use App\Service\Payment\OnlinePaymentAvailability;
 use App\Service\Payments\PlatformPaymentSwitch;
 use App\Entity\Landlord\GlobalSetting;
 use Doctrine\ORM\EntityManagerInterface;
@@ -29,6 +31,7 @@ class SettingsController extends AbstractController
         SluggerInterface $slugger,
         ManagerRegistry $doctrine, // ✅ Added this argument here to fix the error
         PlatformPaymentSwitch $platformSwitch,
+        OnlinePaymentAvailability $onlinePayments,
     ): Response {
         /** @var \App\Entity\Tenant\User $user */
         $user = $this->getUser();
@@ -61,7 +64,9 @@ class SettingsController extends AbstractController
             $this->addFlash('success', 'A default School profile has been created for you.');
         }
 
-        $form = $this->createForm(SchoolSettingsType::class, $tenant);
+        $form = $this->createForm(SchoolSettingsType::class, $tenant, [
+            'online_payment_enabled' => $tenant->acceptsOnlinePayment(),
+        ]);
 
         // Captured before the form binds: what the school's account was on the way
         // in. Once online payment is live, a change here splits the two destinations
@@ -82,6 +87,18 @@ class SettingsController extends AbstractController
 
         if ($form->isSubmitted() && $form->isValid()) {
             $logoFile = $form->get('logoFile')->getData();
+
+            // "Accept online payments" is one switch, not three choices. On keeps
+            // an online-only school as it was and otherwise allows online next to
+            // transfers; off is offline, full stop.
+            $wantsOnline = (bool) $form->get('onlinePaymentEnabled')->getData();
+            if ($wantsOnline) {
+                if (!$tenant->acceptsOnlinePayment()) {
+                    $tenant->setPaymentMethod(School::PAYMENT_BOTH);
+                }
+            } else {
+                $tenant->setPaymentMethod(School::PAYMENT_OFFLINE);
+            }
 
             if ($logoFile) {
                 $originalFilename = pathinfo($logoFile->getClientOriginalName(), PATHINFO_FILENAME);
@@ -131,6 +148,15 @@ class SettingsController extends AbstractController
             }
 
             $this->addFlash('success', 'School settings updated successfully!');
+
+            // Switched on, but still nothing a parent can use: say why in the
+            // same breath as "saved" rather than letting them hunt for it.
+            $blockers = $onlinePayments->blockers($tenant);
+            if ($wantsOnline && $blockers !== []) {
+                $this->addFlash('warning', 'Saved — but parents still cannot pay online: '
+                    . implode(' ', array_column($blockers, 'message')));
+            }
+
             return $this->redirectToRoute('app_tenant_settings_general');
         }
 
@@ -160,6 +186,11 @@ class SettingsController extends AbstractController
             // So a school is not left wondering why its own "Online" setting
             // does nothing when the platform has switched collection off.
             'platformOnlinePayments' => $platformSwitch->isEnabled(),
+            // And why a switch that is on still gives parents no button.
+            'onlinePayment' => [
+                'available' => $onlinePayments->isAvailable($tenant),
+                'blockers' => $onlinePayments->blockers($tenant),
+            ],
         ]);
     }
 }

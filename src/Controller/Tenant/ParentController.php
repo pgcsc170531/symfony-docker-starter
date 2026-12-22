@@ -66,6 +66,7 @@ class ParentController extends AbstractController
                 'applicationsOpen' => $school?->isApplicationsOpen() ?? true,
                 'onlinePaymentAvailable' => false,
                 'onlineTotals' => [],
+                'onlinePaymentNotice' => null,
             ]);
         }
 
@@ -146,6 +147,8 @@ class ParentController extends AbstractController
             'applicationsOpen' => $school?->isApplicationsOpen() ?? true,
             // The online button only appears when a payment could complete.
             'onlinePaymentAvailable' => $this->onlinePaymentAvailable(),
+            // Switched on by the school but not usable yet: one plain sentence.
+            'onlinePaymentNotice' => $this->onlinePaymentNotice(),
             'onlineTotals' => $onlineTotals,
         ]);
     }
@@ -234,6 +237,8 @@ class ParentController extends AbstractController
                 : 0.0,
             // The pay button only appears when a payment could actually complete.
             'onlinePaymentAvailable' => $this->onlinePaymentAvailable(),
+            // Switched on by the school but not usable yet: one plain sentence.
+            'onlinePaymentNotice' => $this->onlinePaymentNotice(),
             'onlineTotals' => $onlineTotals,
             'onlineCharges' => $onlineCharges,
         ]);
@@ -346,6 +351,17 @@ class ParentController extends AbstractController
     private function onlinePaymentAvailable(): bool
     {
         return $this->onlinePayments->isAvailable(
+            $this->em->getRepository(School::class)->findOneBy([])
+        );
+    }
+
+    /**
+     * Why a school that switched online payment on still shows no button —
+     * written for a parent, with no server internals.
+     */
+    private function onlinePaymentNotice(): ?string
+    {
+        return $this->onlinePayments->parentNotice(
             $this->em->getRepository(School::class)->findOneBy([])
         );
     }
