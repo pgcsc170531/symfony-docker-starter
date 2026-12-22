@@ -135,7 +135,7 @@ class AcademicController extends AbstractController
      * "to be announced".
      */
     #[Route('/term/{id}/edit', name: 'app_tenant_term_edit', methods: ['GET', 'POST'])]
-    public function editTerm(Request $request, Term $term, EntityManagerInterface $em): Response
+    public function editTerm(Request $request, Term $term, EntityManagerInterface $em, TermDeletionService $deletion): Response
     {
         $form = $this->createForm(TermType::class, $term);
         $form->handleRequest($request);
@@ -154,10 +154,24 @@ class AcademicController extends AbstractController
             return $this->redirectToRoute('app_tenant_academic_index');
         }
 
+        // The edit screen explains whether — and how — this term can be deleted.
+        $blockers = $deletion->blockers($term);
+        $blockingPayments = [];
+
+        foreach ($blockers as $blocker) {
+            if ($blocker['code'] === 'payments') {
+                $blockingPayments = $deletion->blockingPayments($term);
+                break;
+            }
+        }
+
         return $this->render('tenant/academic/new_term.html.twig', [
             'form' => $form,
             'session' => $term->getSession(),
             'term' => $term,
+            'blockers' => $blockers,
+            'blockingPayments' => $blockingPayments,
+            'canDelete' => $blockers === [],
         ]);
     }
 

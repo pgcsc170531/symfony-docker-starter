@@ -158,6 +158,69 @@ final class TermDeletionService
     }
 
     /**
+     * The confirmed payments that stop this term being deleted.
+     *
+     * The term edit screen lists them with a link to each invoice, so the
+     * admin can go straight to the receipt that needs reversing instead of
+     * hunting for it.
+     *
+     * @return list<array{id: int, invoiceId: ?int, invoiceNumber: ?string, pupil: string, amount: float, method: string, methodLabel: string, paidAt: ?\DateTimeImmutable}>
+     */
+    public function blockingPayments(Term $term, int $limit = 25): array
+    {
+        $rows = $this->em->createQueryBuilder()
+            ->select(
+                'p.id AS id',
+                'i.id AS invoiceId',
+                'i.invoiceNumber AS invoiceNumber',
+                'i.buyerName AS buyerName',
+                's.firstName AS firstName',
+                's.middleName AS middleName',
+                's.lastName AS lastName',
+                'p.amount AS amount',
+                'p.method AS method',
+                'p.confirmedAt AS confirmedAt',
+                'p.createdAt AS createdAt'
+            )
+            ->from(Payment::class, 'p')
+            ->join('p.invoice', 'i')
+            ->leftJoin('i.student', 's')
+            ->andWhere('i.term = :term')
+            ->andWhere('p.status = :confirmed')
+            ->setParameter('term', $term)
+            ->setParameter('confirmed', Payment::STATUS_CONFIRMED)
+            ->orderBy('p.id', 'ASC')
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getArrayResult();
+
+        $out = [];
+        foreach ($rows as $row) {
+            $name = trim(implode(' ', array_filter([
+                (string) ($row['firstName'] ?? ''),
+                (string) ($row['middleName'] ?? ''),
+                (string) ($row['lastName'] ?? ''),
+            ], static fn (string $part): bool => trim($part) !== '')));
+
+            $method = strtoupper((string) ($row['method'] ?? 'CASH'));
+            $paidAt = $row['confirmedAt'] ?? $row['createdAt'] ?? null;
+
+            $out[] = [
+                'id' => (int) $row['id'],
+                'invoiceId' => $row['invoiceId'] !== null ? (int) $row['invoiceId'] : null,
+                'invoiceNumber' => $row['invoiceNumber'] !== null ? (string) $row['invoiceNumber'] : null,
+                'pupil' => $name !== '' ? $name : ((string) ($row['buyerName'] ?? '') ?: 'Walk-in customer'),
+                'amount' => round((float) $row['amount'], 2),
+                'method' => $method,
+                'methodLabel' => Payment::METHOD_LABELS[$method] ?? ucfirst(strtolower($method)),
+                'paidAt' => $paidAt instanceof \DateTimeInterface ? \DateTimeImmutable::createFromInterface($paidAt) : null,
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
      * Delete the term and its billing scaffolding — never pupil records.
      *
      * @return array{invoices: int, billed: float, feeRows: int, subjectAssignments: int, formAssignments: int, payments: int}
