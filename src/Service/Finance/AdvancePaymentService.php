@@ -88,92 +88,126 @@ final class AdvancePaymentService
     }
 
     /**
-     * The advance an invoice should be settled from, if any.
+     * Every open advance with money left, oldest first.
+     *
+     * A family can hand the money over in two or three transfers; that is one
+     * credit, not two wallets. The bill must be settled from ALL of them — the
+     * first advance was the only one ever looked at, so a pupil who paid ₦10,000
+     * and then ₦20,000 left ₦20,000 untouched and the bill still looked unpaid.
      *
      * Only an open advance with money left qualifies; a closed one stops drawing
      * straight away, which is how a refund or a departure is handled.
+     *
+     * @return list<StudentAdvance>
      */
-    public function openAdvanceFor(Student $student): ?StudentAdvance
+    public function openAdvancesFor(Student $student): array
     {
         $advances = $this->em->getRepository(StudentAdvance::class)->findBy(
             ['student' => $student, 'isClosed' => false],
             ['id' => 'ASC']
         );
 
+        $open = [];
         foreach ($advances as $advance) {
             if ($advance->isReversed()) {
                 continue;
             }
 
             if ($this->balance($advance) > 0.005) {
-                return $advance;
+                $open[] = $advance;
             }
         }
 
-        return null;
+        return $open;
+    }
+
+    /** The advance an invoice should be settled from first, if any. */
+    public function openAdvanceFor(Student $student): ?StudentAdvance
+    {
+        return $this->openAdvancesFor($student)[0] ?? null;
+    }
+
+    /** Total spendable credit across every open advance on this pupil. */
+    public function availableCredit(Student $student): float
+    {
+        $total = 0.0;
+
+        foreach ($this->openAdvancesFor($student) as $advance) {
+            $total += $this->balance($advance);
+        }
+
+        return round($total, 2);
     }
 
     /**
-     * Settle an invoice from the pupil's advance.
+     * Settle an invoice from the pupil's advance credit.
      *
-     * Draws down as much as the credit holds — in full when it covers the bill,
-     * partially when it does not. Returns null, and changes nothing, when the
-     * pupil has no open advance, has spent it, or the invoice is already paid.
+     * Draws from every open advance, oldest first, until the bill is settled or
+     * the credit runs out — one payment per advance drawn. Returns the payments
+     * written; an empty list means nothing was drawn (no credit, or the invoice
+     * is already paid).
+     *
+     * @return list<Payment>
      */
-    public function applyTo(Invoice $invoice): ?Payment
+    public function applyTo(Invoice $invoice): array
     {
         $student = $invoice->getStudent();
         if (!$student instanceof Student) {
-            return null;
+            return [];
         }
 
-        $balanceDue = (float) $invoice->getBalanceDue();
-        if ($balanceDue <= 0.005) {
-            return null;
+        if ((float) $invoice->getBalanceDue() <= 0.005) {
+            return [];
         }
 
-        $advance = $this->openAdvanceFor($student);
-        if ($advance === null) {
-            return null;
+        $payments = [];
+
+        foreach ($this->openAdvancesFor($student) as $advance) {
+            $balanceDue = (float) $invoice->getBalanceDue();
+            if ($balanceDue <= 0.005) {
+                break;
+            }
+
+            $available = $this->balance($advance);
+            if ($available <= 0.005) {
+                continue;
+            }
+
+            // Draw what the credit can cover, never more. A family who paid ₦80,000
+            // ahead of an ₦84,600 bill has ₦4,600 left to pay — the school must see
+            // that balance rather than an invoice it cannot explain.
+            $draw = round(min($available, $balanceDue), 2);
+            $remaining = round($balanceDue - $draw, 2);
+
+            if ($remaining > 0.005) {
+                $this->logger->info('Advance {ref} part-covers invoice {invoice}: ₦{draw} of ₦{due}.', [
+                    'ref' => $advance->getReference(),
+                    'invoice' => $invoice->getInvoiceNumber(),
+                    'draw' => $draw,
+                    'due' => $balanceDue,
+                ]);
+            }
+
+            $payment = (new Payment())
+                ->setInvoice($invoice)
+                ->setAdvance($advance)
+                ->setAmount(number_format($draw, 2, '.', ''))
+                ->setMethod(Payment::METHOD_ADVANCE)
+                ->setReferenceCode($this->references->next())
+                ->setStatus(Payment::STATUS_CONFIRMED)
+                ->setConfirmedAt(new \DateTimeImmutable())
+                ->setConfirmedBy($advance->getCreatedBy() ?: 'ADVANCE')
+                ->setNote($this->remark($advance, $invoice, $draw, $balanceDue, $remaining));
+
+            $this->em->persist($payment);
+
+            $invoice->setPaidAmount((string) ((float) $invoice->getPaidAmount() + $draw));
+            $invoice->setStatus($remaining > 0.005 ? Invoice::STATUS_PARTIAL : Invoice::STATUS_PAID);
+
+            $payments[] = $payment;
         }
 
-        $available = $this->balance($advance);
-        if ($available <= 0.005) {
-            return null;
-        }
-
-        // Draw what the credit can cover, never more. A family who paid ₦80,000
-        // ahead of an ₦84,600 bill has ₦4,600 left to pay — the school must see
-        // that balance rather than an invoice it cannot explain.
-        $draw = round(min($available, $balanceDue), 2);
-        $remaining = round($balanceDue - $draw, 2);
-
-        if ($remaining > 0.005) {
-            $this->logger->info('Advance {ref} part-covers invoice {invoice}: ₦{draw} of ₦{due}.', [
-                'ref' => $advance->getReference(),
-                'invoice' => $invoice->getInvoiceNumber(),
-                'draw' => $draw,
-                'due' => $balanceDue,
-            ]);
-        }
-
-        $payment = (new Payment())
-            ->setInvoice($invoice)
-            ->setAdvance($advance)
-            ->setAmount(number_format($draw, 2, '.', ''))
-            ->setMethod(Payment::METHOD_ADVANCE)
-            ->setReferenceCode($this->references->next())
-            ->setStatus(Payment::STATUS_CONFIRMED)
-            ->setConfirmedAt(new \DateTimeImmutable())
-            ->setConfirmedBy($advance->getCreatedBy() ?: 'ADVANCE')
-            ->setNote($this->remark($advance, $invoice, $draw, $balanceDue, $remaining));
-
-        $this->em->persist($payment);
-
-        $invoice->setPaidAmount((string) ((float) $invoice->getPaidAmount() + $draw));
-        $invoice->setStatus($remaining > 0.005 ? Invoice::STATUS_PARTIAL : Invoice::STATUS_PAID);
-
-        return $payment;
+        return $payments;
     }
 
     /**

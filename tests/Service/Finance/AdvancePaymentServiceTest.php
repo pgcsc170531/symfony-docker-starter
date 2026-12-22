@@ -32,9 +32,10 @@ final class AdvancePaymentServiceTest extends TestCase
         $advance = $this->advance($student, 60_000.0);
         $invoice = $this->invoice($student, 50_000.0);
 
-        $payment = $this->service($advance)->applyTo($invoice);
+        $payments = $this->service($advance)->applyTo($invoice);
 
-        self::assertInstanceOf(Payment::class, $payment);
+        self::assertCount(1, $payments);
+        $payment = $payments[0];
         self::assertSame(Payment::METHOD_ADVANCE, $payment->getMethod());
         self::assertSame(Payment::STATUS_CONFIRMED, $payment->getStatus());
         self::assertSame('ADV-2026-0001', $payment->getAdvance()?->getReference());
@@ -55,9 +56,10 @@ final class AdvancePaymentServiceTest extends TestCase
         $advance = $this->advance($student, 20_000.0);
         $invoice = $this->invoice($student, 50_000.0);
 
-        $payment = $this->service($advance)->applyTo($invoice);
+        $payments = $this->service($advance)->applyTo($invoice);
 
-        self::assertInstanceOf(Payment::class, $payment);
+        self::assertCount(1, $payments);
+        $payment = $payments[0];
         self::assertEqualsWithDelta(20_000.0, (float) $payment->getAmount(), 0.001);
 
         self::assertStringContainsString('part-covers invoice INV-2026-0001', (string) $payment->getNote());
@@ -73,7 +75,7 @@ final class AdvancePaymentServiceTest extends TestCase
         $student = $this->student();
         $invoice = $this->invoice($student, 50_000.0);
 
-        self::assertNull($this->service(null)->applyTo($invoice));
+        self::assertSame([], $this->service(null)->applyTo($invoice));
         self::assertSame(Invoice::STATUS_UNPAID, $invoice->getStatus());
         self::assertEqualsWithDelta(0.0, (float) $invoice->getPaidAmount(), 0.001);
     }
@@ -87,7 +89,7 @@ final class AdvancePaymentServiceTest extends TestCase
             ->setPaidAmount('50000.00')
             ->setStatus(Invoice::STATUS_PAID);
 
-        self::assertNull($this->service($advance)->applyTo($invoice));
+        self::assertSame([], $this->service($advance)->applyTo($invoice));
         self::assertEqualsWithDelta(50_000.0, (float) $invoice->getPaidAmount(), 0.001);
     }
 
@@ -97,7 +99,7 @@ final class AdvancePaymentServiceTest extends TestCase
         $advance = $this->advance($student, 60_000.0)->setIsClosed(true);
         $invoice = $this->invoice($student, 50_000.0);
 
-        self::assertNull($this->service($advance)->applyTo($invoice));
+        self::assertSame([], $this->service($advance)->applyTo($invoice));
         self::assertSame(Invoice::STATUS_UNPAID, $invoice->getStatus());
     }
 
@@ -108,7 +110,7 @@ final class AdvancePaymentServiceTest extends TestCase
         $invoice = $this->invoice($student, 50_000.0);
 
         // ₦60,000 received, ₦60,000 already drawn: nothing is left.
-        self::assertNull($this->service($advance, used: 60_000.0)->applyTo($invoice));
+        self::assertSame([], $this->service($advance, used: 60_000.0)->applyTo($invoice));
         self::assertSame(Invoice::STATUS_UNPAID, $invoice->getStatus());
     }
 
@@ -123,18 +125,47 @@ final class AdvancePaymentServiceTest extends TestCase
 
         $service = $this->service($advance);
 
-        self::assertNotNull($service->applyTo($first));
+        self::assertCount(1, $service->applyTo($first));
 
         // Only ₦10,000 of the ₦60,000 is left — the ₦50,000 above is persisted
         // but not flushed, and must still count against the credit.
-        $secondPayment = $service->applyTo($second);
-        self::assertInstanceOf(Payment::class, $secondPayment);
+        $secondPayments = $service->applyTo($second);
+        self::assertCount(1, $secondPayments);
+        $secondPayment = $secondPayments[0];
         self::assertEqualsWithDelta(10_000.0, (float) $secondPayment->getAmount(), 0.001);
         self::assertSame(Invoice::STATUS_PARTIAL, $second->getStatus());
 
         // The credit is gone: the third bill is untouched.
-        self::assertNull($service->applyTo($third));
+        self::assertSame([], $service->applyTo($third));
         self::assertSame(Invoice::STATUS_UNPAID, $third->getStatus());
+    }
+
+    public function testABillIsSettledFromEveryAdvanceTheFamilyPaid(): void
+    {
+        $student = $this->student();
+
+        // A family that paid in two transfers: ₦10,000 in September, ₦20,000 in
+        // October. The bill is ₦25,000 — more than either advance holds.
+        $first = $this->advance($student, 10_000.0)->setReference('ADV-2026-0001');
+        $second = $this->advance($student, 20_000.0)
+            ->setReference('ADV-2026-0002')
+            ->setReceivedOn(new \DateTimeImmutable('2026-10-03'));
+
+        $invoice = $this->invoice($student, 25_000.0);
+
+        $payments = $this->service([$first, $second])->applyTo($invoice);
+
+        self::assertCount(2, $payments);
+
+        // Oldest advance first, then the next, until the bill is settled.
+        self::assertSame('ADV-2026-0001', $payments[0]->getAdvance()?->getReference());
+        self::assertEqualsWithDelta(10_000.0, (float) $payments[0]->getAmount(), 0.001);
+
+        self::assertSame('ADV-2026-0002', $payments[1]->getAdvance()?->getReference());
+        self::assertEqualsWithDelta(15_000.0, (float) $payments[1]->getAmount(), 0.001);
+
+        self::assertSame(Invoice::STATUS_PAID, $invoice->getStatus());
+        self::assertEqualsWithDelta(25_000.0, (float) $invoice->getPaidAmount(), 0.001);
     }
 
     private function student(): Student
@@ -171,8 +202,11 @@ final class AdvancePaymentServiceTest extends TestCase
      * `balance()` asks for the sum of CONFIRMED draws; `$used` is that sum.
      * `openAdvanceFor()` reads the open advances for the pupil.
      */
-    private function service(?StudentAdvance $openAdvance, float $used = 0.0): AdvancePaymentService
+    /** @param StudentAdvance|list<StudentAdvance>|null $openAdvance */
+    private function service(StudentAdvance|array|null $openAdvance, float $used = 0.0): AdvancePaymentService
     {
+        $openAdvances = is_array($openAdvance) ? array_values($openAdvance) : ($openAdvance !== null ? [$openAdvance] : []);
+
         $sum = $this->createStub(Query::class);
         $sum->method('getSingleScalarResult')->willReturn($used);
 
@@ -184,11 +218,10 @@ final class AdvancePaymentServiceTest extends TestCase
 
         $repository = $this->createStub(EntityRepository::class);
         $repository->method('findBy')->willReturnCallback(
-            fn (array $criteria): array => $openAdvance !== null
-                && !$openAdvance->isClosed()
-                && ($criteria['isClosed'] ?? false) === false
-                ? [$openAdvance]
-                : []
+            static fn (array $criteria): array => array_values(array_filter(
+                $openAdvances,
+                static fn (StudentAdvance $advance): bool => ($criteria['isClosed'] ?? false) === false && !$advance->isClosed()
+            ))
         );
 
         $em = $this->createStub(EntityManagerInterface::class);

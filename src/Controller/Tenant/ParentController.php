@@ -231,10 +231,9 @@ class ParentController extends AbstractController
             'payments' => $payments,
             // Money the family paid ahead. Read-only for a parent: only the
             // bursary records or draws it, but a parent asking "did my advance
-            // arrive?" deserves an answer without a phone call.
-            'advanceBalance' => ($advance = $this->advances->openAdvanceFor($student)) !== null
-                ? $this->advances->balance($advance)
-                : 0.0,
+            // arrive?" deserves an answer without a phone call — across every
+            // advance on the pupil, not just the first.
+            'advanceBalance' => $this->advances->availableCredit($student),
             // The pay button only appears when a payment could actually complete.
             'onlinePaymentAvailable' => $this->onlinePaymentAvailable(),
             // Switched on by the school but not usable yet: one plain sentence.

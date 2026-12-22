@@ -476,18 +476,28 @@ final class FeeImportService
                 // that nobody can match to a bank credit.
                 $advanceId = (int) ($row['advance_id'] ?? 0);
                 if ($advanceId > 0) {
-                    $advancePayment = $this->advances->applyTo($invoice);
+                    // The pupil may hold several advances: the bill is settled
+                    // from all of them, so every draw-down written here is tied
+                    // to the batch (reversing the import must take it back out).
+                    $advancePayments = $this->advances->applyTo($invoice);
 
-                    if ($advancePayment !== null) {
-                        // Tie the draw-down to the batch: reversing the import must
-                        // take this money back out of the bill too. Without the link
-                        // the advance payment would survive a reversal and leave the
-                        // invoice looking paid by money the batch no longer reports.
-                        $advancePayment->setImportBatch($batch);
-                        $advancePayment->setNote(trim((string) $advancePayment->getNote()
-                            . sprintf(' · opening balance import batch #%d', $batch->getId())));
-                        $row['payment_amount'] = (float) $advancePayment->getAmount();
-                        $row['payment_reference_code'] = $advancePayment->getReferenceCode();
+                    if ($advancePayments !== []) {
+                        $advanceAmount = 0.0;
+                        $advanceCodes = [];
+                        foreach ($advancePayments as $advancePayment) {
+                            // Tie the draw-down to the batch: reversing the import must
+                            // take this money back out of the bill too. Without the link
+                            // the advance payment would survive a reversal and leave the
+                            // invoice looking paid by money the batch no longer reports.
+                            $advancePayment->setImportBatch($batch);
+                            $advancePayment->setNote(trim((string) $advancePayment->getNote()
+                                . sprintf(' · opening balance import batch #%d', $batch->getId())));
+                            $advanceAmount += (float) $advancePayment->getAmount();
+                            $advanceCodes[] = (string) $advancePayment->getReferenceCode();
+                        }
+
+                        $row['payment_amount'] = round($advanceAmount, 2);
+                        $row['payment_reference_code'] = implode(', ', $advanceCodes);
                     } else {
                         $row['payment_amount'] = 0.0;
                     }
@@ -761,15 +771,10 @@ final class FeeImportService
      */
     private function fundFromAdvance(array &$row, Student $student): void
     {
-        $advance = $this->advances->openAdvanceFor($student);
+        $available = $this->advances->availableCredit($student);
+        $advance = $this->advances->openAdvancesFor($student)[0] ?? null;
 
-        if ($advance === null) {
-            return;
-        }
-
-        $available = $this->advances->balance($advance);
-
-        if ($available <= 0.005) {
+        if ($advance === null || $available <= 0.005) {
             return;
         }
 
@@ -779,8 +784,7 @@ final class FeeImportService
         $row['advance_id'] = $advance->getId();
         $row['advance_reference'] = $advance->getReference();
         $row['advance_note'] = sprintf(
-            'No amount paid in the file — settled from advance %s (₦%s of ₦%s held).',
-            $advance->getReference(),
+            'No amount paid in the file — settled from advance credit (₦%s of ₦%s held).',
             number_format($draw, 2),
             number_format($available, 2)
         );

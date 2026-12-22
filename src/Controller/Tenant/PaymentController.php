@@ -136,9 +136,12 @@ class PaymentController extends AbstractController
          * Money the family already handed over. The terminal must show it,
          * because an invoice raised BEFORE the advance was recorded is never
          * settled automatically — the bursar has to draw the credit down here.
+         * Every open advance counts: a family that paid in two transfers has one
+         * credit, not two wallets.
          */
-        $advance = $this->advances->openAdvanceFor($student);
-        $advanceBalance = $advance !== null ? $this->advances->balance($advance) : 0.0;
+        $advances = $this->advances->openAdvancesFor($student);
+        $advance = $advances[0] ?? null;
+        $advanceBalance = $this->advances->availableCredit($student);
 
         // A closed advance stops drawing, but its unused credit is still real
         // money. Say so instead of letting the desk think the family has nothing.
@@ -190,6 +193,7 @@ class PaymentController extends AbstractController
             'previewTotal' => $previewTotal,
             'classroom' => $classroom,
             'advance' => $advance,
+            'advances' => $advances,
             'advanceBalance' => $advanceBalance,
             'closedAdvance' => $closedAdvance,
             'closedAdvanceBalance' => $closedAdvanceBalance,
@@ -415,9 +419,9 @@ class PaymentController extends AbstractController
             ]);
         }
 
-        $payment = $this->advances->applyTo($invoice);
+        $payments = $this->advances->applyTo($invoice);
 
-        if ($payment === null) {
+        if ($payments === []) {
             $this->addFlash('error', 'No advance credit is available for this pupil, or the bill is already settled.');
 
             return $this->redirectToRoute('app_tenant_payment_terminal', [
@@ -428,22 +432,34 @@ class PaymentController extends AbstractController
 
         $em->flush();
 
-        $reference = $payment->getAdvance()?->getReference() ?? 'advance';
+        // A family that paid in two transfers has two advances: the draws are
+        // reported together so the bursar sees the whole amount that was used.
+        $settled = 0.0;
+        $references = [];
+        foreach ($payments as $payment) {
+            $settled += (float) $payment->getAmount();
+            $references[] = $payment->getAdvance()?->getReference() ?? 'advance';
+        }
+
+        $from = implode(', ', $references);
+        $last = $payments[count($payments) - 1];
 
         if ($invoice->getStatus() === Invoice::STATUS_PAID) {
             $this->addFlash('success', sprintf(
-                '₦%s settled from advance %s. The receipt is ready to print.',
-                number_format((float) $payment->getAmount(), 2),
-                $reference
+                '₦%s settled from advance%s %s. The receipt is ready to print.',
+                number_format($settled, 2),
+                count($references) === 1 ? '' : 's',
+                $from
             ));
 
-            return $this->redirectToRoute('app_tenant_payment_receipt', ['id' => $payment->getId()]);
+            return $this->redirectToRoute('app_tenant_payment_receipt', ['id' => $last->getId()]);
         }
 
         $this->addFlash('success', sprintf(
-            '₦%s drawn from advance %s. ₦%s is still to pay.',
-            number_format((float) $payment->getAmount(), 2),
-            $reference,
+            '₦%s drawn from advance%s %s. ₦%s is still to pay.',
+            number_format($settled, 2),
+            count($references) === 1 ? '' : 's',
+            $from,
             number_format((float) $invoice->getBalanceDue(), 2)
         ));
 
