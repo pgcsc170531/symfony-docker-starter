@@ -157,16 +157,32 @@ final class TermDeletionService
         ];
     }
 
+    /** How many confirmed payments sit on this term's bills. */
+    public function confirmedPaymentCount(Term $term): int
+    {
+        return (int) $this->em->createQueryBuilder()
+            ->select('COUNT(p.id)')
+            ->from(Payment::class, 'p')
+            ->join('p.invoice', 'i')
+            ->andWhere('i.term = :term')
+            ->andWhere('p.status = :confirmed')
+            ->setParameter('term', $term)
+            ->setParameter('confirmed', Payment::STATUS_CONFIRMED)
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
     /**
      * The confirmed payments that stop this term being deleted.
      *
-     * The term edit screen lists them with a link to each invoice, so the
-     * admin can go straight to the receipt that needs reversing instead of
-     * hunting for it.
+     * The term edit screen lists the first three with a link to each invoice,
+     * so the admin can go straight to the receipt that needs reversing instead
+     * of hunting for it; the rest are a click away on the term's payments page
+     * (the full list is not loaded into the edit form).
      *
      * @return list<array{id: int, invoiceId: ?int, invoiceNumber: ?string, pupil: string, amount: float, method: string, methodLabel: string, paidAt: ?\DateTimeImmutable}>
      */
-    public function blockingPayments(Term $term, int $limit = 25): array
+    public function blockingPayments(Term $term, int $limit = 3, int $offset = 0): array
     {
         $rows = $this->em->createQueryBuilder()
             ->select(
@@ -190,7 +206,8 @@ final class TermDeletionService
             ->setParameter('term', $term)
             ->setParameter('confirmed', Payment::STATUS_CONFIRMED)
             ->orderBy('p.id', 'ASC')
-            ->setMaxResults($limit)
+            ->setFirstResult(max(0, $offset))
+            ->setMaxResults(max(1, $limit))
             ->getQuery()
             ->getArrayResult();
 

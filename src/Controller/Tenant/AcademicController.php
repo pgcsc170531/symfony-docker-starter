@@ -155,12 +155,16 @@ class AcademicController extends AbstractController
         }
 
         // The edit screen explains whether — and how — this term can be deleted.
+        // Only the first three blocking payments are loaded here; the rest live
+        // on the term's payments page so a busy term cannot slow the edit form.
         $blockers = $deletion->blockers($term);
         $blockingPayments = [];
+        $blockingPaymentCount = 0;
 
         foreach ($blockers as $blocker) {
             if ($blocker['code'] === 'payments') {
-                $blockingPayments = $deletion->blockingPayments($term);
+                $blockingPayments = $deletion->blockingPayments($term, 3);
+                $blockingPaymentCount = $deletion->confirmedPaymentCount($term);
                 break;
             }
         }
@@ -171,7 +175,32 @@ class AcademicController extends AbstractController
             'term' => $term,
             'blockers' => $blockers,
             'blockingPayments' => $blockingPayments,
+            'blockingPaymentCount' => $blockingPaymentCount,
             'canDelete' => $blockers === [],
+        ]);
+    }
+
+    /**
+     * Every confirmed payment on this term's bills, paginated.
+     *
+     * Linked from the “More” button on the term edit screen: reversing these
+     * payments is what makes the term deletable, and a busy term can have
+     * hundreds — they are paged here rather than loaded into the form.
+     */
+    #[Route('/term/{id}/payments', name: 'app_tenant_term_payments', methods: ['GET'])]
+    public function termPayments(Term $term, Request $request, TermDeletionService $deletion): Response
+    {
+        $perPage = 25;
+        $total = $deletion->confirmedPaymentCount($term);
+        $pages = max(1, (int) ceil($total / $perPage));
+        $page = max(1, min((int) $request->query->get('page', 1), $pages));
+
+        return $this->render('tenant/academic/term_payments.html.twig', [
+            'term' => $term,
+            'payments' => $deletion->blockingPayments($term, $perPage, ($page - 1) * $perPage),
+            'total' => $total,
+            'page' => $page,
+            'pages' => $pages,
         ]);
     }
 
