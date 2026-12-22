@@ -24,18 +24,29 @@
             </p>
         </div>
 
-        <form method="get" class="flex items-end gap-2">
+        <form method="get" id="printing-filter" class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-end">
             <div class="min-w-0 flex-1 sm:flex-none">
                 <label for="session" class="block text-xs font-bold uppercase tracking-wide text-ink-500">Session</label>
                 <select id="session" name="session"
-                        class="mt-1 block min-h-[44px] w-full rounded-lg border border-ink-300 bg-white px-3 text-base text-ink-900 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500 sm:w-56">
+                        class="mt-1 block min-h-[44px] w-full rounded-lg border border-ink-300 bg-white px-3 text-base text-ink-900 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500 sm:w-48">
                     {% for s in sessions %}
                         <option value="{{ s.id }}" {{ session and s.id == session.id ? 'selected' : '' }}>{{ s.name }}</option>
                     {% endfor %}
                 </select>
             </div>
+            {% if terms is not empty %}
+                <div class="min-w-0 flex-1 sm:flex-none">
+                    <label for="term" class="block text-xs font-bold uppercase tracking-wide text-ink-500">Term</label>
+                    <select id="term" name="term"
+                            class="mt-1 block min-h-[44px] w-full rounded-lg border border-ink-300 bg-white px-3 text-base text-ink-900 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500 sm:w-48">
+                        {% for t in terms %}
+                            <option value="{{ t.id }}" {{ term and t.id == term.id ? 'selected' : '' }}>{{ t.name }}{{ t.isActive ? ' · active' : '' }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            {% endif %}
             <button type="submit"
-                    class="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-accent-600 px-5 text-sm font-bold text-white hover:bg-accent-700">
+                    class="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg bg-accent-600 px-5 text-sm font-bold text-white hover:bg-accent-700 sm:w-auto">
                 View
             </button>
         </form>
@@ -109,4 +120,25 @@
         </div>
     {% endif %}
 </div>
+
+<script>
+    (function () {
+        var form = document.getElementById('printing-filter');
+        if (!form) { return; }
+        var session = form.querySelector('#session');
+        var term = form.querySelector('#term');
+
+        // Picking a session drops the term so the server lands on that session's
+        // active term; picking a term loads it straight away.
+        if (session) {
+            session.addEventListener('change', function () {
+                if (term) { term.value = ''; }
+                form.submit();
+            });
+        }
+        if (term) {
+            term.addEventListener('change', function () { form.submit(); });
+        }
+    })();
+</script>
 {% endblock %}

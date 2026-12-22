@@ -10,7 +10,7 @@
 {% block body %}
 <div class="px-4 py-4 sm:py-6">
 
-    <a href="{{ path('app_tenant_result_printing_index', term.session ? {session: term.session.id} : {}) }}"
+    <a href="{{ path('app_tenant_result_printing_index', term.session ? {session: term.session.id, term: term.id} : {}) }}"
        class="inline-flex min-h-[44px] items-center text-sm font-bold text-accent-700 hover:text-accent-900">
         &larr; Back to Result Printing
     </a>

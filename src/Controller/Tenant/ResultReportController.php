@@ -186,11 +186,15 @@ class ResultReportController extends AbstractController
         $sessionId = (int) $request->query->get('session', 0);
         $session = $sessionId > 0 ? ($byId[$sessionId] ?? null) : ($sessions[0] ?? null);
 
+        $terms = $isAdmin && $session
+            ? $this->em->getRepository(Term::class)->findBy(['session' => $session], ['id' => 'ASC'])
+            : [];
+
         $entries = [];
         $term = null;
         if ($session) {
             if ($isAdmin) {
-                $term = $this->activeTerm($session);
+                $term = $this->pickTerm($terms, (int) $request->query->get('term', 0)) ?? $this->activeTerm($session);
                 foreach ($term ? $this->em->getRepository(Classroom::class)->findBy([], ['name' => 'ASC']) : [] as $classroom) {
                     $entries[] = ['classroom' => $classroom, 'term' => $term];
                 }
@@ -212,6 +216,7 @@ class ResultReportController extends AbstractController
         return $this->render('tenant/reports/broadsheet_index.html.twig', [
             'sessions' => $sessions,
             'session' => $session,
+            'terms' => $terms,
             'term' => $term,
             'entries' => $entries,
             'isAdmin' => $isAdmin,
@@ -637,7 +642,12 @@ class ResultReportController extends AbstractController
         $sessions = $this->em->getRepository(Session::class)->findBy([], ['id' => 'DESC']);
         $sessionId = $request->query->get('session');
         $session = $sessionId ? $this->em->getRepository(Session::class)->find($sessionId) : ($sessions[0] ?? null);
-        $term = $session ? $this->activeTerm($session) : null;
+        $terms = $session
+            ? $this->em->getRepository(Term::class)->findBy(['session' => $session], ['id' => 'ASC'])
+            : [];
+        $term = $session
+            ? ($this->pickTerm($terms, (int) $request->query->get('term', 0)) ?? $this->activeTerm($session))
+            : null;
 
         $rows = [];
         if ($term) {
@@ -660,6 +670,8 @@ class ResultReportController extends AbstractController
         return $this->render('tenant/reports/admin.html.twig', [
             'sessions' => $sessions,
             'session' => $session,
+            'terms' => $terms,
+            'term' => $term,
             'rows' => $rows,
         ]);
     }
@@ -1042,7 +1054,15 @@ class ResultReportController extends AbstractController
         $session = $sessionId > 0
             ? $this->em->getRepository(Session::class)->find($sessionId)
             : ($sessions[0] ?? null);
-        $term = $session ? $this->activeTerm($session) : null;
+
+        // Every term of the chosen session is offered, not just the active one:
+        // the office reprints cards for a term that has already closed, and it
+        // has to be able to look back at what was issued then.
+        $terms = $session
+            ? $this->em->getRepository(Term::class)->findBy(['session' => $session], ['id' => 'ASC'])
+            : [];
+        $term = $this->pickTerm($terms, (int) $request->query->get('term', 0))
+            ?? ($session ? $this->activeTerm($session) : null);
 
         $rows = [];
         $stats = $term ? $this->printStatsByClassroom($term) : [];
@@ -1068,6 +1088,7 @@ class ResultReportController extends AbstractController
         return $this->render('tenant/reports/printing/index.html.twig', [
             'sessions' => $sessions,
             'session' => $session,
+            'terms' => $terms,
             'term' => $term,
             'rows' => $rows,
         ]);
@@ -1615,6 +1636,27 @@ class ResultReportController extends AbstractController
         }
 
         return $term;
+    }
+
+    /**
+     * The term the office picked, but only if it belongs to the session on
+     * screen — a hand-edited ?term= must not pull another session's marks in.
+     *
+     * @param list<Term> $terms
+     */
+    private function pickTerm(array $terms, int $termId): ?Term
+    {
+        if ($termId <= 0) {
+            return null;
+        }
+
+        foreach ($terms as $term) {
+            if ((int) $term->getId() === $termId) {
+                return $term;
+            }
+        }
+
+        return null;
     }
 
     /**

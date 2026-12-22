@@ -6,16 +6,26 @@
 <div class="px-4">
     <h1 class="text-2xl font-bold mb-6">📈 Admin Dashboard</h1>
 
-    <form method="get" class="mb-6 flex items-end gap-3">
+    <form method="get" id="admin-report-filter" class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end">
         <div>
-            <label class="block text-sm font-medium mb-1">Session</label>
-            <select name="session" class="border rounded p-2 text-sm">
+            <label for="session" class="block text-sm font-medium mb-1">Session</label>
+            <select id="session" name="session" class="min-h-[44px] border rounded p-2 text-base sm:text-sm">
                 {% for s in sessions %}
                     <option value="{{ s.id }}" {{ session and s.id == session.id ? 'selected' : '' }}>{{ s.name }}</option>
                 {% endfor %}
             </select>
         </div>
-        <button class="bg-blue-600 text-white px-5 py-2 rounded-lg text-sm">View</button>
+        {% if terms is not empty %}
+            <div>
+                <label for="term" class="block text-sm font-medium mb-1">Term</label>
+                <select id="term" name="term" class="min-h-[44px] border rounded p-2 text-base sm:text-sm">
+                    {% for t in terms %}
+                        <option value="{{ t.id }}" {{ term and t.id == term.id ? 'selected' : '' }}>{{ t.name }}{{ t.isActive ? ' · active' : '' }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        {% endif %}
+        <button class="min-h-[44px] bg-blue-600 text-white px-5 py-2 rounded-lg text-sm">View</button>
     </form>
 
     <div class="bg-white rounded-lg shadow overflow-hidden">
@@ -54,4 +64,22 @@
         </table>
     </div>
 </div>
+
+<script>
+    (function () {
+        var form = document.getElementById('admin-report-filter');
+        if (!form) { return; }
+        var session = form.querySelector('#session');
+        var term = form.querySelector('#term');
+        if (session) {
+            session.addEventListener('change', function () {
+                if (term) { term.value = ''; }
+                form.submit();
+            });
+        }
+        if (term) {
+            term.addEventListener('change', function () { form.submit(); });
+        }
+    })();
+</script>
 {% endblock %}
