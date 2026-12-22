@@ -218,6 +218,7 @@ final class IncomeStatementService
             ->select('COALESCE(SUM(a.amount), 0)')
             ->from(StudentAdvance::class, 'a')
             ->andWhere('a.receivedOn < :start')
+            ->andWhere('a.reversedAt IS NULL')
             ->setParameter('start', $start)
             ->getQuery()
             ->getSingleScalarResult();
@@ -380,6 +381,7 @@ final class IncomeStatementService
             ->join('a.student', 's')
             ->leftJoin('s.currentClassroom', 'c')
             ->andWhere('a.receivedOn BETWEEN :start AND :end')
+            ->andWhere('a.reversedAt IS NULL')
             ->setParameter('start', $start)
             ->setParameter('end', $end)
             ->getQuery()

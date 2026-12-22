@@ -832,6 +832,7 @@ final class FeeReportService
             ->select('COALESCE(SUM(a.amount), 0)')
             ->from(StudentAdvance::class, 'a')
             ->andWhere('a.receivedOn = :day')
+            ->andWhere('a.reversedAt IS NULL')
             ->setParameter('day', $day->setTime(0, 0, 0))
             ->getQuery()
             ->getSingleScalarResult();

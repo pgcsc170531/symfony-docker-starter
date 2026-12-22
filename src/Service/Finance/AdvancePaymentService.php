@@ -39,6 +39,12 @@ final class AdvancePaymentService
     /** What is left of an advance: what was paid, minus what has been drawn. */
     public function balance(StudentAdvance $advance): float
     {
+        // A reversed receipt created no credit at all, whatever was drawn before
+        // the reversal (which is nothing — see reverse()).
+        if ($advance->isReversed()) {
+            return 0.0;
+        }
+
         $used = (float) $this->em->createQueryBuilder()
             ->select('COALESCE(SUM(p.amount), 0)')
             ->from(Payment::class, 'p')
@@ -95,6 +101,10 @@ final class AdvancePaymentService
         );
 
         foreach ($advances as $advance) {
+            if ($advance->isReversed()) {
+                continue;
+            }
+
             if ($this->balance($advance) > 0.005) {
                 return $advance;
             }
@@ -215,8 +225,205 @@ final class AdvancePaymentService
         return implode(' · ', $parts);
     }
 
-    /** Allocate the next advance reference, e.g. ADV-2026-0004. */
-    public function nextReference(): string
+    /**
+     * Every movement on a pupil's advance credit, oldest first, with a running
+     * balance — the statement a parent or an auditor reads.
+     *
+     * Credits are money the family handed over (and credit handed back when a
+     * draw-down is reversed); debits are what the school used it for. A reversed
+     * receipt shows as a credit followed by its reversal, so the paper trail is
+     * complete instead of a row that quietly disappeared.
+     *
+     * @return array{
+     *     entries: list<array{at: \DateTimeImmutable, type: string, title: string, detail: ?string, reference: ?string, amount: float, balance: float, advance: ?StudentAdvance, payment: ?Payment}>,
+     *     credits: float,
+     *     debits: float,
+     *     balance: float
+     * }
+     */
+    public function ledger(Student $student): array
+    {
+        /** @var list<StudentAdvance> $advances */
+        $advances = $this->em->getRepository(StudentAdvance::class)->findBy(
+            ['student' => $student],
+            ['id' => 'ASC']
+        );
+
+        $entries = [];
+        $sequence = 0;
+
+        foreach ($advances as $advance) {
+            $receivedAt = $advance->getReceivedOn() ?? $advance->getCreatedAt();
+
+            $entries[] = [
+                'at' => $receivedAt,
+                'sortAt' => $receivedAt->format('Y-m-d'),
+                'sortSeq' => $sequence++,
+                'type' => 'credit',
+                'title' => 'Advance received',
+                'detail' => trim(sprintf(
+                    '%s%s',
+                    $advance->getMethodLabel(),
+                    $advance->getCoversNote() ? ' · covers ' . $advance->getCoversNote() : ''
+                )),
+                'reference' => $advance->getReference(),
+                'amount' => (float) $advance->getAmount(),
+                'advance' => $advance,
+                'payment' => null,
+            ];
+
+            /** @var list<Payment> $draws */
+            $draws = $this->em->getRepository(Payment::class)->findBy(
+                ['advance' => $advance],
+                ['id' => 'ASC']
+            );
+
+            foreach ($draws as $draw) {
+                $drawnAt = $draw->getConfirmedAt() ?? $draw->getCreatedAt();
+
+                $entries[] = [
+                    'at' => $drawnAt,
+                    'sortAt' => $drawnAt->format('Y-m-d'),
+                    'sortSeq' => $sequence++,
+                    'type' => 'debit',
+                    'title' => sprintf(
+                        'Paid invoice %s from this advance',
+                        $draw->getInvoice()?->getInvoiceNumber() ?? '—'
+                    ),
+                    'detail' => $draw->getStatus() === Payment::STATUS_CANCELLED
+                        ? 'Draw-down reversed — the money went back to the credit'
+                        : ($draw->getNote() ?: null),
+                    'reference' => $draw->getReferenceCode(),
+                    'amount' => (float) $draw->getAmount(),
+                    'advance' => $advance,
+                    'payment' => $draw,
+                ];
+
+                // A cancelled draw-down is money back on the credit. Without
+                // this line the ledger would keep claiming the invoice was
+                // paid from money that returned to the family's balance.
+                if ($draw->getStatus() === Payment::STATUS_CANCELLED) {
+                    $reversedAt = $draw->getReversedAt() ?? $drawnAt;
+
+                    $entries[] = [
+                        'at' => $reversedAt,
+                        'sortAt' => $reversedAt->format('Y-m-d'),
+                        'sortSeq' => $sequence++,
+                        'type' => 'credit',
+                        'title' => sprintf(
+                            'Draw reversed — invoice %s',
+                            $draw->getInvoice()?->getInvoiceNumber() ?? '—'
+                        ),
+                        'detail' => $draw->getReversalReason() ?: null,
+                        'reference' => $draw->getReferenceCode(),
+                        'amount' => (float) $draw->getAmount(),
+                        'advance' => $advance,
+                        'payment' => $draw,
+                    ];
+                }
+            }
+
+            if ($advance->isReversed()) {
+                $reversedAt = $advance->getReversedAt() ?? $advance->getCreatedAt();
+
+                $entries[] = [
+                    'at' => $reversedAt,
+                    'sortAt' => $reversedAt->format('Y-m-d'),
+                    'sortSeq' => $sequence++,
+                    'type' => 'debit',
+                    'title' => 'Advance reversed — money returned',
+                    'detail' => $advance->getReversalReason(),
+                    'reference' => $advance->getReference(),
+                    'amount' => (float) $advance->getAmount(),
+                    'advance' => $advance,
+                    'payment' => null,
+                ];
+            }
+        }
+
+        usort($entries, static fn (array $a, array $b): int => [$a['sortAt'], $a['sortSeq']] <=> [$b['sortAt'], $b['sortSeq']]);
+
+        $credits = 0.0;
+        $debits = 0.0;
+        $running = 0.0;
+
+        foreach ($entries as &$entry) {
+            if ($entry['type'] === 'credit') {
+                $credits += $entry['amount'];
+                $running += $entry['amount'];
+            } else {
+                $debits += $entry['amount'];
+                $running -= $entry['amount'];
+            }
+
+            $entry['balance'] = round($running, 2);
+            unset($entry['sortAt'], $entry['sortSeq']);
+        }
+        unset($entry);
+
+        return [
+            'entries' => $entries,
+            'credits' => round($credits, 2),
+            'debits' => round($debits, 2),
+            'balance' => round($running, 2),
+        ];
+    }
+
+    /**
+     * Undo the receipt of an advance: the money was booked by mistake, or handed
+     * back to the family.
+     *
+     * Only an advance with nothing confirmed against it can be reversed — a used
+     * advance is undone from the bottom up by reversing its draw-downs at the
+     * payment desk (which returns the credit) and then reversing the receipt.
+     * The row is never deleted: the reason, the actor and the moment stay on it.
+     *
+     * @return array{ok: bool, error: ?string}
+     */
+    public function reverse(StudentAdvance $advance, string $reason, string $actor): array
+    {
+        $reason = trim($reason);
+
+        if ($advance->isReversed()) {
+            return ['ok' => false, 'error' => 'This advance has already been reversed.'];
+        }
+
+        if ($reason === '') {
+            return ['ok' => false, 'error' => 'Give the reason. A reversal with no reason is a hole in the audit trail.'];
+        }
+
+        $drawn = (float) $this->em->createQueryBuilder()
+            ->select('COALESCE(SUM(p.amount), 0)')
+            ->from(Payment::class, 'p')
+            ->andWhere('p.advance = :advance')
+            ->andWhere('p.status = :status')
+            ->setParameter('advance', $advance)
+            ->setParameter('status', Payment::STATUS_CONFIRMED)
+            ->getQuery()
+            ->getSingleScalarResult();
+
+        if ($drawn > 0.005) {
+            return [
+                'ok' => false,
+                'error' => sprintf(
+                    '₦%s of this advance has already paid invoices. Reverse those draw-down payments at the payment desk first (the credit returns), then reverse the receipt.',
+                    number_format($drawn, 2)
+                ),
+            ];
+        }
+
+        $advance->markReversed($reason, $actor);
+        $this->em->flush();
+
+        $this->logger->warning('Advance {ref} reversed: {reason}', [
+            'ref' => $advance->getReference(),
+            'reason' => $reason,
+        ]);
+
+        return ['ok' => true, 'error' => null];
+    }
+
+    /** Allocate the next advance reference, e.g. ADV-2026-0004. */    public function nextReference(): string
     {
         $year = (new \DateTimeImmutable())->format('Y');
         $count = (int) $this->em->getRepository(StudentAdvance::class)

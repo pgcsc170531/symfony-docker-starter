@@ -18,6 +18,21 @@
             · received {{ advance.receivedOn ? advance.receivedOn|date('j M Y') : 'date not set' }}
             · {{ advance.methodLabel }}
         </p>
+
+        <div class="mt-3 flex flex-col gap-2 sm:flex-row">
+            <a href="{{ path('app_tenant_advance_ledger', {id: advance.student.id}) }}"
+               class="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-accent-600 px-4 text-sm font-semibold text-white hover:bg-accent-700 sm:min-h-[38px]">
+                Open {{ advance.student.fullName }}’s ledger
+            </a>
+            <form method="post" action="{{ path('app_tenant_advance_close', {id: advance.id}) }}"
+                  onsubmit="return confirm('{{ advance.closed ? 'Reopen this advance?' : 'Close this advance? Its remaining credit will stop paying new invoices.' }}');">
+                <input type="hidden" name="_token" value="{{ csrf_token('advance_close_' ~ advance.id) }}">
+                <button type="submit"
+                        class="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg border border-ink-200 bg-white px-4 text-sm font-semibold text-ink-600 hover:border-ink-300 hover:text-ink-900 sm:min-h-[38px] sm:w-auto">
+                    {{ advance.closed ? 'Reopen advance' : 'Close advance' }}
+                </button>
+            </form>
+        </div>
     </div>
 
     {% if outstanding is not empty %}
@@ -68,6 +83,50 @@
             <p class="mt-1 text-xs text-ink-500">{{ advance.closed ? 'Closed — no longer pays invoices' : 'Pays the next invoice raised' }}</p>
         </div>
     </div>
+
+    {% if advance.reversed %}
+        <div class="mb-6 rounded-xl border border-failed/40 bg-failed/5 p-4" role="status">
+            <p class="text-sm font-bold text-failed">This advance was reversed</p>
+            <p class="mt-1 text-sm text-ink-700">
+                Reversed {{ advance.reversedAt|date('j M Y, H:i') }}{% if advance.reversedBy %} by {{ advance.reversedBy }}{% endif %}.
+                The credit it created is no longer spendable.
+            </p>
+            {% if advance.reversalReason %}
+                <p class="mt-2 break-words text-sm text-ink-800"><strong class="font-semibold">Reason:</strong> {{ advance.reversalReason }}</p>
+            {% endif %}
+        </div>
+    {% elseif is_granted('ROLE_TENANT_SUPER_ADMIN') %}
+        {# A receipt recorded by mistake, or money handed back. Only possible while
+           nothing is drawn on it — a used advance is undone from the bottom up
+           by reversing its draw-downs at the payment desk first. #}
+        <div class="mb-6 rounded-xl border border-ink-200 bg-white p-4">
+            <h2 class="text-sm font-bold text-ink-900">Recorded by mistake, or the money was returned?</h2>
+            {% if drawnConfirmed > 0.005 %}
+                <p class="mt-1 text-sm leading-relaxed text-ink-600">
+                    ₦{{ drawnConfirmed|number_format(2) }} of this advance has already paid invoices, so it cannot be reversed as a whole.
+                    Reverse those draw-down payments at the payment desk first — the credit returns to this advance — then reverse the receipt.
+                </p>
+            {% else %}
+                <p class="mt-1 text-sm leading-relaxed text-ink-600">
+                    Reversing undoes the receipt, not the history: the record stays with your reason and the credit stops being spendable.
+                </p>
+                <form method="post" action="{{ path('app_tenant_advance_reverse', {id: advance.id}) }}" class="mt-3"
+                      onsubmit="return confirm('Reverse advance {{ advance.reference }}? The credit it created will stop being spendable.');">
+                    <input type="hidden" name="_token" value="{{ csrf_token('advance_reverse_' ~ advance.id) }}">
+                    <label for="advance-reverse-reason" class="mb-1 block text-xs font-semibold text-ink-600">
+                        Reason for reversing <span class="font-normal text-failed">(required)</span>
+                    </label>
+                    <textarea id="advance-reverse-reason" name="reason" rows="2" required
+                              placeholder="e.g. Entered twice — the family’s transfer was recorded under the wrong {{ learner }}."
+                              class="w-full rounded-lg border border-ink-200 px-3 py-2 text-base text-ink-900 placeholder:text-ink-400 focus:border-accent-500 focus:outline-none focus:ring-2 focus:ring-accent-200"></textarea>
+                    <button type="submit"
+                            class="mt-2 inline-flex min-h-[44px] w-full items-center justify-center rounded-lg border border-failed/50 bg-white px-4 text-sm font-bold text-failed hover:bg-failed/5 sm:w-auto">
+                        Reverse this advance
+                    </button>
+                </form>
+            {% endif %}
+        </div>
+    {% endif %}
 
     {% if advance.coversNote or advance.remark %}
         <div class="mb-6 rounded-xl border border-ink-200 bg-white p-4">

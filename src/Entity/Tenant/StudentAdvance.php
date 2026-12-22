@@ -99,6 +99,24 @@ class StudentAdvance
     #[ORM\Column(name: 'is_closed', options: ['default' => false])]
     private bool $isClosed = false;
 
+    /**
+     * A reversal undoes the RECEIPT, not the draws.
+     *
+     * Money entered by mistake, or handed back to the family, is never erased:
+     * the row stays with the reason, the actor and the moment, and the credit it
+     * created is no longer spendable. Only an advance with nothing drawn on it
+     * can be reversed — a used advance is undone by reversing its draw-downs at
+     * the payment desk first.
+     */
+    #[ORM\Column(name: 'reversed_at', nullable: true)]
+    private ?\DateTimeImmutable $reversedAt = null;
+
+    #[ORM\Column(name: 'reversed_by', length: 180, nullable: true)]
+    private ?string $reversedBy = null;
+
+    #[ORM\Column(name: 'reversal_reason', type: 'text', nullable: true)]
+    private ?string $reversalReason = null;
+
     public function __construct()
     {
         $this->createdAt = new \DateTimeImmutable();
@@ -154,4 +172,18 @@ class StudentAdvance
 
     public function isClosed(): bool { return $this->isClosed; }
     public function setIsClosed(bool $isClosed): static { $this->isClosed = $isClosed; return $this; }
+
+    public function isReversed(): bool { return $this->reversedAt !== null; }
+    public function getReversedAt(): ?\DateTimeImmutable { return $this->reversedAt; }
+    public function getReversedBy(): ?string { return $this->reversedBy; }
+    public function getReversalReason(): ?string { return $this->reversalReason; }
+
+    public function markReversed(string $reason, string $actor): static
+    {
+        $this->reversedAt = new \DateTimeImmutable();
+        $this->reversedBy = $actor !== '' ? $actor : null;
+        $this->reversalReason = $reason !== '' ? $reason : null;
+
+        return $this;
+    }
 }

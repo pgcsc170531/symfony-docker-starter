@@ -72,7 +72,7 @@ final class IncomeStreamService
         usort($rows, static fn (array $a, array $b): int => $b['at'] <=> $a['at']);
 
         $channels = $this->channelTotals($start, $end);
-        $advances = $this->sumByMethod(StudentAdvance::class, 'a', 'a.method', 'a.receivedOn', $start, $end);
+        $advances = $this->sumByMethod(StudentAdvance::class, 'a', 'a.method', 'a.receivedOn', $start, $end, ['a.reversedAt IS NULL' => []]);
         $advancePortion = array_sum($advances);
 
         // Advances are their own line: they are income, but a family paid ahead
@@ -159,6 +159,7 @@ final class IncomeStreamService
             ->from(StudentAdvance::class, 'a')
             ->join('a.student', 's')
             ->andWhere('a.receivedOn BETWEEN :start AND :end')
+            ->andWhere('a.reversedAt IS NULL')
             ->setParameter('start', $start)
             ->setParameter('end', $end)
             ->getQuery()
