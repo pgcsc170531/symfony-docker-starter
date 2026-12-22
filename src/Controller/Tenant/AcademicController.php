@@ -180,30 +180,6 @@ class AcademicController extends AbstractController
         ]);
     }
 
-    /**
-     * Every confirmed payment on this term's bills, paginated.
-     *
-     * Linked from the “More” button on the term edit screen: reversing these
-     * payments is what makes the term deletable, and a busy term can have
-     * hundreds — they are paged here rather than loaded into the form.
-     */
-    #[Route('/term/{id}/payments', name: 'app_tenant_term_payments', methods: ['GET'])]
-    public function termPayments(Term $term, Request $request, TermDeletionService $deletion): Response
-    {
-        $perPage = 25;
-        $total = $deletion->confirmedPaymentCount($term);
-        $pages = max(1, (int) ceil($total / $perPage));
-        $page = max(1, min((int) $request->query->get('page', 1), $pages));
-
-        return $this->render('tenant/academic/term_payments.html.twig', [
-            'term' => $term,
-            'payments' => $deletion->blockingPayments($term, $perPage, ($page - 1) * $perPage),
-            'total' => $total,
-            'page' => $page,
-            'pages' => $pages,
-        ]);
-    }
-
     /** Add a custom holiday/closure range to the school calendar for a term. */
     #[Route('/term/{id}/holiday', name: 'app_tenant_term_holiday_add', methods: ['POST'])]
     public function addHoliday(Term $term, Request $request, EntityManagerInterface $em): Response

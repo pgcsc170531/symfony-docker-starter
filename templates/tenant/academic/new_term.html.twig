@@ -174,14 +174,6 @@
                                             </li>
                                         {% endfor %}
                                     </ul>
-                                    {% if blockingPaymentCount|default(0) > 3 %}
-                                        <div class="border-t border-ink-100 bg-ink-50 px-3 py-2">
-                                            <a href="{{ path('app_tenant_term_payments', {id: term.id}) }}"
-                                               class="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg border border-accent-300 bg-white px-4 text-sm font-semibold text-accent-700 hover:bg-accent-50 sm:w-auto">
-                                                More &mdash; view all {{ blockingPaymentCount }} payments
-                                            </a>
-                                        </div>
-                                    {% endif %}
                                 </div>
                             {% endif %}
                         </div>
