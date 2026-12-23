@@ -263,10 +263,12 @@ final class AdvancePaymentService
      * Every movement on a pupil's advance credit, oldest first, with a running
      * balance — the statement a parent or an auditor reads.
      *
-     * Credits are money the family handed over (and credit handed back when a
-     * draw-down is reversed); debits are what the school used it for. A reversed
-     * receipt shows as a credit followed by its reversal, so the paper trail is
-     * complete instead of a row that quietly disappeared.
+     * Credits are money the family handed over; debits are what the school used
+     * it for. Nothing that was undone is allowed to move the balance: a deleted
+     * or reversed receipt is a single grey log line with no money on it, and a
+     * draw-down whose invoice payment was cancelled is shown as cancelled — the
+     * amount printed struck through, out of the totals — because the office
+     * must still be able to see that the bill was once paid from this credit.
      *
      * @return array{
      *     entries: list<array{at: \DateTimeImmutable, type: string, title: string, detail: ?string, reference: ?string, amount: float, balance: float, advance: ?StudentAdvance, payment: ?Payment}>,
@@ -314,6 +316,34 @@ final class AdvancePaymentService
                 continue;
             }
 
+            // A reversed receipt is out of the ledger as well: the money went
+            // back, so it is no longer a credit and no longer a movement. One
+            // log line says it happened and why; nothing moves the balance.
+            if ($advance->isReversed()) {
+                $reversedAt = $advance->getReversedAt() ?? $advance->getCreatedAt();
+
+                $entries[] = [
+                    'at' => $reversedAt,
+                    'sortAt' => $reversedAt->format('Y-m-d'),
+                    'sortSeq' => $sequence++,
+                    'type' => 'note',
+                    'title' => 'Advance reversed — removed from the ledger',
+                    'detail' => trim(sprintf(
+                        'Received %s · reversed %s%s · %s',
+                        $advance->getReceivedOn()?->format('j M Y') ?? 'date not set',
+                        $reversedAt->format('j M Y'),
+                        $advance->getReversedBy() ? ' by ' . $advance->getReversedBy() : '',
+                        $advance->getReversalReason() ?: 'no reason recorded'
+                    )),
+                    'reference' => $advance->getReference(),
+                    'amount' => 0.0,
+                    'advance' => $advance,
+                    'payment' => null,
+                ];
+
+                continue;
+            }
+
             $receivedAt = $advance->getReceivedOn() ?? $advance->getCreatedAt();
 
             $entries[] = [
@@ -342,6 +372,41 @@ final class AdvancePaymentService
             foreach ($draws as $draw) {
                 $drawnAt = $draw->getConfirmedAt() ?? $draw->getCreatedAt();
 
+                /*
+                 * A draw whose invoice payment was cancelled is NOT money: it is
+                 * out of the totals and leaves the balance where it was. It is
+                 * still shown, struck through, because the office has to be able
+                 * to see that this credit once paid that bill and the payment
+                 * was cancelled on the invoice.
+                 */
+                if ($draw->getStatus() === Payment::STATUS_CANCELLED) {
+                    $cancelledAt = $draw->getReversedAt() ?? $drawnAt;
+
+                    $entries[] = [
+                        'at' => $cancelledAt,
+                        'sortAt' => $cancelledAt->format('Y-m-d'),
+                        'sortSeq' => $sequence++,
+                        'type' => 'note',
+                        'title' => sprintf(
+                            'Invoice %s payment cancelled — the money is back on the credit',
+                            $draw->getInvoice()?->getInvoiceNumber() ?? '—'
+                        ),
+                        'detail' => trim(sprintf(
+                            '₦%s drawn %s%s · %s',
+                            number_format((float) $draw->getAmount(), 2),
+                            $drawnAt->format('j M Y'),
+                            $draw->getReversedBy() ? ' · cancelled ' . $cancelledAt->format('j M Y') . ' by ' . $draw->getReversedBy() : ' · cancelled ' . $cancelledAt->format('j M Y'),
+                            $draw->getReversalReason() ?: 'no reason recorded'
+                        )),
+                        'reference' => $draw->getReferenceCode(),
+                        'amount' => (float) $draw->getAmount(),
+                        'advance' => $advance,
+                        'payment' => $draw,
+                    ];
+
+                    continue;
+                }
+
                 $entries[] = [
                     'at' => $drawnAt,
                     'sortAt' => $drawnAt->format('Y-m-d'),
@@ -351,53 +416,11 @@ final class AdvancePaymentService
                         'Paid invoice %s from this advance',
                         $draw->getInvoice()?->getInvoiceNumber() ?? '—'
                     ),
-                    'detail' => $draw->getStatus() === Payment::STATUS_CANCELLED
-                        ? 'Draw-down reversed — the money went back to the credit'
-                        : ($draw->getNote() ?: null),
+                    'detail' => $draw->getNote() ?: null,
                     'reference' => $draw->getReferenceCode(),
                     'amount' => (float) $draw->getAmount(),
                     'advance' => $advance,
                     'payment' => $draw,
-                ];
-
-                // A cancelled draw-down is money back on the credit. Without
-                // this line the ledger would keep claiming the invoice was
-                // paid from money that returned to the family's balance.
-                if ($draw->getStatus() === Payment::STATUS_CANCELLED) {
-                    $reversedAt = $draw->getReversedAt() ?? $drawnAt;
-
-                    $entries[] = [
-                        'at' => $reversedAt,
-                        'sortAt' => $reversedAt->format('Y-m-d'),
-                        'sortSeq' => $sequence++,
-                        'type' => 'credit',
-                        'title' => sprintf(
-                            'Draw reversed — invoice %s',
-                            $draw->getInvoice()?->getInvoiceNumber() ?? '—'
-                        ),
-                        'detail' => $draw->getReversalReason() ?: null,
-                        'reference' => $draw->getReferenceCode(),
-                        'amount' => (float) $draw->getAmount(),
-                        'advance' => $advance,
-                        'payment' => $draw,
-                    ];
-                }
-            }
-
-            if ($advance->isReversed()) {
-                $reversedAt = $advance->getReversedAt() ?? $advance->getCreatedAt();
-
-                $entries[] = [
-                    'at' => $reversedAt,
-                    'sortAt' => $reversedAt->format('Y-m-d'),
-                    'sortSeq' => $sequence++,
-                    'type' => 'debit',
-                    'title' => 'Advance reversed — money returned',
-                    'detail' => $advance->getReversalReason(),
-                    'reference' => $advance->getReference(),
-                    'amount' => (float) $advance->getAmount(),
-                    'advance' => $advance,
-                    'payment' => null,
                 ];
             }
         }
@@ -436,10 +459,11 @@ final class AdvancePaymentService
      * Deleting removes it from balances and from every cashbook, so the day book
      * counts only money the school actually banked. The deletion is logged (who,
      * when, why) and the row stays in the database; that is the difference from
-     * a reversal, which keeps the entry and posts a contra movement. Only an
-     * advance with nothing confirmed against it can be deleted — a used advance
-     * is undone from the bottom up by reversing its draw-downs on their invoices
-     * first.
+     * a reversal, which keeps the entry and posts a contra movement. A reversed
+     * receipt may be deleted too — that is how the office wipes a reversal off
+     * the pupil's ledger and leaves only the log line. Only an advance with
+     * nothing confirmed against it can be deleted: a used advance is undone from
+     * the bottom up by reversing its draw-downs on their invoices first.
      *
      * @return array{ok: bool, error: ?string}
      */
@@ -449,10 +473,6 @@ final class AdvancePaymentService
 
         if ($advance->isDeleted()) {
             return ['ok' => false, 'error' => 'This advance has already been deleted.'];
-        }
-
-        if ($advance->isReversed()) {
-            return ['ok' => false, 'error' => 'This advance was reversed — it can only be deleted while it is still live.'];
         }
 
         if ($reason === '') {

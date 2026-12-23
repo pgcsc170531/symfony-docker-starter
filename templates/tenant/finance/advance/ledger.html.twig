@@ -4,8 +4,9 @@
 {#
    A pupil's advance ledger: every naira in as a credit, every invoice it paid
    as a debit, and the balance after each line — the statement a parent or an
-   auditor reads. A reversal is a line, not a deletion. A deleted advance is a
-   single muted note line: it moves no money and leaves the balance untouched.
+   auditor reads. Nothing undone is allowed to move the balance: a deleted or
+   reversed receipt is one grey log line, and a draw-down whose invoice payment
+   was cancelled shows struck through and out of the totals.
 #}
 {% block body %}
 <div class="px-4 py-4 sm:px-6 sm:py-6">
@@ -29,7 +30,7 @@
         <div class="rounded-xl border border-ink-200 bg-white p-4">
             <p class="text-[11px] font-bold uppercase tracking-wider text-ink-400">Credit received</p>
             <p class="money mt-1 text-xl font-black text-ink-900">₦{{ credits|number_format(2) }}</p>
-            <p class="mt-1 text-xs text-ink-500">Advances recorded, plus any reversed draw returned.</p>
+            <p class="mt-1 text-xs text-ink-500">Money actually received. Reversed and deleted receipts are not counted.</p>
         </div>
         <div class="rounded-xl border border-ink-200 bg-white p-4">
             <p class="text-[11px] font-bold uppercase tracking-wider text-ink-400">Debits — used on invoices</p>
@@ -96,8 +97,14 @@
                                 <td class="money px-4 py-3 text-right font-semibold {{ e.type == 'credit' ? 'text-paid' : 'text-ink-300' }}">
                                     {{ e.type == 'credit' ? e.amount|number_format(2) : '—' }}
                                 </td>
-                                <td class="money px-4 py-3 text-right font-semibold {{ e.type == 'debit' ? 'text-ink-900' : 'text-ink-300' }}">
-                                    {{ e.type == 'debit' ? e.amount|number_format(2) : '—' }}
+                                <td class="money px-4 py-3 text-right font-semibold {{ e.type == 'debit' ? 'text-ink-900' : (e.type == 'note' and e.payment ? 'text-ink-400 line-through' : 'text-ink-300') }}">
+                                    {%- if e.type == 'debit' -%}
+                                        {{ e.amount|number_format(2) }}
+                                    {%- elseif e.type == 'note' and e.payment -%}
+                                        {{ e.amount|number_format(2) }}
+                                    {%- else -%}
+                                        —
+                                    {%- endif -%}
                                 </td>
                                 <td class="money px-4 py-3 text-right font-bold {{ e.type == 'note' ? 'text-ink-400' : 'text-ink-900' }}">
                                     {{ e.balance|number_format(2) }}

@@ -182,6 +182,71 @@ final class AdvancePaymentServiceTest extends TestCase
         self::assertEqualsWithDelta(25_000.0, (float) $invoice->getPaidAmount(), 0.001);
     }
 
+    public function testAReversedReceiptIsOnlyALogLineInTheLedger(): void
+    {
+        $student = $this->student();
+
+        // ₦100,000 genuinely received and drawn; a second ₦50,000 entered by
+        // mistake and reversed. The ledger reports ₦100,000 in, ₦60,000 out and
+        // ₦40,000 left: the reversed receipt is a grey log line, not money.
+        $live = $this->advance($student, 100_000.0)->setReference('ADV-2026-0001');
+        $reversed = $this->advance($student, 50_000.0)
+            ->setReference('ADV-2026-0002')
+            ->markReversed('Entered twice', 'head@gakonline.ng');
+
+        $draw = (new Payment())
+            ->setAmount('60000.00')
+            ->setMethod(Payment::METHOD_ADVANCE)
+            ->setStatus(Payment::STATUS_CONFIRMED)
+            ->setReferenceCode('2611001')
+            ->setConfirmedAt(new \DateTimeImmutable('2026-09-14'))
+            ->setAdvance($live)
+            ->setInvoice($this->invoice($student, 60_000.0)->setInvoiceNumber('INV-2026-0002'));
+
+        $ledger = $this->ledger([$live, $reversed], ['ADV-2026-0001' => [$draw]])->ledger($student);
+
+        self::assertEqualsWithDelta(100_000.0, $ledger['credits'], 0.001);
+        self::assertEqualsWithDelta(60_000.0, $ledger['debits'], 0.001);
+        self::assertEqualsWithDelta(40_000.0, $ledger['balance'], 0.001);
+
+        $notes = array_values(array_filter($ledger['entries'], static fn (array $e): bool => $e['type'] === 'note'));
+        self::assertCount(1, $notes);
+        self::assertSame('ADV-2026-0002', $notes[0]['reference']);
+        self::assertStringContainsString('Entered twice', (string) $notes[0]['detail']);
+    }
+
+    public function testACancelledDrawStaysVisibleButMovesNothing(): void
+    {
+        $student = $this->student();
+        $advance = $this->advance($student, 100_000.0)->setReference('ADV-2026-0001');
+
+        // The draw was reversed on its invoice: the office must still see that
+        // the bill was once paid from this credit, but no naira may move.
+        $draw = (new Payment())
+            ->setAmount('60000.00')
+            ->setMethod(Payment::METHOD_ADVANCE)
+            ->setStatus(Payment::STATUS_CANCELLED)
+            ->setReferenceCode('2611001')
+            ->setConfirmedAt(new \DateTimeImmutable('2026-09-14'))
+            ->setReversedAt(new \DateTimeImmutable('2026-09-20'))
+            ->setReversedBy('head@gakonline.ng')
+            ->setReversalReason('Recorded against the wrong pupil')
+            ->setAdvance($advance)
+            ->setInvoice($this->invoice($student, 60_000.0)->setInvoiceNumber('INV-2026-0002'));
+
+        $ledger = $this->ledger([$advance], ['ADV-2026-0001' => [$draw]])->ledger($student);
+
+        self::assertEqualsWithDelta(100_000.0, $ledger['credits'], 0.001);
+        self::assertEqualsWithDelta(0.0, $ledger['debits'], 0.001);
+        self::assertEqualsWithDelta(100_000.0, $ledger['balance'], 0.001);
+
+        $notes = array_values(array_filter($ledger['entries'], static fn (array $e): bool => $e['type'] === 'note'));
+        self::assertCount(1, $notes);
+        self::assertSame($draw, $notes[0]['payment']);
+        self::assertEqualsWithDelta(60_000.0, $notes[0]['amount'], 0.001);
+        self::assertStringContainsString('INV-2026-0002', $notes[0]['title']);
+    }
+
     private function student(): Student
     {
         return (new Student())->setFirstName('Aisha')->setLastName('Bello');
@@ -208,6 +273,35 @@ final class AdvancePaymentServiceTest extends TestCase
         $invoice->setStatus(Invoice::STATUS_UNPAID);
 
         return $invoice;
+    }
+
+    /**
+     * A service wired for ledger() only: the pupil's advances, and the draws
+     * hanging off each of them keyed by advance reference.
+     *
+     * @param list<StudentAdvance> $advances
+     * @param array<string, list<Payment>> $draws
+     */
+    private function ledger(array $advances, array $draws): AdvancePaymentService
+    {
+        $repository = $this->createStub(EntityRepository::class);
+        $repository->method('findBy')->willReturnCallback(
+            static function (array $criteria) use ($advances, $draws): array {
+                $advance = $criteria['advance'] ?? null;
+
+                if ($advance instanceof StudentAdvance) {
+                    return $draws[$advance->getReference() ?? ''] ?? [];
+                }
+
+                return $advances;
+            }
+        );
+
+        $em = $this->createStub(EntityManagerInterface::class);
+        $em->method('getRepository')->willReturn($repository);
+        $em->method('getConnection')->willThrowException(new \RuntimeException('no database'));
+
+        return new AdvancePaymentService($em, new PaymentReferenceGenerator($em), new NullLogger());
     }
 
     /**
