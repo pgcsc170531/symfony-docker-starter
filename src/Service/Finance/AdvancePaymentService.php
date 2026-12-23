@@ -264,11 +264,13 @@ final class AdvancePaymentService
      * balance — the statement a parent or an auditor reads.
      *
      * Credits are money the family handed over; debits are what the school used
-     * it for. Nothing that was undone is allowed to move the balance: a deleted
-     * or reversed receipt is a single grey log line with no money on it, and a
-     * draw-down whose invoice payment was cancelled is shown as cancelled — the
-     * amount printed struck through, out of the totals — because the office
-     * must still be able to see that the bill was once paid from this credit.
+     * it for. Nothing that was undone is allowed to move the balance, and a
+     * deleted receipt is gone from the ledger altogether — it lives in the
+     * register's deletion log, not on the pupil's statement. A reversed receipt
+     * is one grey log line, and a draw-down whose invoice payment was cancelled
+     * is shown as cancelled — the amount printed struck through, out of the
+     * totals — because the office must still be able to see that the bill was
+     * once paid from this credit.
      *
      * @return array{
      *     entries: list<array{at: \DateTimeImmutable, type: string, title: string, detail: ?string, reference: ?string, amount: float, balance: float, advance: ?StudentAdvance, payment: ?Payment}>,
@@ -289,30 +291,10 @@ final class AdvancePaymentService
         $sequence = 0;
 
         foreach ($advances as $advance) {
-            // A deleted entry never happened: it contributes no credit, no draw
-            // and no balance — only a log line saying it was removed, so the
-            // cashbook stays clean and the audit trail still shows the removal.
+            // A deleted receipt was never money: no credit, no draw, no balance
+            // and no line on the pupil's statement. The deletion is on record in
+            // the register's deletion log, which is where an auditor looks.
             if ($advance->isDeleted()) {
-                $deletedAt = $advance->getDeletedAt() ?? $advance->getCreatedAt();
-
-                $entries[] = [
-                    'at' => $deletedAt,
-                    'sortAt' => $deletedAt->format('Y-m-d'),
-                    'sortSeq' => $sequence++,
-                    'type' => 'note',
-                    'title' => 'Advance deleted — removed from the cashbook',
-                    'detail' => trim(sprintf(
-                        'Received %s · %s%s',
-                        $advance->getReceivedOn()?->format('j M Y') ?? 'date not set',
-                        $advance->getDeletionReason() ?: 'no reason recorded',
-                        $advance->getDeletedBy() ? ' · deleted by ' . $advance->getDeletedBy() : ''
-                    )),
-                    'reference' => $advance->getReference(),
-                    'amount' => 0.0,
-                    'advance' => $advance,
-                    'payment' => null,
-                ];
-
                 continue;
             }
 

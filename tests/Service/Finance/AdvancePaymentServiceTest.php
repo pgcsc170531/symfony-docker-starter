@@ -247,6 +247,27 @@ final class AdvancePaymentServiceTest extends TestCase
         self::assertStringContainsString('INV-2026-0002', $notes[0]['title']);
     }
 
+    public function testADeletedReceiptLeavesNoTraceInTheLedger(): void
+    {
+        $student = $this->student();
+
+        // ₦69,000 entered twice and deleted: the pupil's statement must not even
+        // mention it — the register's deletion log is where it is on record.
+        $live = $this->advance($student, 100_000.0)->setReference('ADV-2026-0001');
+        $deleted = $this->advance($student, 69_000.0)
+            ->setReference('ADV-2026-0002')
+            ->markDeleted('Entered twice', 'saminu@edus.ng');
+
+        $ledger = $this->ledger([$live, $deleted], [])->ledger($student);
+
+        self::assertEqualsWithDelta(100_000.0, $ledger['credits'], 0.001);
+        self::assertEqualsWithDelta(0.0, $ledger['debits'], 0.001);
+        self::assertEqualsWithDelta(100_000.0, $ledger['balance'], 0.001);
+
+        self::assertCount(1, $ledger['entries']);
+        self::assertSame('ADV-2026-0001', $ledger['entries'][0]['reference']);
+    }
+
     private function student(): Student
     {
         return (new Student())->setFirstName('Aisha')->setLastName('Bello');

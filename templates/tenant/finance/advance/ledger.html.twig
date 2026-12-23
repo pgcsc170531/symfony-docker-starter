@@ -4,9 +4,10 @@
 {#
    A pupil's advance ledger: every naira in as a credit, every invoice it paid
    as a debit, and the balance after each line — the statement a parent or an
-   auditor reads. Nothing undone is allowed to move the balance: a deleted or
-   reversed receipt is one grey log line, and a draw-down whose invoice payment
-   was cancelled shows struck through and out of the totals.
+   auditor reads. Nothing undone moves the balance: a deleted receipt is not on
+   this page at all (it lives in the register's deletion log), a reversed one is
+   a single grey log line, and a draw-down whose invoice payment was cancelled
+   shows struck through and out of the totals.
 #}
 {% block body %}
 <div class="px-4 py-4 sm:px-6 sm:py-6">
