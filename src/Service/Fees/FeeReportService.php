@@ -833,6 +833,7 @@ final class FeeReportService
             ->from(StudentAdvance::class, 'a')
             ->andWhere('a.receivedOn = :day')
             ->andWhere('a.reversedAt IS NULL')
+            ->andWhere('a.deletedAt IS NULL')
             ->setParameter('day', $day->setTime(0, 0, 0))
             ->getQuery()
             ->getSingleScalarResult();

@@ -117,6 +117,24 @@ class StudentAdvance
     #[ORM\Column(name: 'reversal_reason', type: 'text', nullable: true)]
     private ?string $reversalReason = null;
 
+    /**
+     * A DELETED advance never happened: it was entered by mistake.
+     *
+     * Deletion takes the row out of every balance and cashbook so the day book
+     * shows only money the school actually banked, but the removal is logged —
+     * who, when, and why — and the row stays in the database. Unlike a reversal
+     * (money genuinely received, later returned), a deletion changes no figures:
+     * it simply removes the entry and leaves the log line behind.
+     */
+    #[ORM\Column(name: 'deleted_at', nullable: true)]
+    private ?\DateTimeImmutable $deletedAt = null;
+
+    #[ORM\Column(name: 'deleted_by', length: 180, nullable: true)]
+    private ?string $deletedBy = null;
+
+    #[ORM\Column(name: 'deletion_reason', type: 'text', nullable: true)]
+    private ?string $deletionReason = null;
+
     public function __construct()
     {
         $this->createdAt = new \DateTimeImmutable();
@@ -183,6 +201,20 @@ class StudentAdvance
         $this->reversedAt = new \DateTimeImmutable();
         $this->reversedBy = $actor !== '' ? $actor : null;
         $this->reversalReason = $reason !== '' ? $reason : null;
+
+        return $this;
+    }
+
+    public function isDeleted(): bool { return $this->deletedAt !== null; }
+    public function getDeletedAt(): ?\DateTimeImmutable { return $this->deletedAt; }
+    public function getDeletedBy(): ?string { return $this->deletedBy; }
+    public function getDeletionReason(): ?string { return $this->deletionReason; }
+
+    public function markDeleted(string $reason, string $actor): static
+    {
+        $this->deletedAt = new \DateTimeImmutable();
+        $this->deletedBy = $actor !== '' ? $actor : null;
+        $this->deletionReason = $reason !== '' ? $reason : null;
 
         return $this;
     }

@@ -111,6 +111,7 @@ class AdvancePaymentController extends AbstractController
         return $this->render('tenant/finance/advance/index.html.twig', [
             'groups' => $groups,
             'advanceCount' => count($advances),
+            'deleted' => $this->deletedAdvances($em),
             'totalPaid' => $totalPaid,
             'totalLeft' => $totalLeft,
             'methods' => StudentAdvance::METHODS,
@@ -122,6 +123,20 @@ class AdvancePaymentController extends AbstractController
             'outstandingTotal' => $outstandingTotal,
             'initialTab' => $this->initialTab($request, $student, $groups, $search, $filter),
         ]);
+    }
+
+    /** Advances that were deleted, newest deletion first — the audit log. */
+    private function deletedAdvances(EntityManagerInterface $em): array
+    {
+        return $em->createQueryBuilder()
+            ->select('a', 's')
+            ->from(StudentAdvance::class, 'a')
+            ->join('a.student', 's')
+            ->andWhere('a.deletedAt IS NOT NULL')
+            ->orderBy('a.deletedAt', 'DESC')
+            ->setMaxResults(50)
+            ->getQuery()
+            ->getResult();
     }
 
     /**
@@ -136,6 +151,9 @@ class AdvancePaymentController extends AbstractController
             ->join('a.student', 's')
             ->leftJoin(Payment::class, 'p', 'WITH', 'p.advance = a')
             ->leftJoin('p.invoice', 'i')
+            // A deleted advance was entered by mistake: it is not an advance on
+            // file any more. It lives in the deletion log instead.
+            ->andWhere('a.deletedAt IS NULL')
             ->orderBy('a.id', 'DESC');
 
         $fields = [
@@ -323,6 +341,39 @@ class AdvancePaymentController extends AbstractController
             'debits' => $ledger['debits'],
             'balance' => $ledger['balance'],
         ]);
+    }
+
+    /**
+     * Remove an advance that was entered by mistake.
+     *
+     * Unlike a reversal — which keeps the entry and posts a contra movement that
+     * lands in the cashbook — deleting takes the row out of every balance and
+     * out of the day book, and logs who deleted it, when and why.
+     */
+    #[Route('/{id}/delete', name: 'app_tenant_advance_delete', requirements: ['id' => '\d+'], methods: ['POST'])]
+    #[IsGranted('ROLE_TENANT_SUPER_ADMIN')]
+    public function delete(StudentAdvance $advance, Request $request): Response
+    {
+        if (!$this->isCsrfTokenValid('advance_delete_' . $advance->getId(), (string) $request->request->get('_token'))) {
+            throw $this->createAccessDeniedException('Invalid token.');
+        }
+
+        $result = $this->advances->delete(
+            $advance,
+            (string) $request->request->get('reason', ''),
+            $this->getUser()?->getUserIdentifier() ?? 'system'
+        );
+
+        if (!$result['ok']) {
+            $this->addFlash('error', (string) $result['error']);
+        } else {
+            $this->addFlash('success', sprintf(
+                'Advance %s deleted — it is out of the balances and the cashbook. The deletion is logged with your reason.',
+                $advance->getReference()
+            ));
+        }
+
+        return $this->redirectToRoute('app_tenant_advance_show', ['id' => $advance->getId()]);
     }
 
     /** Undo an advance receipt whose money never should have been recorded. */

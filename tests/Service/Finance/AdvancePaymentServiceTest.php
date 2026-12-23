@@ -114,6 +114,20 @@ final class AdvancePaymentServiceTest extends TestCase
         self::assertSame(Invoice::STATUS_UNPAID, $invoice->getStatus());
     }
 
+    public function testADeletedAdvanceIsNeverUsed(): void
+    {
+        $student = $this->student();
+
+        // Entered by mistake, then deleted: the money never arrived, so the
+        // bill it would have paid must stay unpaid and no cashbook line exists.
+        $advance = $this->advance($student, 60_000.0)->markDeleted('Entered twice', 'bursar@gakonline.ng');
+        $invoice = $this->invoice($student, 50_000.0);
+
+        self::assertSame([], $this->service($advance)->applyTo($invoice));
+        self::assertSame(Invoice::STATUS_UNPAID, $invoice->getStatus());
+        self::assertEqualsWithDelta(0.0, (float) $invoice->getPaidAmount(), 0.001);
+    }
+
     public function testSeveralBillsNeverSpendTheSameCreditTwice(): void
     {
         $student = $this->student();

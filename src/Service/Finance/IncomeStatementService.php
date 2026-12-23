@@ -219,6 +219,7 @@ final class IncomeStatementService
             ->from(StudentAdvance::class, 'a')
             ->andWhere('a.receivedOn < :start')
             ->andWhere('a.reversedAt IS NULL')
+            ->andWhere('a.deletedAt IS NULL')
             ->setParameter('start', $start)
             ->getQuery()
             ->getSingleScalarResult();
@@ -382,6 +383,7 @@ final class IncomeStatementService
             ->leftJoin('s.currentClassroom', 'c')
             ->andWhere('a.receivedOn BETWEEN :start AND :end')
             ->andWhere('a.reversedAt IS NULL')
+            ->andWhere('a.deletedAt IS NULL')
             ->setParameter('start', $start)
             ->setParameter('end', $end)
             ->getQuery()

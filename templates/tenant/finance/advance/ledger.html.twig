@@ -4,8 +4,8 @@
 {#
    A pupil's advance ledger: every naira in as a credit, every invoice it paid
    as a debit, and the balance after each line — the statement a parent or an
-   auditor reads. Reversals are lines, not deletions: a reversed advance shows
-   its credit and the reversal that cancels it.
+   auditor reads. A reversal is a line, not a deletion. A deleted advance is a
+   single muted note line: it moves no money and leaves the balance untouched.
 #}
 {% block body %}
 <div class="px-4 py-4 sm:px-6 sm:py-6">
@@ -75,12 +75,12 @@
                     </thead>
                     <tbody class="divide-y divide-ink-100">
                         {% for e in entries %}
-                            <tr class="align-top">
+                            <tr class="align-top{{ e.type == 'note' ? ' bg-ink-50' : '' }}">
                                 <td class="px-4 py-3 whitespace-nowrap text-ink-700">
                                     {{ e.at|date('j M Y') }}
                                 </td>
                                 <td class="px-4 py-3">
-                                    <span class="block font-semibold text-ink-900">{{ e.title }}</span>
+                                    <span class="block font-semibold {{ e.type == 'note' ? 'text-ink-500' : 'text-ink-900' }}">{{ e.title }}</span>
                                     {% if e.reference %}
                                         {% if e.advance %}
                                             <a href="{{ path('app_tenant_advance_show', {id: e.advance.id}) }}"
@@ -99,7 +99,7 @@
                                 <td class="money px-4 py-3 text-right font-semibold {{ e.type == 'debit' ? 'text-ink-900' : 'text-ink-300' }}">
                                     {{ e.type == 'debit' ? e.amount|number_format(2) : '—' }}
                                 </td>
-                                <td class="money px-4 py-3 text-right font-bold text-ink-900">
+                                <td class="money px-4 py-3 text-right font-bold {{ e.type == 'note' ? 'text-ink-400' : 'text-ink-900' }}">
                                     {{ e.balance|number_format(2) }}
                                 </td>
                             </tr>

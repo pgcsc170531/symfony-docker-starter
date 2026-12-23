@@ -39,9 +39,9 @@ final class AdvancePaymentService
     /** What is left of an advance: what was paid, minus what has been drawn. */
     public function balance(StudentAdvance $advance): float
     {
-        // A reversed receipt created no credit at all, whatever was drawn before
-        // the reversal (which is nothing — see reverse()).
-        if ($advance->isReversed()) {
+        // A deleted entry never happened, and a reversed receipt created no
+        // credit at all — either way there is nothing left to spend.
+        if ($advance->isDeleted() || $advance->isReversed()) {
             return 0.0;
         }
 
@@ -109,7 +109,7 @@ final class AdvancePaymentService
 
         $open = [];
         foreach ($advances as $advance) {
-            if ($advance->isReversed()) {
+            if ($advance->isReversed() || $advance->isDeleted()) {
                 continue;
             }
 
@@ -287,6 +287,33 @@ final class AdvancePaymentService
         $sequence = 0;
 
         foreach ($advances as $advance) {
+            // A deleted entry never happened: it contributes no credit, no draw
+            // and no balance — only a log line saying it was removed, so the
+            // cashbook stays clean and the audit trail still shows the removal.
+            if ($advance->isDeleted()) {
+                $deletedAt = $advance->getDeletedAt() ?? $advance->getCreatedAt();
+
+                $entries[] = [
+                    'at' => $deletedAt,
+                    'sortAt' => $deletedAt->format('Y-m-d'),
+                    'sortSeq' => $sequence++,
+                    'type' => 'note',
+                    'title' => 'Advance deleted — removed from the cashbook',
+                    'detail' => trim(sprintf(
+                        'Received %s · %s%s',
+                        $advance->getReceivedOn()?->format('j M Y') ?? 'date not set',
+                        $advance->getDeletionReason() ?: 'no reason recorded',
+                        $advance->getDeletedBy() ? ' · deleted by ' . $advance->getDeletedBy() : ''
+                    )),
+                    'reference' => $advance->getReference(),
+                    'amount' => 0.0,
+                    'advance' => $advance,
+                    'payment' => null,
+                ];
+
+                continue;
+            }
+
             $receivedAt = $advance->getReceivedOn() ?? $advance->getCreatedAt();
 
             $entries[] = [
@@ -385,7 +412,7 @@ final class AdvancePaymentService
             if ($entry['type'] === 'credit') {
                 $credits += $entry['amount'];
                 $running += $entry['amount'];
-            } else {
+            } elseif ($entry['type'] === 'debit') {
                 $debits += $entry['amount'];
                 $running -= $entry['amount'];
             }
@@ -401,6 +428,66 @@ final class AdvancePaymentService
             'debits' => round($debits, 2),
             'balance' => round($running, 2),
         ];
+    }
+
+    /**
+     * Delete an advance that was never real — it was entered by mistake.
+     *
+     * Deleting removes it from balances and from every cashbook, so the day book
+     * counts only money the school actually banked. The deletion is logged (who,
+     * when, why) and the row stays in the database; that is the difference from
+     * a reversal, which keeps the entry and posts a contra movement. Only an
+     * advance with nothing confirmed against it can be deleted — a used advance
+     * is undone from the bottom up by reversing its draw-downs on their invoices
+     * first.
+     *
+     * @return array{ok: bool, error: ?string}
+     */
+    public function delete(StudentAdvance $advance, string $reason, string $actor): array
+    {
+        $reason = trim($reason);
+
+        if ($advance->isDeleted()) {
+            return ['ok' => false, 'error' => 'This advance has already been deleted.'];
+        }
+
+        if ($advance->isReversed()) {
+            return ['ok' => false, 'error' => 'This advance was reversed — it can only be deleted while it is still live.'];
+        }
+
+        if ($reason === '') {
+            return ['ok' => false, 'error' => 'Give the reason. A deletion with no reason is a hole in the audit trail.'];
+        }
+
+        $drawn = (float) $this->em->createQueryBuilder()
+            ->select('COALESCE(SUM(p.amount), 0)')
+            ->from(Payment::class, 'p')
+            ->andWhere('p.advance = :advance')
+            ->andWhere('p.status = :status')
+            ->setParameter('advance', $advance)
+            ->setParameter('status', Payment::STATUS_CONFIRMED)
+            ->getQuery()
+            ->getSingleScalarResult();
+
+        if ($drawn > 0.005) {
+            return [
+                'ok' => false,
+                'error' => sprintf(
+                    '₦%s of this advance has already paid invoices. Reverse those draw-down payments on their invoices first, then delete this advance.',
+                    number_format($drawn, 2)
+                ),
+            ];
+        }
+
+        $advance->markDeleted($reason, $actor);
+        $this->em->flush();
+
+        $this->logger->warning('Advance {ref} deleted: {reason}', [
+            'ref' => $advance->getReference(),
+            'reason' => $reason,
+        ]);
+
+        return ['ok' => true, 'error' => null];
     }
 
     /**

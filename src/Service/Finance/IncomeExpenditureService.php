@@ -181,6 +181,8 @@ final class IncomeExpenditureService
             ->select('COALESCE(SUM(a.amount), 0)')
             ->from(StudentAdvance::class, 'a')
             ->andWhere('a.receivedOn BETWEEN :start AND :end')
+            // Deleted advances were never received: they stay out of the cashbook.
+            ->andWhere('a.deletedAt IS NULL')
             ->setParameter('start', $start)
             ->setParameter('end', $end)
             ->getQuery()
@@ -197,6 +199,7 @@ final class IncomeExpenditureService
             ->select('COALESCE(SUM(a.amount), 0)')
             ->from(StudentAdvance::class, 'a')
             ->andWhere('a.isClosed = false')
+            ->andWhere('a.deletedAt IS NULL')
             ->getQuery()
             ->getSingleScalarResult();
 
@@ -205,6 +208,7 @@ final class IncomeExpenditureService
             ->from(Payment::class, 'p')
             ->join('p.advance', 'a')
             ->andWhere('a.isClosed = false')
+            ->andWhere('a.deletedAt IS NULL')
             ->andWhere('p.status = :confirmed')
             ->andWhere('p.method = :advance')
             ->setParameter('confirmed', Payment::STATUS_CONFIRMED)
