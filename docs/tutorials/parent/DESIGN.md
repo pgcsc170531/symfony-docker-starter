@@ -256,8 +256,10 @@ the edit is a sort by name.
 - **Pacing:** start before the tap, cut on the result. Where the narration is
   longer than the clip, the video **holds the last frame** (`tpad=stop_mode=clone`)
   until the voice finishes — the video is allowed to get longer.
-- **Sound:** voice only; a bed at −24 dB if one is ever added. Audio is
-  `highpass=f=90,loudnorm=I=-16:TP=-1.5:LRA=11` so it is level across 9 minutes.
+- **Sound:** voice only; a bed at −24 dB if one is ever added. Each take is
+  cleaned once — `silenceremove` squeezes the long TTS pauses between sentences
+  down to 0.45 s, `highpass=f=90`, `loudnorm=I=-16:TP=-1.5:LRA=11` — so the
+  delivery runs on like speech and stays level across the whole 8½ minutes.
 - **Title card (P-01):** school name as the heading (`Gobarau Academy Katsina —
   Primary`), the school crest, subtitle *Parent Portal · a guide for parents and
   guardians*, Edus wordmark + "Powered by Mu'ammil Web Services Limited" in the
@@ -360,13 +362,14 @@ The voice track is built by `voiceover2.js`:
 
 1. `msedge-tts` synthesises each scene's narration once (`en-NG-AbeoNeural`,
    rate `-6%`) into `var/parent-video/voice/P-XX.mp3`;
-2. each scene is composed: the clip is held with `tpad=stop_mode=clone` until the
-   voice ends, the audio is `highpass → loudnorm → adelay 400 ms → apad`;
+2. each take is cleaned once into `voice/P-XX.wav` (pause squeeze + high-pass +
+   loudness), then composed: the clip is held with `tpad=stop_mode=clone` until
+   the voice ends, the audio gets `adelay 400 ms → apad`;
 3. the scenes are concatenated with `-c copy` into
    `parent-tutorial-complete.mp4`, then transcoded once to VP9/Opus `.webm`.
 
-Runtime for a full pass: TTS ~2 min, compose ~3 min, webm ~10 min (the VP9 pass
-is the slow one; `-deadline realtime -cpu-used 4` keeps it bearable).
+Runtime for a full pass: TTS ~2 min, clean + compose ~3 min, webm ~15 min (the
+VP9 pass is the slow one; `-deadline realtime -cpu-used 4` keeps it bearable).
 
 ### Step 5 — Assemble
 
