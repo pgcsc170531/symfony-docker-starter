@@ -79,13 +79,15 @@ filled tile.
 **CAPTION** `Each school has its own link. JSS is gakjss.edus.ng.`
 **NOTE** This scene is the whole reason the four links are documented together.
 
-### P-03 · The school's home page — 6 s
+### P-03 · The school's home page — 8 s
 
-**SCREEN · URL** `/` — `https://gakjss.edus.ng/`
-**DO** open the school home page; point at the school name; point at the header
-link **Parent / Staff portal**.
-**SHOW** the school's public home page with its name, motto, and the portal link.
-**CAPTION** `This is your school's own website and portal.`
+**SCREEN · URL** `/` — `https://gakprimary.edus.ng/`
+**DO** open the school home page; point at the school crest and name; tap the
+menu button (☰) at the top right so the menu opens.
+**SHOW** the school's public home page, then the opened menu with **Parent / Staff portal**.
+**CAPTION** `Open the ☰ menu — Parent / Staff portal is in there.`
+**NOTE** On a phone the portal link lives inside the ☰ menu (the header shows
+only Apply + ☰). The desktop header shows *Portal* directly.
 
 ---
 
@@ -93,8 +95,8 @@ link **Parent / Staff portal**.
 
 ### P-04 · Sign-in screen — 5 s
 
-**SCREEN · URL** `/login`
-**DO** tap **Portal** from the school page.
+**SCREEN · URL** `/` → `/login`
+**DO** with the ☰ menu open, tap **Parent / Staff portal**.
 **SHOW** **Sign In**, *Please sign in to access your dashboard.*, the username and
 password fields.
 **CAPTION** `Sign in with the phone number the school has for you.`
@@ -313,13 +315,16 @@ another child** button.
 
 ### P-28 · The wizard, step 1 — 6 s
 
-**SCREEN · URL** `/parent/applications/new`
+**SCREEN · URL** `/parent/applications` → `/parent/applications/new` →
+`/parent/applications/{id}/edit` (the app creates the shell and redirects there,
+so the wizard's address carries the new application's number)
 **DO** tap **+ Apply for another child** (or **Start an application**); show
 step 1 **The child** with the 1–5 progress.
 **SHOW** the step-1 form and the **Save & finish later** control.
 **CAPTION** `Five short steps — your answers save as you go.`
 **NOTE** Leave the demo family's data in place; do not create a new child on
-camera unless cleaned up afterwards.
+camera unless cleaned up afterwards. Each take leaves an empty `draft` row —
+delete it before the next take.
 
 ### P-29 · Steps 2 to 5 — 8 s
 

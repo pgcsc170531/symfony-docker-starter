@@ -1,9 +1,10 @@
 # Parent tutorial — architecture, design & production plan
 
 > **Last updated:** 26 Dec 2026
-> **Recording school:** Gobarau Academy Katsina — JSS (`gakjss.edus.ng`)
-> **Status:** documents complete; recording is blocked until the recording school
-> has demo data (see §3.3).
+> **Recording school:** Gobarau Academy Katsina — Primary (`gakprimary.edus.ng`)
+> **Status:** recorded. All 29 scenes captured at 1080 × 1920 with a visible cursor,
+> voiced from [`NARRATION.md`](NARRATION.md) and joined into
+> `var/parent-video/parent-tutorial-complete.mp4` (see §5).
 
 ---
 
@@ -61,7 +62,7 @@ not walked, and a video never shows a feature that has not run
 7. **Privacy is part of the lesson.** "You only see your own children" is stated
    and shown as the refusal page, never by displaying another family's record.
 8. **The school first, Edus second.** Title cards carry the school (Gobarau
-   Academy Katsina · JSS) as the heading; the Edus wordmark sits in the footer
+   Academy Katsina · Primary) as the heading; the Edus wordmark sits in the footer
    with the maker's credit — never a second "Edus", never the retired letter-mark
    (see `docs/architecture/UI-SPEC.md` and `.github/copilot-instructions.md`).
 
@@ -87,32 +88,34 @@ three schools; a login at one school cannot open another.
 The report card names the section, and the wording follows the school type:
 nursery and primary call children **pupils**; JSS and SSS call them **students**.
 
-**Which school the story uses:** `gakjss` — the demo child (Arraghibun Bello) is
-in JSS 1A, and JSS carries the full story: bills → payment → released report
-card. The other three links appear only in the "pick your school" scene (P-02).
-A Nursery/Primary cut, if ever requested, differs only in that scene and the
-"pupils" wording.
+**Which school the story uses:** `gakprimary` — the school whose real data was
+supplied for the recording (`school_gakprimary.sql`), so the fees, bills,
+receipts, statement and released report card on camera are genuine Primary
+records. The other three links appear only in the "pick your school" scene
+(P-02). A Nursery/JSS/SSS cut, if ever requested, differs only in that scene and
+the "pupils"/"students" wording.
 
 ### 3.2 The demo family (fictional; recording only)
 
 | | |
 |---|---|
-| Parent | **Mrs. Hauwa Bello** |
-| Sign-in | `7058813998` — also accepted: `7058813998@edus.ng`, `07058813998`, `+2347058813998` |
-| Password | `12345678` (the playbook demo default) |
-| Child | **Arraghibun Bello**, JSS 1A |
-| School | Gobarau Academy Katsina — JSS (`gakjss.edus.ng`) |
+| Parent | **DAUDA** (guardian record 2 of the Primary dump) |
+| Sign-in | `8069692814` — also accepted: any spacing/`+234` form of the same number |
+| Password | `12345678` (reset for the recording session only) |
+| Child | **MARYAM**, Primary 2 BAOBAB |
+| Admission no. | `P25/007` (`P` + `{YY}/{SEQ:3}` pattern) |
+| School | Gobarau Academy Katsina — Primary (`gakprimary.edus.ng`) |
 
-The Bello family is the "golden thread" pinned as row 1 of
-`demo_students_360.csv` / `demo_students_1200.csv`
-(see `docs/playbooks/DEMO-DATA-1200.md`), so the login keeps working after an
-import. Any password shown on camera belongs to the demo school only; a live
-parent's password is never filmed.
+Any password shown on camera belongs to the recording copy only — the password
+was reset on the local clone `edus-recording-db`, and a live parent's password
+is never filmed.
 
-### 3.3 Preparing the recording school (one-time; currently blocking)
+### 3.3 Preparing the recording school (done — kept as the recipe)
 
-The four schools were provisioned on 21 Oct 2026 and are **empty**. Nothing can
-be recorded until `gakjss` looks like a school with a family in it.
+The recording school was rebuilt from the school's own SQL dump
+(`school_gakprimary.sql`) into a local clone (`edus-recording-db`, root/root, plus
+`landlord_db`, `school_gaknursery`, `school_gakjss`, `school_gaksss`). The steps
+below are how a school is prepared from empty.
 
 1. **Confirm the tenant and schema** — Landlord → Schools → `gakjss` →
    **Repair schema** (`/admin/school/{id}`). To create it from scratch:
@@ -224,8 +227,8 @@ lands around **4–5 minutes**.
 |---|---|---|
 | Scene ID | `P-` + two digits; never reused or renumbered | `P-17` |
 | Scene take | `P-##-slug.mp4` | `P-17-pay-by-transfer.mp4` |
-| Chapter file | `edus-parent-gakjss-ch04-fees-v1.mp4` | |
-| Caption file | `edus-parent-gakjss-ch04-fees-v1.srt` | |
+| Chapter file | `edus-parent-gakprimary-ch04-fees-v1.mp4` | |
+| Caption file | `edus-parent-gakprimary-ch04-fees-v1.srt` | |
 | Version | bump only the chapter re-recorded | `…-v2.mp4` |
 
 All lowercase, hyphenated, no spaces; keep takes in one folder per chapter so
@@ -235,21 +238,36 @@ the edit is a sort by name.
 
 ## 6. Video design
 
-- **Master:** 1080 × 1920 (9:16), 30 fps, H.264. Silent, or with a voice track
-  (AAC) reading the caption text.
-- **Captions:** one line, bottom third, above the home-indicator safe area; white
-  on 80 % black; ~48 px in the 1080 master. The caption text is the CAPTION
-  column of the screen play — never rewritten in the editor.
-- **Pacing:** start before the tap, cut on the result, hold the result ≥ 1.5 s.
-  Scene lengths are in the screen play.
-- **Sound:** none, or a quiet instrumental bed at −24 dB. No notifications.
+- **Master:** 1080 × 1920 (9:16), 25 fps, H.264 + AAC 48 kHz stereo. A silent
+  copy is kept (`parent-tutorial-silent.*`) and the voiced cut is the deliverable.
+- **A visible cursor.** The parent is watching on a phone, so a scene that just
+  changes state is a puzzle. Every tap moves a pointer to the target, then
+  fires a ripple ring — the viewer always knows *where* the tap landed.
+  (Recorded by injecting `#__cur` / `#__rip` into the page before each click.)
+- **Narration, not caption-reading.** The voice track reads
+  [`NARRATION.md`](NARRATION.md) — 2–4 connected sentences per scene, coaching
+  the parent through *why* before *what*. The CAPTION line still ships as the
+  `.srt` for sound-off viewing, so the caption and the voice say the same thing
+  in different depths.
+- **Voice:** `en-NG-AbeoNeural` (Microsoft Edge neural TTS), male, rate `-6%`.
+  One synthesis call **per scene**, so the delivery runs on instead of
+  restarting in clipped little bursts — the whole reason the first pass sounded
+  chopped.
+- **Pacing:** start before the tap, cut on the result. Where the narration is
+  longer than the clip, the video **holds the last frame** (`tpad=stop_mode=clone`)
+  until the voice finishes — the video is allowed to get longer.
+- **Sound:** voice only; a bed at −24 dB if one is ever added. Audio is
+  `highpass=f=90,loudnorm=I=-16:TP=-1.5:LRA=11` so it is level across 9 minutes.
 - **Title card (P-01):** school name as the heading (`Gobarau Academy Katsina —
-  JSS`), subtitle *Parent Portal · a guide for parents and guardians*, Edus
-  wordmark + "Powered by Mu'ammil Web Services Limited" in the footer.
+  Primary`), the school crest, subtitle *Parent Portal · a guide for parents and
+  guardians*, Edus wordmark + "Powered by Mu'ammil Web Services Limited" in the
+  footer.
 - **End card (P-37):** the school name, the four links, "Help: the school
   office", and the same footer.
 - **Address bar:** crop to the page viewport except where the school's own link
-  is the point (P-02, P-03).
+  is the point (P-02, P-03). A4 documents (statement, receipt, admission letter)
+  are scaled with `document.documentElement.style.zoom` to the largest value that
+  keeps every element inside the viewport, so nothing is clipped.
 
 ---
 
@@ -297,10 +315,58 @@ scene:
 
 Name every take `P-##-slug.mp4` the moment it is saved.
 
-### Step 4 — Captions
+#### 3a. What the automated pass actually does
 
-Copy the CAPTION column into an `.srt` at the scene's timecode; the screen play
-ends with a sample block. If a voice is recorded, it reads the identical text.
+Playwright records the **browser viewport**, so the page needs to *fill* a
+1080 × 1920 frame. A wrapper document is served for `**/__rec__/wrapper*` and the
+app is loaded inside a 360 × 640 iframe scaled 3× (`transform:scale(3)`,
+origin 0 0, `overflow:hidden`); the context record video at an explicit
+`size: {width: 1080, height: 1920}` — without that, Playwright writes 450 × 800
+and the scene lands in one corner.
+
+```js
+await ctx.route('**/__rec__/wrapper*', (route) => route.fulfill({
+  contentType: 'text/html',
+  body: `<style>html,body{margin:0;height:100%;overflow:hidden}iframe{width:360px;height:640px;border:0;transform:scale(3);transform-origin:0 0}</style><iframe id="app" src="about:blank"></iframe>`,
+}));
+const page = await ctx.newPage();
+await page.goto(BASE + '/__rec__/wrapper');
+const fr = page.frames().find((f) => f !== page.mainFrame());   // the app frame
+```
+
+Then, per scene: `injectCursor(fr)` → `cursorClick(fr, locator)` (move the
+pointer, wait 450 ms, ripple, click) → `waitForUrl` → hold → close.
+
+**Traps that cost a re-record:**
+
+- `*.localhost` needs
+  `--host-resolver-rules=MAP *.localhost 127.0.0.1 --no-sandbox`.
+- `/parent/applications/new` **redirects** to `/parent/applications/{id}/edit` when
+  the fee is waived — wait for `/edit`, not `/new`, or the take burns 30 s on a
+  timeout and the clip is unusable.
+- Signing out (P-35) invalidates the session: record it **last**, or in its own
+  context.
+- Each take that starts an application leaves an empty `draft` row; delete
+  `application WHERE guardian_id = 2 AND status='draft'` between passes.
+
+### Step 4 — Captions & voice-over
+
+The `.srt` is generated from `NARRATION.md` (one block per scene id), split at
+sentence boundaries — a sentence longer than 100 characters is cut at its middle
+clause break, punctuation intact — and timed in proportion to its length inside
+that scene's audio span.
+
+The voice track is built by `voiceover2.js`:
+
+1. `msedge-tts` synthesises each scene's narration once (`en-NG-AbeoNeural`,
+   rate `-6%`) into `var/parent-video/voice/P-XX.mp3`;
+2. each scene is composed: the clip is held with `tpad=stop_mode=clone` until the
+   voice ends, the audio is `highpass → loudnorm → adelay 400 ms → apad`;
+3. the scenes are concatenated with `-c copy` into
+   `parent-tutorial-complete.mp4`, then transcoded once to VP9/Opus `.webm`.
+
+Runtime for a full pass: TTS ~2 min, compose ~3 min, webm ~10 min (the VP9 pass
+is the slow one; `-deadline realtime -cpu-used 4` keeps it bearable).
 
 ### Step 5 — Assemble
 
@@ -320,7 +386,7 @@ title and end cards (tokens from the UI spec, not the retired letter-mark).
 
 ### Step 7 — Publish
 
-File names `edus-parent-gakjss-<chapter>-v1.mp4` (+ `.srt`). Publish to the
+File names `edus-parent-gakprimary-<chapter>-v1.mp4` (+ `.srt`). Publish to the
 school's help page and/or an unlisted YouTube playlist (decision D-02); log the
 date and the chapters re-recorded in the change log below.
 
@@ -340,6 +406,7 @@ date and the chapters re-recorded in the change log below.
 | Date | Change | By |
 |---|---|---|
 | 26 Dec 2026 | First version — DESIGN, PARENT-HANDBOOK, SCREEN-PLAY; demo group Gobarau Academy Katsina (four links); 37 scenes in 9 chapters | — |
+| 26 Dec 2026 | Recorded on **Primary** from `school_gakprimary.sql`; 29 scenes captured with a cursor overlay; `NARRATION.md` written and voiced (`en-NG-AbeoNeural`); `parent-tutorial-complete.mp4` 9:06 + `.webm` + `.srt` | — |
 
 ### Related documents
 
@@ -361,9 +428,9 @@ date and the chapters re-recorded in the change log below.
 
 | # | Decision | Suggested |
 |---|---|---|
-| D-01 | Voice-over or captions only | Captions first; add a voice track later from the same SAY text |
+| D-01 | Voice-over or captions only | **Decided:** both. Captions ship as `.srt`; the voice reads `NARRATION.md`, a longer coaching script than the captions |
 | D-02 | Where videos are published | School help page + unlisted YouTube playlist; send the link in the parents' WhatsApp group |
 | D-03 | Language | English first; a Hausa version is a caption swap (the screens do not change) |
 | D-04 | Nursery / Primary cut | Only the link scene and the "pupils" wording differ — one extra scene each if requested |
-| D-05 | Demo data on the live schools | Seed `gakjss` for recording; do not load the 1,200 roll into every school |
+| D-05 | Demo data on the live schools | Recorded on a local clone of the school dump (`edus-recording-db`); do not load the 1,200 roll into every school |
 | D-06 | Payments on camera | Record on Paystack test keys; never film a live bank account or a real parent's password |
