@@ -134,7 +134,8 @@ async function main() {
   }
 
   // 5 — the joined file must be as long as the timeline says
-  const mp4 = path.join(OUT_DIR, 'parent-tutorial-complete.mp4');
+  const prefix = process.env.VIDEO_PREFIX || 'parent-tutorial';
+  const mp4 = path.join(OUT_DIR, `${prefix}-complete.mp4`);
   let videoLength = null;
   if (fs.existsSync(mp4)) {
     videoLength = duration(mp4);
@@ -144,7 +145,7 @@ async function main() {
       );
     }
   } else {
-    warnings.push('parent-tutorial-complete.mp4 not found — run the build first');
+    warnings.push(`${prefix}-complete.mp4 not found — run the build first`);
   }
 
   if (asJson) {

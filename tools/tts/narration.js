@@ -26,7 +26,7 @@ function parseNarration(markdownFile) {
   };
 
   for (const line of lines) {
-    const heading = line.match(/^##\s+(P-\d+)\s/);
+    const heading = line.match(/^##\s+([A-Z]{1,2}-\d+)\s/);
     if (heading) {
       flush();
       current = heading[1];

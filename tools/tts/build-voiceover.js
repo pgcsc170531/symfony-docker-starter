@@ -41,7 +41,9 @@ const REPO_ROOT = path.resolve(__dirname, '..', '..');
 const OUT_DIR = process.env.VIDEO_DIR || path.join(REPO_ROOT, 'var/parent-video');
 const VOICE_DIR = path.join(OUT_DIR, 'voice');
 const WORK_DIR = process.env.VOICE_WORK_DIR || '/tmp/edus-voice';
-const NARRATION = path.join(REPO_ROOT, 'docs/tutorials/parent/NARRATION.md');
+const NARRATION = process.env.NARRATION_FILE || path.join(REPO_ROOT, 'docs/tutorials/parent/NARRATION.md');
+const PREFIX = process.env.VIDEO_PREFIX || 'parent-tutorial';
+const META_FILE = process.env.VIDEO_META || '';
 
 // ── Placement rules (check-sync.js enforces the same numbers) ──────────────
 const LEAD_MS = 400;      // narration starts this long after the scene opens
@@ -115,12 +117,12 @@ async function main() {
 
   const narration = parseNarration(NARRATION);
   const clips = fs.readdirSync(OUT_DIR)
-    .filter((file) => /^P-\d+-.*\.webm$/.test(file))
+    .filter((file) => /^[A-Z]{1,2}-\d+-.*\.webm$/.test(file))
     .filter((file) => !options.scenes || options.scenes.has(sceneId(file)))
     .sort();
 
   if (clips.length === 0) {
-    throw new Error(`no scene clips found in ${OUT_DIR} (expected P-XX-slug.webm)`);
+    throw new Error(`no scene clips found in ${OUT_DIR} (expected <ID>-slug.webm, e.g. P-01-title.webm)`);
   }
 
   // ── 1. Voice: one batch, one start/stop cycle ────────────────────────
@@ -246,40 +248,48 @@ async function main() {
     { lead: LEAD_MS / 1000, preRoll: PRE_ROLL, settle: SETTLE, scenes: timeline }, null, 2
   ) + '\n');
 
-  const mp4 = path.join(OUT_DIR, 'parent-tutorial-complete.mp4');
+  const mp4 = path.join(OUT_DIR, `${PREFIX}-complete.mp4`);
   run([
     '-hide_banner', '-loglevel', 'error', '-y',
     '-f', 'concat', '-safe', '0', '-i', path.join(WORK_DIR, 'list.txt'),
     '-c', 'copy', '-movflags', '+faststart', mp4,
   ], 'concat');
 
-  fs.writeFileSync(path.join(OUT_DIR, 'parent-tutorial-complete.srt'), toSrt(allCues));
+  fs.writeFileSync(path.join(OUT_DIR, `${PREFIX}-complete.srt`), toSrt(allCues));
 
   const total = cursor;
   const minutes = Math.floor(total / 60);
   const seconds = Math.round(total % 60);
   const stamp = `${minutes}m ${String(seconds).padStart(2, '0')}s`;
 
-  fs.writeFileSync(path.join(OUT_DIR, 'MANIFEST.md'), [
-    '# Parent tutorial — captured scenes (Primary demo)',
-    '',
-    '- School: GOBARAU ACADEMY KATSINA — PRIMARY (`gakprimary.edus.ng`)',
+  // Optional project metadata: {title, lines:[…]}
+  const meta = META_FILE && fs.existsSync(META_FILE)
+    ? JSON.parse(fs.readFileSync(META_FILE, 'utf8'))
+    : {};
+  const title = meta.title || 'Parent tutorial — captured scenes';
+  const metaLines = meta.lines || [
     '- Format: 1080×1920 (9:16), 25 fps, one clip per screen-play scene, visible cursor.',
-    '- Demo parent: `8069692814`; child MARYAM, `P25/007`, Primary 2 BAOBAB.',
+  ];
+  const narrationRef = path.relative(REPO_ROOT, NARRATION);
+
+  fs.writeFileSync(path.join(OUT_DIR, 'MANIFEST.md'), [
+    `# ${title}`,
+    '',
+    ...metaLines,
     '',
     '## Complete video (voiced)',
     '',
     '| File | What it is |',
     '|---|---|',
-    `| \`parent-tutorial-complete.mp4\` | H.264 + AAC, ${stamp} |`,
-    '| `parent-tutorial-complete.webm` | VP9 + Opus copy of the same cut |',
-    '| `parent-tutorial-complete.srt` | narration subtitles, one cue per sentence |',
+    `| \`${PREFIX}-complete.mp4\` | H.264 + AAC, ${stamp} |`,
+    `| \`${PREFIX}-complete.webm\` | VP9 + Opus copy of the same cut |`,
+    `| \`${PREFIX}-complete.srt\` | narration subtitles, one cue per sentence |`,
     '| `timeline.json` | where every scene, action and first word sits — verified by `check-sync.js` |',
-    '| `voice/P-XX.mp3` / `.wav` | the Kokoro take and its cleaned version |',
+    '| `voice/<ID>.mp3` / `.wav` | the Kokoro take and its cleaned version |',
     '',
     '**Voice:** local `kokoro-tts` service (Kokoro-FastAPI on 127.0.0.1:8880),',
     `voice \`${kokoro.DEFAULT_VOICE}\`, speed ${kokoro.DEFAULT_SPEED}, read from`,
-    '`docs/tutorials/parent/NARRATION.md` through the pronunciation pass in',
+    `\`${narrationRef}\` through the pronunciation pass in`,
     '`tools/tts/kokoro-tts.js`. The container is started for the batch and stopped',
     'straight after (`docker compose stop kokoro-tts`) — it holds no RAM when idle.',
     '',
@@ -308,7 +318,7 @@ async function main() {
       '-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', '34', '-row-mt', '1',
       '-deadline', 'realtime', '-cpu-used', '4',
       '-c:a', 'libopus', '-b:a', '96k',
-      path.join(OUT_DIR, 'parent-tutorial-complete.webm'),
+      path.join(OUT_DIR, `${PREFIX}-complete.webm`),
     ], 'webm');
   }
 
