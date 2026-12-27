@@ -31,7 +31,7 @@
             {{ kpi.kpi('Marks submitted', teaching.submitted,
                 'Submitted and awaiting approval', null, null, 'check') }}
             {{ kpi.kpi('Awaiting marks', teaching.waiting,
-                'No scores entered yet', null, null, 'clock') }}
+                teaching.entryOpen ? 'No scores entered yet' : 'Marks entry has not started', null, null, 'clock') }}
             {{ kpi.kpi('Returned', teaching.returned,
                 teaching.returned > 0 ? 'Fix and re-submit' : 'Nothing sent back', null, null, 'alert') }}
         </div>

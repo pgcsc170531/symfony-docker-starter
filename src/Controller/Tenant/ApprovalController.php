@@ -477,10 +477,22 @@ class ApprovalController extends AbstractController
 
         foreach ($formTeachers as $formTeacher) {
             $term = $formTeacher->getTerm();
+            $session = $term?->getSession();
+            if ($term === null || $session === null) {
+                continue;
+            }
+
+            // The running term of each session this person works in — the same
+            // rule the HOD and year-group blocks below already follow. A form
+            // class held last term is not a queue to confirm now.
+            if ($this->getActiveTerm($session)?->getId() !== $term->getId()) {
+                continue;
+            }
+
             $groups[] = [
                 'assignment' => $formTeacher,
                 'items' => $this->buildItems(
-                    $this->classSubjectsForClassroom($formTeacher->getClassroom(), $term->getSession()),
+                    $this->classSubjectsForClassroom($formTeacher->getClassroom(), $session),
                     $term
                 ),
             ];

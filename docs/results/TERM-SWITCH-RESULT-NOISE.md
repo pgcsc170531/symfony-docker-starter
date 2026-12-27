@@ -3,7 +3,9 @@
 > **Date:** 27 Dec 2026
 > **Reported on:** one live tenant (Gobarau Academy Katsina — Primary) that rolled
 > First Term over to Second Term with **“carry staff assignments”** ticked.
-> **Status:** diagnosis complete, no code changed yet. Options in §5.
+> **Status:** **A, B, C and D are built** (27 Dec 2026). **E was deliberately
+> parked** at the owner's request — the explicit CA / Exam entry switch stays a
+> separate decision.
 
 ---
 
@@ -86,21 +88,43 @@ click into. Only the tenant that did both looks like this.
 
 ## 5. What can be done
 
-| # | Change | Files | Schema | Risk |
-|---|---|---|---|---|
-| **A** | **Result Entry lists the active term only** — past terms behind an “Archived terms” link and read-only | `ResultEntryController::index()`, `templates/tenant/result_entry/index.html.twig` | none | low — the entry form itself already locks a submitted sheet, so nothing new can be written |
-| **B** | **Stop counting sheets nobody has started as a task** — a sheet counts as *awaiting marks* only once the term is running (`start_date <= today`) **and** marks entry has begun for that term (first saved score), otherwise the teacher sees "nothing due yet" | `DashboardDataProvider::teacherWork()`, `_teaching.html.twig` | none | low — pure read change |
-| **C** | **Approval hub: form-teacher block follows the active term**, like the HOD and year-group blocks already do | `ApprovalController::formTeacherGroups()` | none | low |
-| **D** | **Say which term the readiness bar is about** — `Second Term · 0 of 272 approved`, and “starts 22 Dec” before the start date, so it cannot be read as a First-Term backlog | `_overview.html.twig`, `resultReadiness()` | none | trivial |
-| **E** | **A real marks-entry window**: a per-term “CA / Exam entry open” switch the admin turns on, which gates the nags and the entry screen — the literal answer to “we should only see it when the time comes for CA and examination” | `Term` (new flag), term edit screen, `teacherWork()`, entry index | **one column on `term`** + `app:tenant:update-schema` on every tenant | medium — new school-facing control |
+| # | Change | Files | Schema | Risk | |
+|---|---|---|---|---|---|
+| **A** | **Result Entry lists the active term only** — past terms behind an “Archived terms” link and read-only | `ResultEntryController::index()`, `templates/tenant/result_entry/index.html.twig` | none | low | **built** |
+| **B** | **Stop counting sheets nobody has started as a task** — a sheet counts as *awaiting marks* only once the term is running (`start_date <= today`) **and** marks entry has begun for that term (first saved score) | `DashboardDataProvider::teacherWork()`, `marksEntryStarted()`, `_teaching.html.twig` | none | low | **built** |
+| **C** | **Approval hub: form-teacher block follows the active term**, like the HOD and year-group blocks already do | `ApprovalController::formTeacherGroups()` | none | low | **built** |
+| **D** | **Say which term the readiness bar is about** — `Term readiness · Second Term`, and a sentence saying no marks are expected yet / none entered yet | `_overview.html.twig`, `resultReadiness()` + `overview()` | none | trivial | **built** |
+| **E** | **A real marks-entry window**: a per-term “CA / Exam entry open” switch the admin turns on, which gates the nags and the entry screen | `Term` (new flag), term edit screen, `teacherWork()`, entry index | **one column on `term`** + `app:tenant:update-schema` on every tenant | medium | **parked — owner decision** |
 
-**Recommended now:** A + B + C + D (all read-side, no schema, can ship in one
-commit and are safe to deploy mid-term).
+### What B means in practice
 
-**Recommended next, as a decision:** E. It is the feature that makes the term
-genuinely "quiet" until the school says marks are being collected — but it needs
-a column added to every tenant database and a control on the term screen, so it
-should be agreed before it is built.
+`marksEntryStarted($term)` = the term's `start_date` has arrived (or is unset)
+**and** at least one `result_component_score` row exists for that term.
+
+- Day one of a new term → “Awaiting marks **0** · Marks entry has not started”,
+  no “subjects without marks” action on the dashboard.
+- The moment any teacher saves a mark → the count and the action come back for
+  everyone, because the school is now collecting marks.
+- The Term readiness bar still exists (it is a progress bar, not a to-do) but it
+  now names the term and says why it is empty.
+
+Verified on the Primary clone, 27 Dec 2026 — teacher `usmanabubakar@edus.ng`
+(6 sheets in Second Term, marks in First Term):
+
+| Check | Before | After |
+|---|---|---|
+| Dashboard action | `6 subjects without marks` | gone (KPI: *Awaiting marks 0 · Marks entry has not started*) |
+| Entry index | 12 rows, First Term first (pre-filled, locked) | 6 Second Term rows, blank; First Term in the collapsed drawer |
+| Approval hub (form teacher) | First Term + Second Term groups | Second Term only |
+| Readiness | `0 of 262 subjects approved` | `Term readiness · Second Term — No marks have been entered for Second Term yet. 0 of 262 subjects approved · Second Term` |
+| With one mark saved in the term | — | action and bar return; `AWAITING MARKS 6` |
+
+**Built now:** A + B + C + D (all read-side, no schema, safe to deploy mid-term).
+
+**Parked, by owner decision:** E. It is the feature that makes the term genuinely
+"quiet" until the school says marks are being collected — but it needs a column
+added to every tenant database and a control on the term screen, so it stays a
+separate piece of work.
 
 ### How to check the fix
 

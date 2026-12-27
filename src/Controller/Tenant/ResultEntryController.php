@@ -52,12 +52,41 @@ class ResultEntryController extends AbstractController
         $user = $this->getUser();
         $staff = $user instanceof \App\Entity\Tenant\User ? $user->getStaff() : null;
 
-        $assignments = $staff
-            ? $this->em->getRepository(SubjectTeacher::class)->findBy(['staff' => $staff], ['term' => 'ASC'])
-            : [];
+        // The running term is the only term a teacher works in. Assignments
+        // from earlier terms are kept — a sheet sent back for correction still
+        // has to be reachable — but they belong in an archive drawer, not on
+        // top of the screen where the new term looks like last term's marks.
+        $activeTerm = $this->em->getRepository(Term::class)->findOneBy(['isActive' => true]);
+
+        $current = [];
+        $archived = [];
+        if ($staff) {
+            foreach ($this->em->getRepository(SubjectTeacher::class)->findBy(['staff' => $staff], ['term' => 'ASC']) as $assignment) {
+                $term = $assignment->getTerm();
+
+                if ($term !== null && $activeTerm !== null && $term->getId() === $activeTerm->getId()) {
+                    $current[] = $assignment;
+                    continue;
+                }
+
+                $label = $term !== null
+                    ? $term->getName() . ($term->getSession() ? ' · ' . $term->getSession()->getName() : '')
+                    : 'Earlier term';
+                $archived[$label][] = $assignment;
+            }
+        }
+
+        // A teacher thinks class first, then subject.
+        $sortKey = static fn (SubjectTeacher $a): string => mb_strtolower(
+            ($a->getClassroom()?->getName() ?? '') . '|' . ($a->getSubject()?->getName() ?? '')
+        );
+        usort($current, static fn (SubjectTeacher $a, SubjectTeacher $b): int => $sortKey($a) <=> $sortKey($b));
 
         return $this->render('tenant/result_entry/index.html.twig', [
-            'assignments' => $assignments,
+            'term' => $activeTerm,
+            'current' => $current,
+            'archived' => $archived,
+            'archivedCount' => array_sum(array_map('count', $archived)),
         ]);
     }
 

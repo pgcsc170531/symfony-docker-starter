@@ -39,13 +39,28 @@
 <section class="mb-8 rounded-lg border border-ink-200 bg-white p-5 shadow-card" aria-labelledby="readiness-heading">
     <div class="flex flex-wrap items-start justify-between gap-3">
         <div class="min-w-0">
-            <h2 id="readiness-heading" class="text-sm font-semibold text-ink-900">Term readiness</h2>
-            <p class="mt-1 text-sm leading-relaxed text-ink-500">
-                A subject is finished when its sheet has passed the form teacher, the HOD
-                and the year group master. The term cannot be released before then.
-            </p>
+            <h2 id="readiness-heading" class="text-sm font-semibold text-ink-900">
+                Term readiness{% if overview.resultTermName %} &middot; {{ overview.resultTermName }}{% endif %}
+            </h2>
+            {% if overview.resultMarksStarted %}
+                <p class="mt-1 text-sm leading-relaxed text-ink-500">
+                    A subject is finished when its sheet has passed the form teacher, the HOD
+                    and the year group master. The term cannot be released before then.
+                </p>
+            {% elseif overview.resultTermStarts %}
+                <p class="mt-1 text-sm leading-relaxed text-ink-500">
+                    The term begins on {{ overview.resultTermStart }}, so no marks are expected
+                    yet. This bar fills as the term's sheets are entered and approved.
+                </p>
+            {% else %}
+                <p class="mt-1 text-sm leading-relaxed text-ink-500">
+                    No marks have been entered for
+                    {{ overview.resultTermName ?: 'this term' }} yet. This bar fills as the
+                    term's sheets are entered and approved.
+                </p>
+            {% endif %}
         </div>
-        {% if overview.resultPercent is not null %}
+        {% if overview.resultMarksStarted and overview.resultPercent is not null %}
             <span class="{{ overview.resultPercent == 100 ? 'badge-paid' : 'badge-pending' }} shrink-0">
                 {{ overview.resultPercent }}% approved
             </span>
@@ -53,19 +68,22 @@
     </div>
 
     <div class="mt-4">
-        {% if overview.resultSubjects > 0 %}
+        {% if overview.resultSubjects > 0 and (overview.resultMarksStarted or not overview.resultTermStarts) %}
             <div class="h-2 w-full overflow-hidden rounded-full bg-ink-100" role="img"
                  aria-label="{{ overview.resultApproved }} of {{ overview.resultSubjects }} subjects approved">
                 <div class="h-2 rounded-full bg-accent-600" style="width: {{ overview.resultPercent }}%"></div>
             </div>
             <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-sm text-ink-600">
-                <span>{{ overview.resultApproved }} of {{ overview.resultSubjects }} subjects approved</span>
+                <span>
+                    {{ overview.resultApproved }} of {{ overview.resultSubjects }} subjects approved
+                    {% if overview.resultTermName %}<span class="text-ink-400">&middot; {{ overview.resultTermName }}</span>{% endif %}
+                </span>
                 <a href="{{ path('tenant_approval_hub') }}"
                    class="inline-flex min-h-[44px] items-center font-semibold text-accent-600 hover:text-accent-700">
                     Open approvals &rarr;
                 </a>
             </div>
-        {% else %}
+        {% elseif overview.resultSubjects == 0 %}
             <p class="text-sm text-ink-500">
                 No subjects have been registered for this session yet.
                 <a href="{{ path('app_tenant_class_subject_index') }}"

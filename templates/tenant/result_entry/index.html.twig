@@ -2,26 +2,105 @@
 
 {% block title %}Result Entry{% endblock %}
 
-{% block body %} {# ⚠️ confirm this block name in base.html.twig #}
-<div class="p-6">
-    <h1 class="text-2xl font-bold mb-4">My Subject Assignments</h1>
+{#
+    One term at a time.
 
-    {% if assignments is empty %}
-        <div class="bg-white rounded-lg shadow p-6 text-gray-500">
-            You have no subject assignments yet. Contact your HOD to assign you.
+    A teacher works in the term that is running. Sheets from earlier terms are
+    still reachable (a form teacher or HOD can send one back for correction
+    after the term ends), but they live in the collapsed "Earlier terms" drawer
+    at the bottom — so activating a new term never opens on last term's marks.
+#}
+{% block body %}
+<div class="px-4">
+
+    <div class="mb-5">
+        <h1 class="text-2xl font-bold text-ink-900">My subjects</h1>
+        <p class="mt-1 break-words text-sm text-ink-500">
+            {% if term %}
+                {{ term.name }}{% if term.session %} · {{ term.session.name }}{% endif %}
+                {% if term.startDate %} · from {{ term.startDate|date('j M Y') }}{% endif %}
+            {% else %}
+                No term is open
+            {% endif %}
+        </p>
+    </div>
+
+    {% if term is null %}
+        <div class="rounded-lg border border-dashed border-ink-300 bg-white p-6 text-center">
+            <p class="text-sm font-semibold text-ink-900">No term is active</p>
+            <p class="mx-auto mt-1 max-w-md text-sm leading-relaxed text-ink-500">
+                An administrator opens the term under
+                <span class="font-medium text-ink-700">Administration &rsaquo; Academic</span>.
+                Your sheets for the running term appear here once it is open.
+            </p>
+        </div>
+    {% elseif current is empty %}
+        <div class="rounded-lg border border-dashed border-ink-300 bg-white p-6 text-center">
+            <p class="text-sm font-semibold text-ink-900">No subjects are assigned to you this term</p>
+            <p class="mx-auto mt-1 max-w-md text-sm leading-relaxed text-ink-500">
+                An administrator assigns subject teachers under
+                <span class="font-medium text-ink-700">Administration &rsaquo; Subject Teachers</span>.
+                Once that is done, your classes and mark sheets appear here.
+            </p>
         </div>
     {% else %}
-        <div class="grid gap-4">
-            {% for a in assignments %}
-            <a href="{{ path('tenant_result_entry_form', {id: a.id}) }}"
-               class="bg-white rounded-lg shadow p-4 hover:bg-blue-50 transition">
-                <div class="font-semibold text-lg">{{ a.subject.name }}</div>
-                <div class="text-sm text-gray-600">
-                    {{ a.classroom.name }} • {{ a.term.label ?? a.term.name }} • {{ a.term.session.name }}
-                </div>
-            </a>
+        <ul class="grid gap-3">
+            {% for a in current %}
+                <li>
+                    <a href="{{ path('tenant_result_entry_form', {id: a.id}) }}"
+                       class="flex min-h-[44px] items-center justify-between gap-3 rounded-lg border border-ink-200 bg-white p-4 shadow-card hover:border-accent-400">
+                        <span class="min-w-0 flex-1">
+                            <span class="block break-words text-base font-semibold text-ink-900">
+                                {{ a.subject ? a.subject.name : '—' }}
+                            </span>
+                            <span class="block break-words text-sm text-ink-500">
+                                {{ a.classroom ? a.classroom.name : '—' }}
+                            </span>
+                        </span>
+                        <span class="shrink-0 text-sm font-semibold text-accent-600">Open &rarr;</span>
+                    </a>
+                </li>
             {% endfor %}
-        </div>
+        </ul>
+    {% endif %}
+
+    {# ── Earlier terms: closed, kept for corrections ─────────────────── #}
+    {% if archivedCount > 0 %}
+        <details class="mt-8 rounded-lg border border-ink-200 bg-white shadow-card">
+            <summary class="flex min-h-[44px] cursor-pointer items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-ink-800">
+                <span>Earlier terms</span>
+                <span class="badge-neutral shrink-0">{{ archivedCount }} sheet{{ archivedCount == 1 ? '' : 's' }}</span>
+            </summary>
+
+            <div class="border-t border-ink-100 px-4 py-4">
+                <p class="mb-3 text-sm leading-relaxed text-ink-500">
+                    These terms are finished. A sheet that was submitted is read-only — it only
+                    opens again if a form teacher or HOD sends it back for correction.
+                </p>
+
+                {% for termName, rows in archived %}
+                    <h2 class="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-500">{{ termName }}</h2>
+                    <ul class="mb-4 divide-y divide-ink-100 border-b border-ink-100 last:mb-0 last:border-0">
+                        {% for a in rows %}
+                            <li>
+                                <a href="{{ path('tenant_result_entry_form', {id: a.id}) }}"
+                                   class="flex min-h-[44px] items-center justify-between gap-3 px-1 py-2 hover:bg-ink-50">
+                                    <span class="min-w-0 flex-1">
+                                        <span class="block break-words text-sm font-medium text-ink-800">
+                                            {{ a.subject ? a.subject.name : '—' }}
+                                        </span>
+                                        <span class="block break-words text-xs text-ink-500">
+                                            {{ a.classroom ? a.classroom.name : '—' }}
+                                        </span>
+                                    </span>
+                                    <span class="shrink-0 text-xs text-ink-400">View</span>
+                                </a>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% endfor %}
+            </div>
+        </details>
     {% endif %}
 </div>
 {% endblock %}

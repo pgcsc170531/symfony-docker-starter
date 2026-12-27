@@ -139,7 +139,36 @@ final class DashboardDataProvider
             'resultSubjects' => $resultSubjects,
             'resultApproved' => $resultApproved,
             'resultPercent' => $resultSubjects > 0 ? (int) round($resultApproved / $resultSubjects * 100) : null,
+            'resultTermName' => $term?->getName(),
+            'resultTermStart' => $term?->getStartDate()?->format('j M Y'),
+            'resultTermStarts' => $term?->getStartDate() !== null
+                && $term->getStartDate() > new \DateTimeImmutable('today'),
+            'resultMarksStarted' => $this->marksEntryStarted($term),
         ];
+    }
+
+    /**
+     * Is the school collecting marks for this term yet?
+     *
+     * A new term opens with every sheet unmarked, and that is not a backlog:
+     * nothing has been taught, so nothing is due. Entry becomes a task only once
+     * the term has begun AND at least one mark has been saved against it — so
+     * activating a term no longer greets every teacher with every sheet they
+     * hold. (An explicit "CA / Exam entry open" switch per term is the fuller
+     * answer; this is the version that needs no new column.)
+     */
+    private function marksEntryStarted(?Term $term): bool
+    {
+        if (!$term) {
+            return false;
+        }
+
+        $start = $term->getStartDate();
+        if ($start !== null && $start > new \DateTimeImmutable('today')) {
+            return false;
+        }
+
+        return $this->em->getRepository(ResultComponentScore::class)->findOneBy(['term' => $term]) !== null;
     }
 
     // ──────────────────────────────────────────────────────────────────
@@ -344,10 +373,15 @@ final class DashboardDataProvider
      */
     public function teacherWork(?Staff $staff, ?Term $term): array
     {
-        $empty = ['rows' => [], 'total' => 0, 'submitted' => 0, 'waiting' => 0, 'returned' => 0, 'approved' => 0];
+        $empty = ['rows' => [], 'total' => 0, 'submitted' => 0, 'waiting' => 0, 'returned' => 0, 'approved' => 0, 'entryOpen' => false];
         if (!$staff || !$term) {
             return $empty;
         }
+
+        // Marks nobody has started are not this teacher's task yet — see
+        // marksEntryStarted(). Until entry opens, an unmarked sheet is simply a
+        // sheet for a term that is not collecting marks.
+        $entryOpen = $this->marksEntryStarted($term);
 
         $assignments = $this->em->getRepository(SubjectTeacher::class)->findBy(
             ['staff' => $staff, 'term' => $term],
@@ -394,7 +428,7 @@ final class DashboardDataProvider
                 $counts['approved']++;
             } elseif ($status === 'submitted') {
                 $counts['submitted']++;
-            } else {
+            } elseif ($entryOpen) {
                 $counts['waiting']++;
             }
 
@@ -415,6 +449,7 @@ final class DashboardDataProvider
             'waiting' => $counts['waiting'],
             'returned' => $counts['returned'],
             'approved' => $counts['approved'],
+            'entryOpen' => $entryOpen,
         ];
     }
 
