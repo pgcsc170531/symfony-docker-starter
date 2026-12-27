@@ -1,5 +1,10 @@
 # Kokoro TTS — the narrator for tutorial videos. On demand, loopback only.
 #
+# ⚠️ LOCAL BUILDS ONLY — never started on the live server. The service sits
+# behind the `tts` profile, so a plain `docker compose up -d` (which is what the
+# deploy workflow runs) ignores it completely. It only starts when a build names
+# it: `docker compose -f compose.tts.yaml up -d kokoro-tts`.
+#
 # Kept in its own tracked compose file because `compose.yaml` is gitignored (it
 # holds the database credentials), and this service carries no secrets: a fresh
 # clone can narrate a video without any server config.
@@ -21,5 +26,7 @@ services:
     image: ghcr.io/remsky/kokoro-fastapi-cpu:latest
     container_name: kokoro-tts
     restart: "no"
+    profiles:
+      - tts          # never starts from a bare `docker compose up -d`
     ports:
       - "127.0.0.1:8880:8880"

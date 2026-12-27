@@ -256,9 +256,15 @@ the edit is a sort by name.
   restarting in clipped little bursts — the whole reason the first pass sounded
   chopped. The container is started for the batch and stopped straight after,
   so it holds no RAM when idle (see `.github/copilot-instructions.md`).
-- **Pacing:** start before the tap, cut on the result. Where the narration is
-  longer than the clip, the video **holds the last frame** (`tpad=stop_mode=clone`)
-  until the voice finishes — the video is allowed to get longer.
+- **Pacing:** the scene **opens on the action**. A screen recording is mostly one still
+  picture — the page is already there, the cursor travels, the tap lands, then it
+  is still again — so the dead lead is cut and the narration starts 0.4 s in. The
+  voice **never runs ahead of the picture**: if it did, the viewer would hear
+  *“tap the Fees tab”* while the screen was still showing the dashboard (or a
+  white loading screen). Where the narration is longer than the clip, the video
+  **holds the last frame** (`tpad=stop_mode=clone`) until the sentence finishes —
+  the video is allowed to get longer. Checked by `tools/tts/check-sync.js`, see
+  §7 Step 4b.
 - **Sound:** voice only; a bed at −24 dB if one is ever added. Each take is
   cleaned once — `silenceremove` squeezes the long TTS pauses between sentences
   down to 0.45 s, `highpass=f=90`, `loudnorm=I=-16:TP=-1.5:LRA=11` — so the
@@ -382,6 +388,70 @@ Runtime for a full pass: Kokoro batch ~2 min after the first pull, clean +
 compose ~3 min, webm ~15 min (the VP9 pass is the slow one;
 `-deadline realtime -cpu-used 4` keeps it bearable).
 
+### Step 4b — Sync: the voice must not get ahead of the screen
+
+A scene is recorded as a *file*, not as an *action*. The capture sits on the page
+for a while before it touches anything, and a fresh navigation opens on a white
+loading screen — so narration placed at a fixed offset from the top of the file
+talks about a tap seconds before the viewer sees it, and on a cold page it talks
+over the blank. That is what went wrong in the first voiced cut: the Family update
+scene (P-10) began with 2 s of white page and the *“is this your child?”* card
+only appeared afterwards, under narration that had already moved on.
+
+The fix is measured, not eyeballed. `tools/tts/clip-probe.js` reads two moments
+out of every clip:
+
+| Moment | How it is measured |
+|---|---|
+| `blankLeadEnd` | average luma per frame (`signalstats`); the loading screen is a flat near-white field (YAVG ≈ 235) and ends the first time luma drops below 228 |
+| `motionStart` / `motionEnd` | `freezedetect` — the first and last moment the picture actually changes |
+
+`build-voiceover.js` then places every scene the same way:
+
+1. **trim the dead lead** — the scene starts at `max(motionStart − 0.8 s, blankLeadEnd)`,
+   so it opens on the page (never on the loading screen) and the action lands about
+   0.8 s in;
+2. **keep the result** — the clip is cut 1 s after the last movement, then held;
+3. **place the voice** — narration starts **0.4 s** into the scene, i.e. just after
+   the picture is already moving, and the scene is stretched to fit the whole sentence;
+4. write `var/parent-video/timeline.json` — scene starts, action time, voice start
+   and length — so the placement can be **verified** afterwards.
+
+### The harness — `node tools/tts/check-sync.js`
+
+Run it after every build (exit code 1 on a failure, so it can guard a build). It
+re-probes the clips — it never trusts the numbers in `timeline.json` — and asserts:
+
+| Rule | Meaning |
+|---|---|
+| **timeline fresh** | the clips have not changed since the build |
+| **no blank opening** | `trimStart ≥ blankLeadEnd` — no white loading screen opens a scene |
+| **action early** | the first visible movement is in the first 1.2 s of the scene |
+| **voice not ahead** | the narration never starts more than 0.5 s before the picture moves |
+| **voice fits** | the narration ends inside its own scene |
+| **join is honest** | the finished mp4 is as long as the timeline adds up to |
+
+It also prints a **`moving`** column (the share of the scene where the picture is
+actually changing) and warns when a scene holds the picture for more than 8 s —
+that is the recording being far shorter than its narration, and the quiet way a
+tutorial turns into a slideshow. Fix that by recording the scene longer (hold on
+the result for the narration), not by moving the voice.
+
+```text
+scene   kept  action  voice  voiceLen  scene   hold  moving  verdict
+P-04     2.00    0.80   0.40     17.88  18.98  16.98     25%     PASS
+P-10     2.16    0.00   0.40     21.65  22.75  20.59     31%     PASS
+…
+PASS — every narration starts with the picture, never before it.
+```
+
+**Rules for future videos:** re-record rather than re-place. If the harness fails
+*voice not ahead* or *no blank opening*, the clip needs a re-record (let the page
+finish loading before the first action); never “fix” it by delaying the voice —
+the viewer then watches a silent screen. If it only warns about a long hold, the
+narration is longer than the recording: record the scene for the narration, or
+shorten the narration.
+
 ### Step 5 — Assemble
 
 Concatenate in scene-ID order → chapter files per §5 → 0.2 s crossfade → add the
@@ -390,6 +460,8 @@ title and end cards (tokens from the UI spec, not the retired letter-mark).
 ### Step 6 — QA before publishing
 
 - [ ] every scene appears once, in ID order
+- [ ] `node tools/tts/check-sync.js` passes — no scene opens on a blank screen and
+      no narration starts before the picture moves (see §7 Step 4b)
 - [ ] captions match the screen play word for word, readable with sound off
 - [ ] no debug toolbar, no other tab, no real name / phone / account beyond the
       demo family

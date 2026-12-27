@@ -2,14 +2,18 @@
 'use strict';
 
 /**
- * Build the parent-tutorial voice-over with Kokoro.
+ * Build the parent-tutorial voice-over with Kokoro — in sync with the picture.
  *
  *   1. read the narration  (docs/tutorials/parent/NARRATION.md)
  *   2. synthesise the batch through the local kokoro-tts container
  *      — one start / health-check / generate / stop cycle for the whole run
- *   3. clean each take (pause squeeze + high-pass + loudness)
- *   4. hold each recorded scene until its narration ends, and join the scenes
- *   5. write the mp4 + .srt + MANIFEST (and a VP9 .webm when asked)
+ *   3. probe every clip: how long the loading screen lasts, when the picture
+ *      first moves, when the last thing happens
+ *   4. trim the dead lead so the scene OPENS on the action, and start the
+ *      narration 0.4 s in — the voice never runs ahead of the screen
+ *   5. clean each take (pause squeeze + high-pass + loudness), hold the last
+ *      frame while the rest of the sentence plays, and join the scenes
+ *   6. write the mp4 + .srt + MANIFEST + the timeline check-sync.js verifies
  *
  * Usage
  * -----
@@ -20,17 +24,18 @@
  *
  * Env
  * ---
- *   DOCKER_BIN   docker CLI (default `docker`; on WSL the docker.exe path)
+ *   DOCKER_BIN   docker CLI (auto-detected; on WSL it finds docker.exe)
  *   FFMPEG_BIN   full ffmpeg with the concat demuxer (default: ffmpeg-static)
  *   KOKORO_VOICE default voice (af_heart)
  */
 
 const fs = require('fs');
 const path = require('path');
-const { spawnSync } = require('child_process');
 
 const kokoro = require('./kokoro-tts');
 const { cues, parseNarration, toSrt } = require('./narration');
+const { duration, run } = require('./ffmpeg');
+const { probeClip } = require('./clip-probe');
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 const OUT_DIR = process.env.VIDEO_DIR || path.join(REPO_ROOT, 'var/parent-video');
@@ -38,42 +43,13 @@ const VOICE_DIR = path.join(OUT_DIR, 'voice');
 const WORK_DIR = process.env.VOICE_WORK_DIR || '/tmp/edus-voice';
 const NARRATION = path.join(REPO_ROOT, 'docs/tutorials/parent/NARRATION.md');
 
-const LEAD_MS = 400;      // silence before the voice starts in a scene
-const TAIL_MS = 700;      // silence after it ends, minimum
+// ── Placement rules (check-sync.js enforces the same numbers) ──────────────
+const LEAD_MS = 400;      // narration starts this long after the scene opens
+const TAIL_MS = 700;      // silence after the voice ends, minimum
+const PRE_ROLL = 0.8;     // seconds of page shown before the first action
+const SETTLE = 1.0;       // seconds the result is shown before the hold
 const GAP = 0.45;         // longest pause kept inside a take (seconds)
 const MAX_CUE = 100;      // characters per subtitle cue
-
-/** Full ffmpeg — the Playwright-shipped one has no concat demuxer. */
-function ffmpegPath() {
-  if (process.env.FFMPEG_BIN) return process.env.FFMPEG_BIN;
-
-  const candidates = [
-    path.join(REPO_ROOT, 'node_modules/ffmpeg-static/ffmpeg'),
-    '/tmp/edus-pw/node_modules/ffmpeg-static/ffmpeg',
-  ];
-  for (const candidate of candidates) {
-    if (fs.existsSync(candidate)) return candidate;
-  }
-
-  return 'ffmpeg';
-}
-
-const FF = ffmpegPath();
-
-function duration(file) {
-  const result = spawnSync(FF, ['-hide_banner', '-i', file], { encoding: 'utf8' });
-  const match = (result.stderr || '').match(/Duration: (\d+):(\d+):(\d+\.\d+)/);
-  if (!match) throw new Error(`could not read the duration of ${file}`);
-
-  return Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
-}
-
-function run(args, what) {
-  const result = spawnSync(FF, args, { encoding: 'utf8' });
-  if (result.status !== 0) {
-    throw new Error(`ffmpeg failed (${what}):\n${(result.stderr || '').trim()}`);
-  }
-}
 
 /** Squeeze the long TTS pauses and level the voice into a clean 48 kHz wav. */
 function cleanTake(mp3, wav) {
@@ -101,6 +77,35 @@ function parseArgs(argv) {
   }
 
   return options;
+}
+
+/**
+ * Where the scene actually begins and ends inside the recording.
+ *
+ * The capture sits on a page for a while before it touches anything (and a
+ * fresh navigation shows a white loading screen first). Cutting that lead is
+ * what keeps the narration level with the picture: the scene opens on the page,
+ * the action lands ~PRE_ROLL later, and the result is held while the sentence
+ * finishes.
+ */
+function planScene(clip) {
+  const probe = probeClip(clip);
+
+  const latestStart = Math.max(0, probe.duration - 0.4);
+  const wantedStart = Math.max(probe.motionStart - PRE_ROLL, probe.blankLeadEnd);
+  const trimStart = Math.min(Math.max(0, wantedStart), latestStart);
+
+  const rawEnd = probe.moved ? probe.motionEnd + SETTLE : probe.duration;
+  const trimEnd = Math.min(probe.duration, Math.max(rawEnd, trimStart + 0.4));
+
+  return {
+    probe,
+    trimStart,
+    trimEnd,
+    clipLength: trimEnd - trimStart,
+    actionAt: Math.max(0, probe.motionStart - trimStart),
+    actionEndsAt: Math.max(0, Math.min(probe.motionEnd, trimEnd) - trimStart),
+  };
 }
 
 async function main() {
@@ -154,24 +159,30 @@ async function main() {
     }
   }
 
-  // ── 3. Compose each scene ────────────────────────────────────────────
-  console.log('3) composing each scene with its voice…');
+  // ── 3. Compose each scene, in sync ───────────────────────────────────
+  console.log('3) probing each clip, trimming the dead lead, placing the voice…');
   const listLines = [];
   const allCues = [];
   const rows = [];
+  const timeline = [];
   let cursor = 0;
 
   for (const clip of clips) {
     const id = sceneId(clip);
     const wav = path.join(VOICE_DIR, `${id}.wav`);
-    const clipSeconds = duration(path.join(OUT_DIR, clip));
-    const voiceSeconds = duration(wav);
-    const sceneSeconds = Math.max(clipSeconds, voiceSeconds + (LEAD_MS + TAIL_MS) / 1000);
-    const hold = Math.max(0, sceneSeconds - clipSeconds);
+    const plan = planScene(path.join(OUT_DIR, clip));
+    const voiceLength = duration(wav);
+
+    const sceneLength = Math.max(plan.clipLength, voiceLength + (LEAD_MS + TAIL_MS) / 1000);
+    const hold = Math.max(0, sceneLength - plan.clipLength);
     const outScene = path.join(WORK_DIR, `${id}.mp4`);
 
-    const videoFilter = hold > 0.001 ? `tpad=stop_mode=clone:stop_duration=${hold.toFixed(3)}` : 'null';
-    const audioFilter = `adelay=${LEAD_MS}:all=1,apad=whole_dur=${sceneSeconds.toFixed(3)}`;
+    const videoFilter = [
+      `trim=start=${plan.trimStart.toFixed(3)}:duration=${plan.clipLength.toFixed(3)}`,
+      'setpts=PTS-STARTPTS',
+      hold > 0.001 ? `tpad=stop_mode=clone:stop_duration=${hold.toFixed(3)}` : null,
+    ].filter(Boolean).join(',');
+    const audioFilter = `adelay=${LEAD_MS}:all=1,apad=whole_dur=${sceneLength.toFixed(3)}`;
 
     run([
       '-hide_banner', '-loglevel', 'error', '-y',
@@ -180,15 +191,48 @@ async function main() {
       '-map', '[v]', '-map', '[a]',
       '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-r', '25',
       '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-ac', '2',
-      '-t', sceneSeconds.toFixed(3), '-movflags', '+faststart', outScene,
+      '-t', sceneLength.toFixed(3), '-movflags', '+faststart', outScene,
     ], `scene ${id}`);
 
     listLines.push(`file '${outScene}'`);
-    allCues.push(...cues(narration[id], cursor + LEAD_MS / 1000, voiceSeconds, { maxChars: MAX_CUE }));
-    cursor += sceneSeconds;
-    rows.push({ id, clip: clipSeconds, voice: voiceSeconds, scene: sceneSeconds });
-    console.log(`  ${id}: clip ${clipSeconds.toFixed(2)} s, voice ${voiceSeconds.toFixed(2)} s → ${sceneSeconds.toFixed(2)} s`);
+    allCues.push(...cues(narration[id], cursor + LEAD_MS / 1000, voiceLength, { maxChars: MAX_CUE }));
+
+    rows.push({
+      id,
+      clip: plan.clipLength,
+      voice: voiceLength,
+      scene: sceneLength,
+      actionAt: plan.actionAt,
+      hold,
+    });
+    timeline.push({
+      id,
+      clip,
+      recorded: plan.probe,
+      trimStart: plan.trimStart,
+      trimEnd: plan.trimEnd,
+      clipLength: plan.clipLength,
+      actionAt: plan.actionAt,
+      actionEndsAt: plan.actionEndsAt,
+      voiceStart: LEAD_MS / 1000,
+      voiceLength,
+      sceneStart: cursor,
+      sceneLength,
+      hold,
+    });
+    cursor += sceneLength;
+
+    console.log(
+      `  ${id}: recorded ${plan.probe.duration.toFixed(2)} s → keep ${plan.trimStart.toFixed(2)}–${plan.trimEnd.toFixed(2)} s` +
+      ` · action at ${plan.actionAt.toFixed(2)} s · voice ${LEAD_MS / 1000}–${(LEAD_MS / 1000 + voiceLength).toFixed(2)} s` +
+      ` · scene ${sceneLength.toFixed(2)} s (hold ${hold.toFixed(2)} s)`
+    );
   }
+
+  fs.writeFileSync(
+    path.join(WORK_DIR, 'timeline.json'),
+    JSON.stringify({ lead: LEAD_MS / 1000, preRoll: PRE_ROLL, settle: SETTLE, scenes: timeline }, null, 2)
+  );
 
   if (options.scenes) {
     console.log('\npartial build (--scenes): skipping the join');
@@ -198,6 +242,9 @@ async function main() {
   // ── 4. Join + subtitles ──────────────────────────────────────────────
   console.log('4) concatenating + subtitles…');
   fs.writeFileSync(path.join(WORK_DIR, 'list.txt'), listLines.join('\n') + '\n');
+  fs.writeFileSync(path.join(OUT_DIR, 'timeline.json'), JSON.stringify(
+    { lead: LEAD_MS / 1000, preRoll: PRE_ROLL, settle: SETTLE, scenes: timeline }, null, 2
+  ) + '\n');
 
   const mp4 = path.join(OUT_DIR, 'parent-tutorial-complete.mp4');
   run([
@@ -227,6 +274,7 @@ async function main() {
     `| \`parent-tutorial-complete.mp4\` | H.264 + AAC, ${stamp} |`,
     '| `parent-tutorial-complete.webm` | VP9 + Opus copy of the same cut |',
     '| `parent-tutorial-complete.srt` | narration subtitles, one cue per sentence |',
+    '| `timeline.json` | where every scene, action and first word sits — verified by `check-sync.js` |',
     '| `voice/P-XX.mp3` / `.wav` | the Kokoro take and its cleaned version |',
     '',
     '**Voice:** local `kokoro-tts` service (Kokoro-FastAPI on 127.0.0.1:8880),',
@@ -235,11 +283,18 @@ async function main() {
     '`tools/tts/kokoro-tts.js`. The container is started for the batch and stopped',
     'straight after (`docker compose stop kokoro-tts`) — it holds no RAM when idle.',
     '',
+    '**Sync:** each clip is probed for its loading screen and its first movement; the',
+    `dead lead is trimmed so the scene opens on the action, and the narration starts`,
+    `${(LEAD_MS / 1000).toFixed(2)} s into the scene — never before the picture moves.`,
+    '`node tools/tts/check-sync.js` re-measures and fails the build on any scene where',
+    'the voice runs ahead of the screen.',
+    '',
     '## Scenes',
     '',
-    '| Scene | Clip | Voice | Scene length |',
-    '|---|---|---|---|',
-    ...rows.map((r) => `| ${r.id} | ${r.clip.toFixed(2)} s | ${r.voice.toFixed(2)} s | ${r.scene.toFixed(2)} s |`),
+    '| Scene | Kept | Action at | Voice at | Voice length | Scene | Hold |',
+    '|---|---|---|---|---|---|---|',
+    ...rows.map((r) => `| ${r.id} | ${r.clip.toFixed(2)} s | ${r.actionAt.toFixed(2)} s | ` +
+      `${(LEAD_MS / 1000).toFixed(2)} s | ${r.voice.toFixed(2)} s | ${r.scene.toFixed(2)} s | ${r.hold.toFixed(2)} s |`),
     '',
     `Total: **${stamp}** across ${rows.length} scenes.`,
     '',

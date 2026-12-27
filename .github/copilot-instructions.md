@@ -204,13 +204,27 @@ The PDF masthead uses the same wordmark — see `.github/skills/pdf-documents`.
   after a build.
 - **Stop with `docker compose stop kokoro-tts`, never `down`** — `down` throws the
   container away, and the next build pays a cold model load instead of a warm start.
+- **Kokoro is a laptop tool, never a server one.** The service sits behind the
+  `tts` profile in `compose.tts.yaml`, so no `docker compose up -d` (including the
+  deploy workflow's) can start it. Do not remove that profile, do not add the
+  service to a production compose file, and never run the build on the live server.
+- **The voice must not get ahead of the picture.** Narration starts 0.4 s into a
+  scene, after the dead lead has been trimmed so the scene opens on the action —
+  never on a white loading screen. `build-voiceover.js` does this from
+  `tools/tts/clip-probe.js`; **`node tools/tts/check-sync.js` must pass after every
+  build** (exit 1 = a scene where the voice leads the screen). Fix a failure by
+  re-recording the clip, never by delaying the voice. A *long hold* warning means
+  the recording is shorter than its narration — record longer or shorten the script.
+  Full rules: `docs/tutorials/parent/DESIGN.md` §7 Step 4b.
 
 | What | Where |
 |---|---|
 | Kokoro client (start / health / speak / stop / pronunciation pass) | `tools/tts/kokoro-tts.js` |
 | Voice-over build (narration → mp3 → scenes → mp4 + srt) | `tools/tts/build-voiceover.js` |
+| Sync harness — voice vs. picture, run after every build | `tools/tts/check-sync.js` |
+| Clip probe (blank lead, motion window) | `tools/tts/clip-probe.js` |
 | Narration text, one block per scene id | `docs/tutorials/parent/NARRATION.md` |
-| The compose service | `compose.tts.yaml` → `kokoro-tts` (tracked; `compose.yaml` is gitignored but declares the same service locally) |
+| The compose service | `compose.tts.yaml` → `kokoro-tts`, profile `tts` (tracked; `compose.yaml` is gitignored but declares the same service locally) |
 
 ## Where things are
 
