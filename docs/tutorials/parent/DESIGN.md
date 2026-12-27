@@ -249,10 +249,13 @@ the edit is a sort by name.
   the parent through *why* before *what*. The CAPTION line still ships as the
   `.srt` for sound-off viewing, so the caption and the voice say the same thing
   in different depths.
-- **Voice:** `en-NG-AbeoNeural` (Microsoft Edge neural TTS), male, rate `-6%`.
+- **Voice:** the local **Kokoro** service — `kokoro-tts` in `compose.tts.yaml`
+  (`ghcr.io/remsky/kokoro-fastapi-cpu`), `POST http://127.0.0.1:8880/v1/audio/speech`,
+  voice `af_heart`, speed 1.0. Never Microsoft Reader, Windows SAPI or edge-tts.
   One synthesis call **per scene**, so the delivery runs on instead of
   restarting in clipped little bursts — the whole reason the first pass sounded
-  chopped.
+  chopped. The container is started for the batch and stopped straight after,
+  so it holds no RAM when idle (see `.github/copilot-instructions.md`).
 - **Pacing:** start before the tap, cut on the result. Where the narration is
   longer than the clip, the video **holds the last frame** (`tpad=stop_mode=clone`)
   until the voice finishes — the video is allowed to get longer.
@@ -358,18 +361,26 @@ sentence boundaries — a sentence longer than 100 characters is cut at its midd
 clause break, punctuation intact — and timed in proportion to its length inside
 that scene's audio span.
 
-The voice track is built by `voiceover2.js`:
+The voice track is built by `tools/tts/build-voiceover.js`:
 
-1. `msedge-tts` synthesises each scene's narration once (`en-NG-AbeoNeural`,
-   rate `-6%`) into `var/parent-video/voice/P-XX.mp3`;
+1. `tools/tts/kokoro-tts.js` starts the `kokoro-tts` container, waits for
+   `/health` (HTTP 200), synthesises every scene in one batch into
+   `var/parent-video/voice/P-XX.mp3`, and **always** stops the container in a
+   `finally` (`docker compose stop kokoro-tts` — never `down`, so the next build
+   is a warm start). Text goes through the pronunciation pass
+   (`normalize()`): URLs → *gak primary dot edus dot ng*, `₦35,204,237` →
+   *thirty-five million … naira*, `HOD` → *H O D*, `22 Dec 2026` → *22 December
+   2026*, `P25/007` → *P twenty-five slash zero zero seven*. Subtitles keep the
+   original wording;
 2. each take is cleaned once into `voice/P-XX.wav` (pause squeeze + high-pass +
    loudness), then composed: the clip is held with `tpad=stop_mode=clone` until
    the voice ends, the audio gets `adelay 400 ms → apad`;
 3. the scenes are concatenated with `-c copy` into
    `parent-tutorial-complete.mp4`, then transcoded once to VP9/Opus `.webm`.
 
-Runtime for a full pass: TTS ~2 min, clean + compose ~3 min, webm ~15 min (the
-VP9 pass is the slow one; `-deadline realtime -cpu-used 4` keeps it bearable).
+Runtime for a full pass: Kokoro batch ~2 min after the first pull, clean +
+compose ~3 min, webm ~15 min (the VP9 pass is the slow one;
+`-deadline realtime -cpu-used 4` keeps it bearable).
 
 ### Step 5 — Assemble
 
@@ -409,7 +420,8 @@ date and the chapters re-recorded in the change log below.
 | Date | Change | By |
 |---|---|---|
 | 26 Dec 2026 | First version — DESIGN, PARENT-HANDBOOK, SCREEN-PLAY; demo group Gobarau Academy Katsina (four links); 37 scenes in 9 chapters | — |
-| 26 Dec 2026 | Recorded on **Primary** from `school_gakprimary.sql`; 29 scenes captured with a cursor overlay; `NARRATION.md` written and voiced (`en-NG-AbeoNeural`); `parent-tutorial-complete.mp4` 9:06 + `.webm` + `.srt` | — |
+| 26 Dec 2026 | Recorded on **Primary** from `school_gakprimary.sql`; 29 scenes captured with a cursor overlay; `NARRATION.md` written and voiced; `parent-tutorial-complete.mp4` 8:26 + `.webm` + `.srt` | — |
+| 27 Dec 2026 | Narration moved to the local **Kokoro** service (`kokoro-tts` in `compose.tts.yaml`, `tools/tts/kokoro-tts.js`, `tools/tts/build-voiceover.js`). edge-tts retired; the container runs on demand and is stopped after every build | — |
 
 ### Related documents
 

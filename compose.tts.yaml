@@ -1,0 +1,25 @@
+# Kokoro TTS — the narrator for tutorial videos. On demand, loopback only.
+#
+# Kept in its own tracked compose file because `compose.yaml` is gitignored (it
+# holds the database credentials), and this service carries no secrets: a fresh
+# clone can narrate a video without any server config.
+#
+#   docker compose -f compose.tts.yaml up -d kokoro-tts      # start
+#   curl http://127.0.0.1:8880/health                        # wait for 200
+#   docker compose -f compose.tts.yaml stop kokoro-tts       # stop (never `down`)
+#
+# tools/tts/kokoro-tts.js does all three for you. It starts the container,
+# waits for /health, generates the batch and always stops it again — so the
+# model holds zero RAM when idle, and the next build is a warm start because
+# `stop` keeps the container and its baked-in model.
+#
+# ⚠️ Never narrate with Microsoft Reader / Windows SAPI / edge-tts.
+#    See `.github/copilot-instructions.md`.
+
+services:
+  kokoro-tts:
+    image: ghcr.io/remsky/kokoro-fastapi-cpu:latest
+    container_name: kokoro-tts
+    restart: "no"
+    ports:
+      - "127.0.0.1:8880:8880"

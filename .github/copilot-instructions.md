@@ -166,6 +166,52 @@ The PDF masthead uses the same wordmark — see `.github/skills/pdf-documents`.
   changing behaviour (e.g. `docs/parent-application/DESIGN.md` has answered decision
   tables in §15 and a status table in §17).
 
+---
+
+## 🎙️ VIDEO NARRATION — Kokoro on demand, nothing else
+
+**The only voice this project uses is the local Kokoro-FastAPI container.**
+
+- **Never use Microsoft Reader, Windows SAPI, or `edge-tts` / `msedge-tts` for video
+  narration.** Not for a quick test, not as a fallback in a script, not in a helper
+  module — they are gone from this repo on purpose.
+- **Always** narrate through the `kokoro-tts` Docker Compose service
+  (`ghcr.io/remsky/kokoro-fastapi-cpu:latest`) at **`http://127.0.0.1:8880`**:
+  `POST /v1/audio/speech` with `{"model": "kokoro", "input": "…", "voice": "af_heart",
+  "response_format": "mp3", "speed": 1.0}`. Text goes through the pronunciation pass
+  in `tools/tts/kokoro-tts.js → normalize()` first (URLs, `₦` amounts, dates, acronyms,
+  admission numbers); **subtitles keep the original wording**.
+- **Always** run the lifecycle **start → health-check → batch generate → stop**, with
+  the stop inside **`try / finally`** so it happens on success, failure and Ctrl-C
+  alike:
+
+  ```js
+  const kokoro = require('./tools/tts/kokoro-tts');
+  kokoro.start();                     // docker compose up -d kokoro-tts
+  try {
+    await kokoro.waitForHealth();     // poll /health until HTTP 200
+    for (const job of jobs) await kokoro.speak(job.text, job.file);
+  } finally {
+    kokoro.stop();                    // docker compose stop kokoro-tts
+  }
+  ```
+
+  `kokoro.generateBatch(jobs)` already does exactly this — prefer it to hand-rolling
+  the cycle.
+- **Never leave `kokoro-tts` running** after a build, whether it succeeded or failed:
+  the whole point is that the model holds **zero RAM when idle** (`restart: "no"`,
+  loopback port only). Verify with `docker ps` / `node tools/tts/kokoro-tts.js status`
+  after a build.
+- **Stop with `docker compose stop kokoro-tts`, never `down`** — `down` throws the
+  container away, and the next build pays a cold model load instead of a warm start.
+
+| What | Where |
+|---|---|
+| Kokoro client (start / health / speak / stop / pronunciation pass) | `tools/tts/kokoro-tts.js` |
+| Voice-over build (narration → mp3 → scenes → mp4 + srt) | `tools/tts/build-voiceover.js` |
+| Narration text, one block per scene id | `docs/tutorials/parent/NARRATION.md` |
+| The compose service | `compose.tts.yaml` → `kokoro-tts` (tracked; `compose.yaml` is gitignored but declares the same service locally) |
+
 ## Where things are
 
 | Area | Location |
@@ -180,3 +226,5 @@ The PDF masthead uses the same wordmark — see `.github/skills/pdf-documents`.
 | **Design system** (tokens, shells, brand, states) | `docs/architecture/UI-SPEC.md` |
 | Design tokens — the single source of truth | `templates/_design_tokens.html.twig` |
 | Brand mark | `public/images/brand/edus-mark.svg` |
+| Video narration (Kokoro TTS, on demand) | `tools/tts/kokoro-tts.js` |
+| Voice-over build: narration → mp4 + srt | `tools/tts/build-voiceover.js` |

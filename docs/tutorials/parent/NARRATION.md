@@ -1,8 +1,12 @@
 # Parent tutorial — narration (voice-over script)
 
-**Voice:** `en-NG-AbeoNeural` — Nigerian English, male (Microsoft Edge neural TTS),
-read at about -6% rate so the delivery sounds unhurried.
-**Style:** a man talking you through it, not a machine reading captions. Each scene
+**Voice:** the local **Kokoro** service (`kokoro-tts` in `compose.yaml`, Kokoro-FastAPI
+on `127.0.0.1:8880`), default voice `af_heart`, speed 1.0 — the only narrator this
+project uses. Never Microsoft Reader, Windows SAPI or edge-tts. The text is read
+through the pronunciation pass in `tools/tts/kokoro-tts.js → normalize()` (URLs,
+`₦` amounts, dates, acronyms, admission numbers); the subtitles keep the wording on
+this page unchanged.
+**Style:** a person talking you through it, not a machine reading captions. Each scene
 opens with the idea, then the action, then what you will see. Second person, plain
 words, no jargon, and written to be **spoken**: contractions, commas and linking
 words, one connected thought per sentence, so the voice never drops into a flat list
