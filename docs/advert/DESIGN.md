@@ -82,18 +82,77 @@ Then the demo story (term, approvals) and the cast passwords, per §1.
 
 ---
 
-## 3. Recording
+## 3. Recording — two cuts, one play
 
-Same rig as the parent tutorial (`docs/tutorials/parent/DESIGN.md` §7): a wrapper
-page with the app in a 360 × 640 iframe scaled 3×, a visible cursor injected into
-the frame, `recordVideo` at 1080 × 1920, one clip per scene into `var/advert/`:
+The advert ships in two cuts from the same screen play and the same voice:
 
+| Cut | Recorder | Output | What it is |
+|---|---|---|---|
+| **desktop** (16:9) | `/tmp/edus-pw/record-advert-desktop.js` | `var/advert/desktop/`, 1920 × 1080 | the full desktop screen — the cut a proprietor watches on a laptop |
+| **mobile** (9:16) | `/tmp/edus-pw/record-advert.js` | `var/advert/mobile/`, 1080 × 1920 | the phone cut for social feeds |
+
+Both use the parent tutorial's rig (`docs/tutorials/parent/DESIGN.md` §7): a
+wrapper page holding the app in an iframe, a visible cursor injected into the
+frame, `recordVideo` at the target size, one clip per scene —
+`A-01-title.webm … A-21-end-card.webm` — with `process.argv[2]` taking a
+comma-separated scene list for re-recording a single scene.
+
+| | desktop wrapper | mobile wrapper |
+|---|---|---|
+| iframe CSS size | 1440 × 810 | 360 × 640 |
+| scale | 1.3333 | 3 |
+| background | `#F8FAFC` (light — no dark flash while zooming) | same |
+
+### Zoom on click
+
+A click **zooms and centres** on the point being touched, so the viewer reads the
+field the cursor is on without the picture sliding off an edge:
+
+```js
+window.__zoom = (cx, cy, scale) => {          // cx,cy = frame coordinates of the click
+  const s = BASE * scale;
+  let tx = innerWidth / 2 - cx * s, ty = innerHeight / 2 - cy * s;
+  // clamp so the wrapper never shows empty space at an edge
+  app.style.transform = `translate(${tx}px,${ty}px) scale(${s})`;
+};
+window.__unzoom = () => { app.style.transform = 'translate(0px,0px) scale(' + BASE + ')'; };
 ```
-A-01-title.webm … A-21-end-card.webm
+
+- `cursorClick` zooms to **1.4**, clicks, unzooms. `cursorTour` zooms to **1.25**
+  on the first stop of a guided screen.
+- Transform origin is the wrapper's centre and the translation is clamped, which
+  is why the left edge is never cropped. 1.75 / 1.55 were tried first and cut
+  too much of the sidebar away.
+- `moveCursorTo` re-injects the cursor at the start of every move — a navigation
+  inside the iframe wipes `window.__cursor` and the cursor silently vanished.
+
+Each scene logs in as the cast member whose screen it shows (the recorder keeps
+one session per role).
+
+---
+
+## 3b. Building a cut
+
+```bash
+# desktop
+VIDEO_DIR=$PWD/var/advert/desktop VIDEO_PREFIX=advert \
+NARRATION_FILE=$PWD/docs/advert/NARRATION.md \
+VOICE_WORK_DIR=/tmp/edus-voice-ad-desk node tools/tts/build-voiceover.js
+
+# mobile — same command, mobile dir
+VIDEO_DIR=$PWD/var/advert/mobile VIDEO_PREFIX=advert \
+NARRATION_FILE=$PWD/docs/advert/NARRATION.md \
+VOICE_WORK_DIR=/tmp/edus-voice-ad-mob node tools/tts/build-voiceover.js
 ```
 
-Each scene logs in as the cast member whose screen it shows (the capture script
-keeps one session per role).
+⚠️ **A scene's picture must be held with `tpad`, and the trim must use input
+seeking.** `trim`/`-t` on the *filter* chain emits no padding frames, so a scene
+whose recording is shorter than its narration froze instead of holding (one
+scene came out 85 frames / 3.4 s against 12.25 s of audio). `build-voiceover.js`
+now passes `-ss`/`-t` **before** `-i` and keeps only `tpad=stop_mode=clone` in
+the filter graph. If hold frames go missing again, `check-sync.js` reports the
+scene as short and the frame count (`-map 0:v:0 -f null -`) no longer matches
+duration × 25.
 
 ---
 
@@ -103,18 +162,23 @@ The voice is the local **Kokoro** service — the only narrator this project use
 (see `.github/copilot-instructions.md`):
 
 ```bash
-VIDEO_DIR=var/advert VIDEO_PREFIX=advert \
-NARRATION_FILE=docs/advert/NARRATION.md \
-  node tools/tts/build-voiceover.js --webm
-
-VIDEO_DIR=var/advert VIDEO_PREFIX=advert node tools/tts/check-sync.js
+# verify a finished cut (exit 1 = the voice runs ahead of the picture)
+VIDEO_DIR=$PWD/var/advert/desktop VIDEO_PREFIX=advert node tools/tts/check-sync.js
+VIDEO_DIR=$PWD/var/advert/mobile  VIDEO_PREFIX=advert node tools/tts/check-sync.js
 ```
+
+Both cuts share the voice — the narration is identical, only the wrapper differs.
+Add `--webm` to the build for a VP9/Opus web copy (slow, ~10 min per cut).
 
 `build-voiceover.js` synthesises every scene in one batch, trims the dead lead
 so each scene opens on the action, starts the voice 0.4 s in, holds the last
 frame while the sentence finishes, and writes `timeline.json`. `check-sync.js`
 re-measures the clips and **fails** if the voice runs ahead of the picture, a
 scene opens on a blank screen, or the join is shorter than the timeline.
+
+A *long hold* warning is not a failure: it means the recording is shorter than
+its narration and the last frame is frozen to cover it. Fix it by recording the
+scene longer or shortening the sentence.
 
 ---
 

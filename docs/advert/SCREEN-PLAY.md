@@ -4,7 +4,10 @@ One scene per screen. `A-##` ids match [`NARRATION.md`](NARRATION.md) and the
 clip names in `var/advert/` (`A-01-title.webm`, …).
 
 **Tenant:** `http://beacon.localhost:8082` (Beacon Model Academy, fictional)
-**Format:** 1080 × 1920 portrait, 360 CSS px viewport, 25 fps, visible cursor.
+**Format:** two cuts of the same play — **desktop** 1920 × 1080 (1440 × 810
+viewport, scale 1.3333) and **mobile** 1080 × 1920 (360 CSS px viewport, scale
+3), 25 fps, visible cursor, **zoom-and-centre on every click** (1.4 on a click,
+1.25 on a guided screen). See [`DESIGN.md`](DESIGN.md) §3.
 **Cast:** proprietor `proprietor@beaconmodel.ng` · teacher `teacher@beaconmodel.ng`
 · form teacher `ahmed.adeyemi@beaconmodel.ng` · parent `08031000002` — password
 `12345678` for all.

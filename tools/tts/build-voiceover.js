@@ -179,17 +179,20 @@ async function main() {
     const hold = Math.max(0, sceneLength - plan.clipLength);
     const outScene = path.join(WORK_DIR, `${id}.mp4`);
 
-    const videoFilter = [
-      `trim=start=${plan.trimStart.toFixed(3)}:duration=${plan.clipLength.toFixed(3)}`,
-      'setpts=PTS-STARTPTS',
-      hold > 0.001 ? `tpad=stop_mode=clone:stop_duration=${hold.toFixed(3)}` : null,
-    ].filter(Boolean).join(',');
+    // The clip is cut with INPUT seeking, not with the `trim` filter: `tpad`
+    // placed after `trim` in this ffmpeg build emits no padding frames, so the
+    // held picture never became real video — the audio carried it and players
+    // stopped on the last frame. -ss/-t on the input gives tpad the frames.
+    const videoFilter = hold > 0.001
+      ? `tpad=stop_mode=clone:stop_duration=${hold.toFixed(3)}`
+      : 'null';
     const audioFilter = `adelay=${LEAD_MS}:all=1,apad=whole_dur=${sceneLength.toFixed(3)}`;
 
     run([
       '-hide_banner', '-loglevel', 'error', '-y',
+      '-ss', plan.trimStart.toFixed(3), '-t', plan.clipLength.toFixed(3),
       '-i', path.join(OUT_DIR, clip), '-i', wav,
-      '-filter_complex', `[0:v]${videoFilter}[v];[1:a]${audioFilter}[a]`,
+      '-filter_complex', `[0:v]${videoFilter},setpts=PTS-STARTPTS[v];[1:a]${audioFilter}[a]`,
       '-map', '[v]', '-map', '[a]',
       '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-r', '25',
       '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-ac', '2',
