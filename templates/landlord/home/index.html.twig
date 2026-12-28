@@ -78,6 +78,7 @@
 {% block meta_description %}Edus runs the whole school: admissions, term rollover and returning-pupil billing, online payments, a daily income statement, results and report cards, staff records, the store and the parent portal — built for Nigerian private schools.{% endblock %}
 
 {% block structured_data %}
+{% set edus_video_id = 'AIxPyfdwkWc' %}
 <script type="application/ld+json">
 {
     "@context": "https://schema.org",
@@ -95,9 +96,27 @@
     }
 }
 </script>
+<script type="application/ld+json">
+{
+    "@context": "https://schema.org",
+    "@type": "VideoObject",
+    "name": "Edus: the school operating system — 762 pupils, 19 classes, one screen",
+    "description": "A 4-minute walkthrough of a school running on Edus — pupils, fees, receipts, results and the parent portal.",
+    "thumbnailUrl": ["{{ absolute_url(asset('images/brand/advert-thumbnail.png')) }}"],
+    "uploadDate": "2026-12-28",
+    "duration": "PT4M24S",
+    "embedUrl": "https://www.youtube-nocookie.com/embed/{{ edus_video_id }}",
+    "contentUrl": "https://youtu.be/{{ edus_video_id }}",
+    "publisher": {
+        "@type": "Organization",
+        "name": "Mu'ammil Web Services Limited"
+    }
+}
+</script>
 {% endblock %}
 
 {% block body %}
+{% set edus_video_id = 'AIxPyfdwkWc' %}
 <style>
     /* Carousel arrows reveal only while the pointer is over the screenshot.
        Touch screens never hover, so there the arrows stay visible. */
@@ -163,7 +182,7 @@
                     actually work: <strong class="text-white">one school, one database, no shared records.</strong>
                 </p>
 
-                <div class="mt-8 flex flex-col sm:flex-row gap-3">
+                <div class="mt-8 flex flex-col sm:flex-row sm:flex-wrap gap-3">
                     <a href="https://wa.me/2348032714999?text=Hello!%20I%20am%20a%20school%20proprietor%20interested%20in%20trying%20EDUS%20for%20a%20full%20term."
                        target="_blank" rel="noopener noreferrer"
                        class="inline-flex items-center justify-center px-8 py-4 rounded-xl text-base font-semibold text-white bg-blue-600 hover:bg-blue-500 shadow-xl shadow-blue-900/40 transition">
@@ -173,6 +192,10 @@
                             class="inline-flex items-center justify-center px-8 py-4 rounded-xl text-base font-semibold text-white bg-white/10 ring-1 ring-white/25 hover:bg-white/20 transition">
                         ▶ View Live Demo
                     </button>
+                    <a href="#tour-video"
+                       class="inline-flex min-h-[44px] items-center justify-center gap-2 px-6 py-4 rounded-xl text-base font-semibold text-blue-200 hover:text-white transition">
+                        <span aria-hidden="true">▶</span> Watch the 4-minute tour
+                    </a>
                     <a href="{{ path('app_features') }}"
                        class="inline-flex items-center justify-center px-6 py-4 rounded-xl text-base font-semibold text-blue-200 hover:text-white transition">
                         All features →
@@ -235,6 +258,49 @@
                 {% endfor %}
             </div>
         {% endfor %}
+    </div>
+</div>
+
+{# --- 2b. WATCH THE TOUR — the YouTube advert, click to play --- #}
+{# The poster is a local image and the YouTube iframe is only built when the
+   visitor presses play: no third-party script runs on page load, and a phone
+   on a slow connection fetches one 200 KB PNG instead of the player. Without
+   JS the link simply opens the video on YouTube. #}
+<div id="tour-video" class="bg-ink-900 py-16 sm:py-20 scroll-mt-24">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="max-w-2xl reveal">
+            <p class="text-sm font-semibold uppercase tracking-wide text-accent-400">The 4-minute tour</p>
+            <h2 class="mt-2 text-3xl sm:text-4xl font-extrabold text-white">Watch a whole school run on Edus</h2>
+            <p class="mt-4 text-lg text-ink-300">
+                One school, 762 pupils, 19 classes — from the first upload to the report card in a parent's
+                hand. Play it here, or
+                <a href="https://youtu.be/{{ edus_video_id }}"
+                   target="_blank" rel="noopener noreferrer"
+                   class="inline-flex min-h-[44px] items-center font-semibold text-accent-300 underline decoration-accent-500 hover:text-white">open it on YouTube</a>.
+            </p>
+        </div>
+
+        <div class="mt-8 reveal">
+            <div class="relative overflow-hidden rounded-2xl bg-ink-800 ring-1 ring-white/15 shadow-2xl"
+                 data-yt-facade data-yt-id="{{ edus_video_id }}">
+                <div class="relative aspect-video">
+                    <a href="https://youtu.be/{{ edus_video_id }}" target="_blank" rel="noopener noreferrer"
+                       data-yt-play class="group absolute inset-0 block">
+                        <img src="{{ asset('images/brand/advert-thumbnail.png') }}"
+                             alt="Edus in four minutes — one school, one screen: the proprietor dashboard"
+                             width="1280" height="720" loading="lazy" decoding="async"
+                             class="h-full w-full object-cover">
+                        <span class="absolute inset-0 grid place-items-center bg-ink-900/30 transition group-hover:bg-ink-900/10">
+                            <span class="inline-flex min-h-[52px] items-center gap-3 rounded-full bg-white px-6 py-3 text-base font-semibold text-ink-900 shadow-2xl">
+                                <span aria-hidden="true" class="text-xl leading-none">▶</span> Play the 4-minute tour
+                            </span>
+                        </span>
+                        <span class="sr-only">Edus in four minutes — plays on YouTube</span>
+                    </a>
+                </div>
+            </div>
+            <p class="mt-3 text-sm text-ink-400">4 min 24 s · chapters for every screen · on YouTube</p>
+        </div>
     </div>
 </div>
 
@@ -1023,6 +1089,31 @@
     } else {
         setupSliders();
     }
+})();
+</script>
+
+{# ── Click-to-play YouTube facade ──────────────────────────────────────
+   Nothing from youtube.com loads until the visitor presses play. When
+   they do, the anchor is swapped for the nocookie player, so the poster
+   stays (and the plain link works) if the script never runs. #}
+<script>
+(function () {
+    document.querySelectorAll('[data-yt-facade]').forEach(function (box) {
+        var link = box.querySelector('[data-yt-play]');
+        var id = box.getAttribute('data-yt-id');
+        if (!link || !id) { return; }
+        link.addEventListener('click', function (event) {
+            event.preventDefault();
+            var frame = document.createElement('iframe');
+            frame.src = 'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1&rel=0';
+            frame.title = 'Edus — the school operating system, in four minutes';
+            frame.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+            frame.allowFullscreen = true;
+            frame.setAttribute('loading', 'lazy');
+            frame.className = 'absolute inset-0 h-full w-full';
+            link.replaceWith(frame);
+        });
+    });
 })();
 </script>
 
