@@ -269,6 +269,15 @@
                    above (landlord → school → Payments). #}
                 <div class="md:col-span-2">
                     <div class="rounded-lg border border-ink-200 bg-ink-50 p-3 sm:p-4">
+                        {% if operatorOnlinePaymentAllowed is defined and not operatorOnlinePaymentAllowed %}
+                            <div class="mb-3 rounded-lg border border-pending/40 bg-pending/5 p-3" role="status">
+                                <p class="text-xs font-bold text-pending">Edus has switched online payment off for this school</p>
+                                <p class="mt-1 text-xs leading-relaxed text-ink-700">
+                                    Your own setting below is kept, but parents cannot pay online until Edus turns it back on.
+                                    Bank transfer with proof of payment keeps working.
+                                </p>
+                            </div>
+                        {% endif %}
                         <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                             <div class="min-w-0 flex-1">
                                 <p class="text-sm font-bold text-ink-800">Online payment</p>

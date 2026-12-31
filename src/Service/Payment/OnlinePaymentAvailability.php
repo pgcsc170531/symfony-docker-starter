@@ -11,13 +11,17 @@ use App\Service\Payments\PlatformPaymentSwitch;
  *
  * Every one of these must hold before a "Pay online" button is drawn:
  *
- *   1. the platform operator has not switched online collection off;
- *   2. the school has switched online payment on (`payment_method` = online or both);
- *   3. a real gateway key is configured — the simulator does not count;
- *   4. a real provider has somewhere for the money to land (the subaccount).
+ *   1. the platform operator has not switched online collection off everywhere;
+ *   2. the operator has not switched online collection off for THIS school;
+ *   3. the school has switched online payment on (`payment_method` = online or both);
+ *   4. a real gateway key is configured — the simulator does not count;
+ *   5. a real provider has somewhere for the money to land (the subaccount).
  *
  * `blockers()` names whichever of those is missing, so a school that switched
  * online payment on and still sees no button is told why instead of guessing.
+ * A school can therefore be refused online payment by Edus without losing its
+ * own setting — `payment_method` is preserved and returns when the operator
+ * switches the school back on.
  *
  * This lived as two private methods in two controllers, which is how a button and
  * an endpoint end up disagreeing about whether a payment is possible. One class,
@@ -68,6 +72,13 @@ final class OnlinePaymentAvailability
             ];
         }
 
+        if (!$school->isOnlinePaymentAllowed()) {
+            $blockers[] = [
+                'code' => 'operator_off',
+                'message' => 'Edus has switched online payment off for this school. Contact Edus to turn it back on.',
+            ];
+        }
+
         if (!$school->acceptsOnlinePayment()) {
             $blockers[] = [
                 'code' => 'school_off',
@@ -107,12 +118,21 @@ final class OnlinePaymentAvailability
     {
         $codes = array_column($this->blockers($school), 'code');
 
-        if ($codes === [] || $codes === ['school_off'] || $codes === ['no_school']) {
+        // `school_off` alone means the school simply does not offer online
+        // payment — nothing to explain. An operator block only matters to a
+        // parent when the school itself has switched online payment on.
+        $meaningful = array_values(array_diff($codes, ['school_off', 'no_school']));
+
+        if ($meaningful === []) {
             return null;
         }
 
         if (in_array('platform_off', $codes, true)) {
             return 'Online payment is paused at the moment. Please pay at the school office and the bursar will record it.';
+        }
+
+        if (in_array('operator_off', $codes, true)) {
+            return 'Online payment is not available for this school right now. Please pay at the school office and the bursar will record it.';
         }
 
         return 'Online payment has been switched on for this school but is not ready yet. Please pay at the school office for now.';

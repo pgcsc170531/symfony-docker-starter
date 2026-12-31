@@ -350,6 +350,23 @@ class School
     private ?string $paymentMethod = self::PAYMENT_BOTH;
 
     /**
+     * The operator's (landlord's) per-school switch for online payment.
+     *
+     * Deliberately separate from `payment_method`, which is the school's OWN
+     * choice. A school that opened online payment keeps its setting when Edus
+     * switches it off here; it simply cannot be offered again until Edus turns
+     * this back on. Off means no "Pay online" button anywhere for this school —
+     * school fees and the admission form fee alike — while bank transfer with
+     * proof of payment keeps working.
+     *
+     * Written only by the landlord screen (`SchoolSubaccountService`), which also
+     * deactivates the school's Paystack subaccount so money cannot be routed
+     * there by a stale checkout link.
+     */
+    #[ORM\Column(name: 'online_payment_allowed', options: ['default' => true])]
+    private ?bool $onlinePaymentAllowed = true;
+
+    /**
      * Does the parent pay the online payment charge on top of the fee?
      *
      * ON (default): the parent pays a **flat ₦750** on every online school-fees
@@ -450,6 +467,19 @@ class School
     public function acceptsOfflinePayment(): bool
     {
         return in_array($this->paymentMethod, [self::PAYMENT_OFFLINE, self::PAYMENT_BOTH], true);
+    }
+
+    /** The operator's per-school switch — independent of the school's own choice. */
+    public function isOnlinePaymentAllowed(): bool
+    {
+        return (bool) ($this->onlinePaymentAllowed ?? true);
+    }
+
+    public function setOnlinePaymentAllowed(bool $allowed): static
+    {
+        $this->onlinePaymentAllowed = $allowed;
+
+        return $this;
     }
 
     /** Read by PaymentChargePolicy — the parent pays the capped online charge. */

@@ -291,9 +291,56 @@ class SchoolController extends AbstractController
         );
 
         if ($result['ok']) {
-            $this->addFlash('success', sprintf('Subaccount %s is set — parents at %s can now pay online.', $result['code'], $school->getName()));
+            $this->addFlash('success', ($result['online_payment_allowed'] ?? true)
+                ? sprintf('Subaccount %s is set — parents at %s can now pay online.', $result['code'], $school->getName())
+                : sprintf('Subaccount %s is set, but online payment is switched off for %s, so it was left inactive at Paystack.', $result['code'], $school->getName()));
         } else {
             $this->addFlash('error', (string) $result['message']);
+        }
+
+        return $this->redirectToRoute('landlord_school_edit', ['id' => $school->getId()]);
+    }
+
+    /**
+     * The operator's per-school online-payment switch.
+     *
+     * Off means no parent can pay this school online (school fees or admission
+     * form fee) and the school's Paystack subaccount is deactivated; bank
+     * transfer with proof of payment keeps working. On restores whatever the
+     * school itself had chosen — its own setting is never overwritten here.
+     */
+    #[Route('/{id}/online-payment', name: 'landlord_school_online_payment', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function onlinePayment(
+        School $school,
+        Request $request,
+        SchoolSubaccountService $subaccounts,
+    ): Response {
+        if (!$this->isCsrfTokenValid('online_payment_' . $school->getId(), (string) $request->request->get('_token'))) {
+            $this->addFlash('error', 'That confirmation expired. Try again.');
+
+            return $this->redirectToRoute('landlord_school_edit', ['id' => $school->getId()]);
+        }
+
+        $enable = $request->request->getBoolean('enabled');
+        $result = $subaccounts->setOnlinePaymentAllowed($school, $enable);
+
+        if (!$result['ok']) {
+            $this->addFlash('error', (string) ($result['message'] ?? 'Online payment could not be updated.'));
+
+            return $this->redirectToRoute('landlord_school_edit', ['id' => $school->getId()]);
+        }
+
+        if ($enable) {
+            $this->addFlash('success', sprintf('Online payment is switched back on for %s.', $school->getName()));
+        } else {
+            $this->addFlash('warning', sprintf('Online payment is switched off for %s. Parents can still pay by bank transfer with proof.', $school->getName()));
+        }
+
+        if (($result['paystack'] ?? null) === false) {
+            $this->addFlash('warning', sprintf(
+                'Paystack did not confirm the subaccount change%s — press the switch again to retry.',
+                !empty($result['message']) ? ': ' . $result['message'] : '.'
+            ));
         }
 
         return $this->redirectToRoute('landlord_school_edit', ['id' => $school->getId()]);

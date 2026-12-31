@@ -233,6 +233,10 @@ class ParentApplicationController extends AbstractController
             'school' => $school,
             'events' => $application->getEvents()->toArray(),
             'onlinePaymentAvailable' => $this->onlinePayments->isAvailable($school),
+            // Edus switching online payment off for a school must not close the
+            // transfer + proof route: a school that had chosen online-only still
+            // needs its parent to be able to pay at the bank.
+            'onlinePaymentBlocked' => $school !== null && !$school->isOnlinePaymentAllowed(),
             'feeProcessing' => $feeProcessing,
             'feeTotal' => $fee + $feeProcessing,
             'feeGatesPassed' => $application->hasPassedFeeGate(),

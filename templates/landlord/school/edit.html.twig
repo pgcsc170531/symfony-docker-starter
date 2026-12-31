@@ -104,6 +104,49 @@
         </div>
 
         <div class="space-y-4 p-4">
+            {# Operator switch: the school's own setting is never overwritten while
+               online payment is switched off here. Off blocks every online path for
+               this school (fees + admission form fee) and deactivates the Paystack
+               subaccount below, so no money can be routed there by a stale link. #}
+            <div class="rounded-lg border {{ payments.online_payment_allowed ? 'border-paid/30 bg-paid/5' : 'border-failed/40 bg-failed/5' }} p-3">
+                <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div class="min-w-0 flex-1">
+                        <p class="text-xs font-bold uppercase tracking-wide {{ payments.online_payment_allowed ? 'text-paid' : 'text-failed' }}">
+                            Online payment is {{ payments.online_payment_allowed ? 'ON' : 'OFF' }} for this school
+                        </p>
+                        <p class="mt-1 text-xs leading-relaxed text-ink-700">
+                            {% if payments.online_payment_allowed %}
+                                Parents see “Pay online” on unpaid bills and on the admission form fee while the school
+                                has it switched on. Turning it off hides every online button and deactivates the Paystack
+                                subaccount below.
+                            {% else %}
+                                No parent can pay this school online — school fees or admission form fee. Bank transfer
+                                with proof of payment keeps working. The school's own setting is kept and returns when
+                                you switch this back on.
+                            {% endif %}
+                        </p>
+                    </div>
+                    <form method="post" action="{{ path('landlord_school_online_payment', {id: school.id}) }}" class="shrink-0">
+                        <input type="hidden" name="_token" value="{{ csrf_token('online_payment_' ~ school.id) }}">
+                        <input type="hidden" name="enabled" value="{{ payments.online_payment_allowed ? '0' : '1' }}">
+                        <button type="submit"
+                                class="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg px-4 text-sm font-semibold sm:w-auto {{ payments.online_payment_allowed ? 'border border-failed bg-white text-failed hover:bg-failed/5' : 'bg-paid text-white hover:bg-paid/90' }}">
+                            {{ payments.online_payment_allowed ? 'Deactivate online payment' : 'Reactivate online payment' }}
+                        </button>
+                    </form>
+                </div>
+                {% if payments.online_payment_allowed and payments.paystack_active is same as(false) %}
+                    <p class="mt-2 text-xs font-semibold text-pending">
+                        Paystack reports this subaccount as inactive — online payments would be refused there.
+                        Toggle the switch off and on again to re-sync Paystack.
+                    </p>
+                {% elseif not payments.online_payment_allowed and payments.paystack_active %}
+                    <p class="mt-2 text-xs font-semibold text-pending">
+                        Paystack has not confirmed the deactivation yet — toggle the switch again to retry.
+                    </p>
+                {% endif %}
+            </div>
+
             {% if payments.code and payments.paystack_found is same as(false) %}
                 {# A code that exists only in the other Paystack mode. Test and live
                    are separate worlds: a test ACCT_ is invisible to live, and a
@@ -121,7 +164,13 @@
                 <div class="rounded-lg border border-paid/30 bg-paid/5 p-3">
                     <p class="text-xs font-semibold uppercase tracking-wide text-paid">Subaccount set</p>
                     <p class="mt-1 font-mono text-sm text-ink-900">{{ payments.code }}</p>
-                    <p class="mt-1 text-xs text-ink-600">Parents at this school can pay online.</p>
+                    <p class="mt-1 text-xs text-ink-600">
+                        {% if payments.online_payment_allowed %}
+                            Parents at this school can pay online.
+                        {% else %}
+                            The subaccount exists, but online payment is switched off for this school.
+                        {% endif %}
+                    </p>
                 </div>
             {% else %}
                 <div class="rounded-lg border border-pending/40 bg-pending/5 p-3">

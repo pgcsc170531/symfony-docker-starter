@@ -146,10 +146,13 @@
                     {% include 'tenant/parent/_channel_note.html.twig' %}
                 {% endif %}
 
-                {% if school and school.acceptsOfflinePayment %}
+                {% if school and (school.acceptsOfflinePayment or onlinePaymentBlocked|default(false)) %}
                     <div class="{{ onlinePaymentAvailable ? 'mt-5 border-t border-amber-200 pt-5' : 'mt-2' }}">
                         {% if onlinePaymentAvailable %}
                             <p class="text-sm font-semibold text-amber-900">Or transfer instead</p>
+                        {% elseif onlinePaymentBlocked|default(false) and not school.acceptsOfflinePayment %}
+                            <p class="text-sm font-semibold text-amber-900">Transfer to the school account</p>
+                            <p class="mt-1 text-xs text-amber-800">Online payment is not available for this school right now.</p>
                         {% endif %}
                         <p class="text-sm text-amber-800 mt-1">
                             {% if application.reference %}

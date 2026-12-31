@@ -24,7 +24,7 @@
 |---|---|
 | Can a parent pay **school fees** online today? | **Yes.** Paystack hosted checkout, split to the school's subaccount, receipt emailed, webhook-backed. |
 | Can a parent pay the **application fee** online today? | **Yes.** Paystack hosted checkout, tagged `purpose = application_fee`; the fee lands in the ledger and the application enters the queue by itself. The offline proof path still works. |
-| Is there a switch to turn online payment off? | **Two.** The operator has a platform-wide kill switch; each school chooses `offline` / `online` / `both` for itself. |
+| Is there a switch to turn online payment off? | **Three.** The operator has a platform-wide kill switch **and a per-school switch**; each school chooses `offline` / `online` / `both` for itself. |
 | Should the parent pay **before** or **after** admission? | Both, but they are two different ledgers (§3.4). The **form fee is paid before the form is filled** (§3.8); term fees gate *the student* after enrolment. |
 | Should an unpaid parent be saved at all? | **Yes — but as a prospect that the school never sees as work.** Deleting the record costs more than it saves (§3.5). |
 
@@ -32,17 +32,19 @@
 
 ## 1. What online payment can do today (traced from the code)
 
-### 1.1 Two switches and one credential
+### 1.1 Three switches and one credential
 
 | Layer | Where | Stored as | Default |
 |---|---|---|---|
-| **Platform** (operator) | `/admin/settings` → "Online payments" | landlord `GlobalSetting` key `online_payments_enabled` | `missing row` = **enabled** |
+| **Platform** (operator, every school) | `/admin/settings` → "Online payments" | landlord `GlobalSetting` key `online_payments_enabled` | `missing row` = **enabled** |
+| **Operator** (operator, ONE school) | Landlord → School → Edit → **Payments** → "Online payment is ON/OFF for this school" | `school_settings.online_payment_allowed` + Paystack subaccount `active` | column default = **allowed** |
 | **School** (owner) | Settings → General → "School fees collection" (also in the website settings) | `school_settings.payment_method` = `offline` \| `online` \| `both` | DB `offline`, PHP property `both` ⚠️ see below |
 | **Credential** | `.env.local` → `PAYSTACK_SECRET_KEY` | `%paystack_secret_key%` | absent → simulator |
 | **Destination** | `school_settings.paystack_subaccount_code` | `ACCT_xxxx` | absent → real Paystack refused |
 
 Classes: `App\Service\Payments\PlatformPaymentSwitch`,
-`App\Entity\Tenant\School::acceptsOnlinePayment()`, `App\Service\Payment\GatewayFactory`.
+`App\Entity\Tenant\School::acceptsOnlinePayment()` / `isOnlinePaymentAllowed()`,
+`App\Service\Payment\SchoolSubaccountService`, `App\Service\Payment\GatewayFactory`.
 
 > ⚠️ **Finding — the school default disagrees with itself.** The column says
 > `options: ['default' => 'offline']` but the PHP property initialises to
@@ -56,6 +58,7 @@ The effective rule, evaluated in three places (`OnlinePaymentController::onlineP
 
 ```text
 online is offered  ⇔  platform switch ON
+                    AND operator allows this school (online_payment_allowed = 1)
                     AND school.paymentMethod ∈ {online, both}
                     AND gateway configured
                     AND (paystack ⇒ subaccount code is set)
@@ -140,7 +143,29 @@ sequenceDiagram
 What it does: `PlatformPaymentSwitch::isEnabled()` returns false → the pay button
 disappears and `POST /start` refuses. A **school's own setting is preserved** and
 comes back when the switch is turned on again.
+1.1 Operator (us) — switch ONE school off (22 Dec 2026)
 
+For a school that does not want online money going through Paystack at all:
+
+1. Landlord portal → **Schools → Edit → Payments** card.
+2. Press **Deactivate online payment** (`POST /admin/school/{id}/online-payment`,
+   CSRF `online_payment_{id}`).
+3. What happens: `school_settings.online_payment_allowed = 0` → every “Pay online”
+   button for that school disappears (school fees AND the admission form fee), and
+   `SchoolSubaccountService::setOnlinePaymentAllowed()` calls Paystack
+   `PUT /subaccount/:code` with `active: false` so the subaccount cannot receive
+   money either. Bank transfer with proof of payment keeps working — including on
+   the admission fee screen, even if the school had chosen online-only.
+4. Press **Reactivate online payment** when the school asks: the flag returns to 1,
+   the subaccount is set `active: true`, and the **school's own setting** (which is
+   never overwritten) decides again whether parents see the button.
+
+The Payments card also reports Paystack's own `active` flag, so a refused/failed
+provider update is visible instead of silent. A school whose online payment is off
+sees a banner on its own Settings → General screen; its toggle is kept but has no
+effect until Edus turns the school back on.
+
+### 2.
 ### 2.2 School (owner) — choose the collection method
 
 **Settings → General → "School fees collection"** (or the website settings screen):

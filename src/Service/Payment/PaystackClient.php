@@ -662,6 +662,66 @@ final class PaystackClient
     }
 
     /**
+     * Activate or deactivate a school's subaccount.
+     *
+     * Paystack's `PUT /subaccount/:id_or_code` accepts `active` and expects the
+     * identity fields of the subaccount alongside it, so they are sent whenever
+     * we hold them. Deactivating means a checkout that somehow still names this
+     * subaccount is refused by Paystack — the money cannot be split to it.
+     *
+     * @return array{ok: bool, active?: bool, message?: string}
+     */
+    public function setSubaccountActive(
+        string $subaccountCode,
+        bool $active,
+        string $businessName = '',
+        string $bankCode = '',
+        string $accountNumber = '',
+    ): array {
+        if (!$this->isConfigured()) {
+            return ['ok' => false, 'message' => 'No Paystack key is configured.'];
+        }
+
+        $code = trim($subaccountCode);
+
+        if ($code === '') {
+            return ['ok' => false, 'message' => 'No subaccount to update.'];
+        }
+
+        $payload = ['active' => $active];
+        if (trim($businessName) !== '') {
+            $payload['business_name'] = trim($businessName);
+        }
+        if (trim($bankCode) !== '') {
+            $payload['bank_code'] = trim($bankCode);
+        }
+        if (trim($accountNumber) !== '') {
+            $payload['account_number'] = trim($accountNumber);
+        }
+
+        try {
+            $body = $this->httpClient->request(
+                'PUT',
+                self::BASE_URL . '/subaccount/' . rawurlencode($code),
+                ['headers' => $this->headers(), 'json' => $payload]
+            )->toArray(false);
+        } catch (\Throwable $e) {
+            $this->logger->error('Paystack setSubaccountActive failed: {message}', ['message' => $e->getMessage()]);
+
+            return ['ok' => false, 'message' => 'Paystack could not be reached — the subaccount state was not changed there.'];
+        }
+
+        if (($body['status'] ?? false) === true) {
+            return ['ok' => true, 'active' => $active];
+        }
+
+        $message = (string) ($body['message'] ?? 'Paystack refused to update the subaccount.');
+        $this->logger->warning('Paystack setSubaccountActive rejected: {message}', ['message' => $message]);
+
+        return ['ok' => false, 'message' => $message];
+    }
+
+    /**
      * @return array<string, string>
      */
     private function headers(): array

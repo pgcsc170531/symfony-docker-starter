@@ -186,6 +186,9 @@ class SettingsController extends AbstractController
             // So a school is not left wondering why its own "Online" setting
             // does nothing when the platform has switched collection off.
             'platformOnlinePayments' => $platformSwitch->isEnabled(),
+            // And when the operator has switched online payment off for THIS
+            // school — the school's own choice is preserved, just not live.
+            'operatorOnlinePaymentAllowed' => $tenant->isOnlinePaymentAllowed(),
             // And why a switch that is on still gives parents no button.
             'onlinePayment' => [
                 'available' => $onlinePayments->isAvailable($tenant),
