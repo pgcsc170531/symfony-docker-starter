@@ -393,20 +393,24 @@
                     : (is_granted('ROLE_TEACHER') ? 'Teacher' : 'Staff'))))))) -}}
             </span>
 
-            {# Contextual help. The manual lives on the platform domain, not this
-               school's subdomain, so the URL comes from ManualExtension — which
-               also decides WHICH chapter this screen belongs to. A screen with no
-               chapter shows no icon rather than a link to the manual's front page. #}
-            {% set manual = manual_help(app.request.attributes.get('_route')) %}
-            {% if manual %}
-                <a href="{{ manual.url }}" target="_blank" rel="noopener"
-                   aria-label="Open the user manual" title="User manual — opens in a new tab"
-                   class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-ink-500 hover:bg-ink-100 hover:text-ink-800">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                    </svg>
-                </a>
+            {# Contextual help: the in-app help centre (/help, /admin/help,
+               /agent/help — one per firewall). The link passes the current path as
+               "from" (for "Back to the app") and the Symfony route name so the
+               guide for THIS screen opens. Content lives in docs/manual/help. #}
+            {% set help_index_route = is_granted('ROLE_SUPER_ADMIN')
+                ? 'landlord_help_index'
+                : (is_granted('ROLE_AGENT') ? 'agent_help_index' : 'app_help_index') %}
+            {% set help_params = {from: app.request.pathinfo} %}
+            {% if app.request.attributes.get('_route') %}
+                {% set help_params = help_params|merge({route: app.request.attributes.get('_route')}) %}
             {% endif %}
+            <a href="{{ path(help_index_route, help_params) }}"
+               aria-label="Help for this page" title="Help for this page"
+               class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-ink-500 hover:bg-ink-100 hover:text-ink-800">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+            </a>
 
             {# A member of staff who is also a parent here: one tap between the two
                portals. Only shown once the account is known to be dual, so nobody

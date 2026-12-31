@@ -599,30 +599,28 @@ Conventions now baked into the page, so new chapters match without discussion:
 2. **Regenerate** `edus-official-user-manual.md` from the published page once
    the screenshots are in.
 
-### Contextual help — built 19 Oct 2026
+### In-app help centre — rebuilt 31 Dec 2026 (supersedes the chapter-anchor link)
 
-Every app screen now carries a "?" in the header that opens the manual at the
-right chapter, in a new tab:
+Every app screen carries a "?" in the header that opens the **in-app Help Centre**
+at the guide for the screen you are on — one guide per screen, modelled on
+Salepoint's help system.
 
-- `App\Twig\ManualExtension` maps a **route-name prefix** to a chapter anchor
-  (`app_tenant_report_debtors` → `section-12`,
-  `app_tenant_report_student` → `section-10`). Add a screen by adding one line;
-  never hard-code a manual URL in a template.
-- The URL is generated from the `app_manual` route, so it is correct on any host:
-  the manual is published on `%app.base_domain%` while the app runs on a school's
-  subdomain, and a relative link would point at a route that subdomain does not
-  serve.
-- A route with no chapter yields `null` and the header shows no icon — better than
-  a link to the manual's front page that the reader has to search.
-- **Order is load-bearing.** The map is matched top-down, so the results-report
-  prefixes sit above the generic `app_tenant_report_` rule, and
-  `app_tenant_dashboard_settings` above `app_tenant_dashboard`.
-- Several tenant controllers do not use the `app_` prefix
-  (`tenant_result_entry_*`, `tenant_approval_*`, `tenant_subscription_*`,
-  `tenant_wallet_*`, `tenant_statement_verify`) — both spellings are in the map.
-- Covered by `tests/Twig/ManualExtensionTest.php` (7 tests, including the two
-  ordering traps).
-
-⚠️ `cache:clear --no-warmup` followed immediately by `lint:twig` reports
-*"Unknown function manual_help"*. That is a half-built container, not a real
-break: re-run `cache:clear` with warmup and the lint passes.
+- `App\Help\Manual` reads plain Markdown from `docs/manual/help/` (`index.md`,
+  `screens/`, `playbooks/`) — no database, so the icon keeps working even if a
+  migration is behind. Front matter: `title`, `route` (Symfony route
+  name(s) — exact match first, then longest prefix), `roles` (checked through
+  Symfony's AuthorizationChecker, so role hierarchy works), `scope`
+  (`tenant` / `landlord` / `agent`), `hidden`, `summary`.
+- `App\Help\MarkdownLite` renders the Markdown subset with Edus's design tokens.
+- Routes: `/help` (tenant staff + parents), `/admin/help` (landlord console),
+  `/agent/help` (agent portal) — one per firewall so the session survives; the
+  header picks the right one. Both `HelpController`s delegate to
+  `App\Help\AbstractHelpController`.
+- The icon passes `from` (current path, for "Back to the app") and `route`
+  (Symfony route name) and `/help?from=…` redirects to the matching guide. A
+  route with no guide lands on the Help Centre home, never a dead link.
+- Pages the role/scope may not read are hidden from the contents rail and search,
+  and a direct URL returns 403 "Not available for your role".
+- The old `App\Twig\ManualExtension` (route prefix → `edus.ng/manual#section-N`
+  anchor) is removed. The public `edus.ng/manual` marketing page still exists.
+- Covered by `tests/Service/Help/ManualTest.php`.
