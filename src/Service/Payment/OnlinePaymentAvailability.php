@@ -118,12 +118,13 @@ final class OnlinePaymentAvailability
     {
         $codes = array_column($this->blockers($school), 'code');
 
-        // `school_off` alone means the school simply does not offer online
-        // payment — nothing to explain. An operator block only matters to a
+        // `school_off` means the school simply does not offer online payment,
+        // so a parent has nothing to be told — even when Edus has also switched
+        // the school off behind the scenes. An operator block only matters to a
         // parent when the school itself has switched online payment on.
-        $meaningful = array_values(array_diff($codes, ['school_off', 'no_school']));
-
-        if ($meaningful === []) {
+        if ($codes === []
+            || in_array('no_school', $codes, true)
+            || in_array('school_off', $codes, true)) {
             return null;
         }
 
